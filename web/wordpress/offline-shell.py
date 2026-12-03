@@ -40,6 +40,8 @@ def write_shell(plugin, manifest, identity, version):
     result = {'schema': 'sherloq.offline-shell/1', 'version': version, 'manifest': identity, 'workerType':'classic', 'files': files}
     if 'feature-catalog.json' in files:
         result['catalog'] = files['feature-catalog.json']['sha256']
+        if 'trufor-product/integration.json' in manifest['files']:
+            result['defaultDisabledFeatures'] = ['m2.trufor', 'm2.trufor-mini']
     (assets / 'offline-shell.json').write_text(json.dumps(result, sort_keys=True, separators=(',', ':'))+'\n')
     # A newly installed Home Screen app may have separate storage from Safari.
     # Its real start URL must open setup online even before its SW is installed.

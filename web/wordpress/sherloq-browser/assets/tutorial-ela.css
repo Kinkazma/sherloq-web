@@ -1,0 +1,372 @@
+.ela-course-launch {
+  border-color: color-mix(in srgb, var(--line) 55%, var(--accent));
+  font-weight: 650;
+}
+
+.ela-course {
+  position: fixed;
+  z-index: 25;
+  top: var(--ela-course-top, 12px);
+  left: var(--ela-course-left, auto);
+  right: var(--ela-course-right, 12px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: clamp(276px, calc(24vw - 12px), 318px);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - var(--ela-course-top, 12px) - 12px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 8px 22px #0004;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.ela-course-head,
+.ela-course-navigation {
+  flex: none;
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.ela-course-head {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.ela-course.is-dragging .ela-course-head {
+  cursor: grabbing;
+}
+
+.ela-course-head::before {
+  content: '';
+  width: 8px;
+  height: 12px;
+  background: radial-gradient(circle, var(--muted) 1px, transparent 1.3px) 0 0 / 4px 4px;
+}
+
+.ela-course-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.ela-course-close {
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.ela-course-progress {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ela-course-navigation {
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ela-course-navigation button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 36px;
+  padding: 0;
+  font: 600 21px/1 system-ui, sans-serif;
+}
+
+.ela-course-navigation button:focus-visible,
+.ela-course-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ela-course-next-label {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.ela-course-body {
+  min-height: 0;
+  padding: 10px 12px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ela-course-instructions h3 {
+  margin: 0 0 5px;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.ela-course-body p {
+  margin: 0;
+}
+
+.ela-course-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ela-course-body .ela-course-status,
+.ela-course-controls:has(button:not([hidden])) {
+  margin-top: 8px;
+}
+
+.ela-course-controls button {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: normal;
+}
+
+.ela-course-shortcuts {
+  margin-top: 9px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ela-course-keyboard {
+  display: grid;
+  grid-template-areas:
+    '. key0 key0 key1 key1 key2 key2 key3 key3 enter enter enter'
+    '. . key4 key4 key5 key5 key6 key6 . enter enter enter'
+    '. key8 key8 key9 key9 key10 key10 key11 key11 shift shift shift'
+    '. command command command option option . left left up right right'
+    '. command command command option option . left left down right right';
+  grid-template-rows: repeat(3, 17px) repeat(2, 9px);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: 5px;
+  padding: 4px 5px 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+}
+
+.ela-course-keyboard > kbd {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--raised);
+  color: var(--muted);
+  font: 10px/1 system-ui, sans-serif;
+}
+
+.ela-course-keyboard > .is-action {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--raised) 75%, var(--accent));
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ela-course[hidden],
+.ela-course [hidden],
+.ela-course-overlay[hidden],
+.ela-course-sample[hidden],
+.ela-course-camera[hidden] {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .ela-course {
+    width: 340px;
+  }
+
+  .ela-course-keyboard {
+    max-width: 280px;
+  }
+}
+
+.ela-course-target {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#viewport > :is(.ela-course-overlay, .ela-course-sample) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ela-course-camera {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: auto;
+  height: auto;
+  z-index: 1;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+#viewport:has(> .ela-course-camera:not([hidden])) > #canvas {
+  visibility: hidden;
+}
+
+.ela-course-sample {
+  z-index: 2;
+  object-fit: contain;
+}
+
+.ela-course-overlay {
+  --ela-course-key: #ffe598;
+  --ela-course-comparison: #94e6fc;
+  z-index: 3;
+}
+
+.ela-course-overlay :is(.ela-course-outline, .ela-course-witness) {
+  fill: none;
+  stroke: var(--ela-course-key);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 1px 2px #000);
+}
+
+.ela-course-overlay .ela-course-witness {
+  stroke: var(--ela-course-comparison);
+}
+
+.ela-course-note {
+  box-sizing: border-box;
+  padding: 6px 9px;
+  overflow: hidden;
+  border: 1px solid var(--ela-course-key);
+  border-radius: 6px;
+  background: #171f28f2;
+  color: #f8f9fb;
+  font: 13px/1.25 system-ui, sans-serif;
+}
+
+.ela-course-note.is-witness {
+  border-color: var(--ela-course-comparison);
+}
+
+.ela-course-note strong {
+  color: var(--ela-course-key);
+  font-weight: 650;
+}
+
+.ela-course-note.is-witness strong {
+  color: var(--ela-course-comparison);
+}
+
+.ela-course-note p {
+  margin: 4px 0 0;
+}
+
+.ela-course-key-hint {
+  position: absolute;
+  z-index: 4;
+  left: 10px;
+  bottom: 10px;
+  max-width: min(320px, calc(100% - 20px));
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid #94e6fc;
+  border-radius: 6px;
+  background: #171f28f2;
+  color: #f8f9fb;
+  font: 13px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.ela-course-key-hint[hidden] {
+  display: none;
+}
+
+.ela-course-key-hint kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: #94e6fc;
+  font: inherit;
+  font-weight: 700;
+}
+
+.ela-course-original-key {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+#classic-controls .native-range-controls:has(> :is(#quality, #scale, #contrast)) {
+  flex: 0 0 clamp(82px, 10vw, 135px);
+}
+
+#classic-controls .native-range-controls > :is(#quality, #scale, #contrast) {
+  min-width: 0;
+  width: 100% !important;
+}
+
+.ela-course-cursor {
+  position: fixed;
+  z-index: 110;
+  width: 21px;
+  height: 24px;
+  fill: #ffe598;
+  stroke: #151c23;
+  stroke-width: 1.4px;
+  filter: drop-shadow(0 1px 2px #000);
+  pointer-events: none;
+  transform-origin: 2px 2px;
+}
+
+.ela-course-cursor.is-hidden {
+  display: none;
+}
+
+.ela-course-ripple {
+  position: fixed;
+  z-index: 109;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  opacity: 0;
+  border: 2px solid #ffe598;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #151c23;
+  pointer-events: none;
+}
+
+#viewport > #canvas {
+  transform-origin: 0 0;
+}
+
+#app:has(.ela-course) :is(#ela-tab-energy, #ela-tab-biomes, #task-zones, #ela-auto, #ela-synthesis) {
+  display: none !important;
+}
+
+@media (max-width: 490px) {
+  #app:has(.ela-course) .preset-bar {
+    display: none !important;
+  }
+}

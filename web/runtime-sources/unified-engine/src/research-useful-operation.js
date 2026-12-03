@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.33.3";
+import "../../runtime-context.js?v=0.34.0";
 import{neuralWindowBridgeAvailable}from'./neural-window-engine-link.js';
 import{sparseCopyParams,SPARSE_COPY_ALGORITHMS}from'./sparse-copy.js';
 import{denseCopyParams}from'./dense-adapter.js';
@@ -24,7 +24,8 @@ export function researchUsefulOwner(task,ctx={}){
  if(task.operation==='tampering.copyMove.sparse'){
   p=sparseCopyParams(task.params);method=p.algorithm;
   ownerClass='native-sparse/'+method;
-  windowRoute=['XFeat','XFeat + LighterGlue','EfficientLoFTR'].includes(method)&&neuralWindowBridgeAvailable(ctx.budget);gpu=windowRoute||!['XFeat','EfficientLoFTR','SSG'].includes(method);
+  const needsWindow=['XFeat','XFeat + LighterGlue','EfficientLoFTR'].includes(method);
+  windowRoute=needsWindow&&neuralWindowBridgeAvailable(ctx.budget);gpu=needsWindow?windowRoute:method!=='SSG';
   if(method.startsWith('XFeat')){required=true;shas=configuredShas(m3Resources.models?.['xfeat-paged']??m3Resources.models?.xfeat);complete=shas.length>0;}
   if(method.startsWith('ALIKED')){required=true;shas.push(...configuredShas(ALIKED_MODELS[method.includes('rotation')?'aliked-n16rot':'aliked-n16']));}
   if(method.includes('Glue')){const kind=method.startsWith('XFeat')?'xfeat':method.startsWith('SIFT')?'sift':'aliked';required=true;const pins=configuredShas(m3Resources.models?.[kind+'-glue-paged']??m3Resources.models?.[kind+'-glue']);shas.push(...pins);complete=complete&&pins.length>0;}

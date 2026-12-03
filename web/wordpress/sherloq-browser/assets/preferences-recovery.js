@@ -1,3 +1,5 @@
+import {deprecatedToolPreferences} from './deprecated-tools.js?v=0.34';
+import {TOOL_ORGANIZATIONS} from './tool-organization.js?v=0.34';
 import {validateAdaptiveState} from './unified-engine/src/adaptive-runtime.js';
 import {ADAPTIVE_STORAGE_KEY,foreignAdaptiveSettings} from './adaptive-preferences.js?v=0.33.2';
 import {validateWholeSourceFallbacks} from './whole-source-fallback.js?v=0.33.2';
@@ -38,7 +40,9 @@ function recoverObject(input,fallback,validator,path,issues){
 }
 export function recoverWorkspacePreferences(input={}, {fallback={}}={}){
  if(!isObject(input))throw Error('Invalid workspace preferences');
- const issues=[],value={allSliders:true,...fallback},choices={language:['fr','en'],layout:['tabs','tile','cascade'],theme:['light','dark'],computeProfile:['maximum','aggressive'],navigationMode:['auto','mouse','trackpad']};
+ if(input.organization==='questions')input={...input,organization:'historical'};
+ if(input.organization==='search')input={...input,organization:'families'};
+ const issues=[],value={allSliders:true,...fallback},choices={language:['fr','en'],layout:['tabs','tile','cascade'],theme:['light','dark'],computeProfile:['maximum','aggressive'],navigationMode:['auto','mouse','trackpad'],organization:Object.keys(TOOL_ORGANIZATIONS)};
  for(const [key,allowed]of Object.entries(choices))if(input[key]!==undefined){if(allowed.includes(input[key]))value[key]=input[key];else issues.push({path:key,kind:'incompatible',message:'Invalid '+key});}
  for(const key of ['toolsVisible','highlight','allSliders','experimentalTools'])if(input[key]!==undefined){if(typeof input[key]==='boolean')value[key]=input[key];else issues.push({path:key,kind:'incompatible',message:'Invalid '+key});}
  if(input.favorites!==undefined){if(Array.isArray(input.favorites)){value.favorites=[];for(const [index,id]of input.favorites.entries())if(typeof id==='string'&&id.length<=120&&!value.favorites.includes(id))value.favorites.push(id);else issues.push({path:'favorites.'+index,kind:'incompatible',message:'Invalid favorite identity'});}else issues.push({path:'favorites',kind:'incompatible',message:'Invalid favorites'});}
@@ -50,7 +54,10 @@ export function recoverWorkspacePreferences(input={}, {fallback={}}={}){
  }
  if(input.dependencies!==undefined){if(isObject(input.dependencies))value.dependencies={...input.dependencies,...(typeof input.dependencies.folderName==='string'?{folderName:input.dependencies.folderName.slice(0,200)}:{})};else issues.push({path:'dependencies',kind:'incompatible',message:'Invalid library preferences'});}
  if(input.scopeFallbacks!==undefined){try{value.scopeFallbacks=validateWholeSourceFallbacks(input.scopeFallbacks);}catch{issues.push({path:'scopeFallbacks',kind:'incompatible',message:'Invalid whole-source fallback preferences'});}}
- const known=new Set([...Object.keys(choices),'scopeFallbacks','toolsVisible','highlight','allSliders','experimentalTools','favorites','font','exports','quickExport','loupe','placementLoupe','dependencies']);
+ value.deprecatedTools=recoverObject(input.deprecatedTools,deprecatedToolPreferences(fallback.deprecatedTools),deprecatedToolPreferences,'deprecatedTools',issues);
+ const localDeprecated=value=>deprecatedToolPreferences(value,null);
+ value.deprecatedToolsOffline=recoverObject(input.deprecatedToolsOffline,localDeprecated(fallback.deprecatedToolsOffline),localDeprecated,'deprecatedToolsOffline',issues);
+ const known=new Set([...Object.keys(choices),'deprecatedTools','deprecatedToolsOffline','scopeFallbacks','toolsVisible','highlight','allSliders','experimentalTools','favorites','font','exports','quickExport','loupe','placementLoupe','dependencies']);
  for(const key of Object.keys(input))if(!known.has(key))issues.push({path:key,kind:'unknown',message:'Preserved in recovery backup'});
  return {value,issues};
 }

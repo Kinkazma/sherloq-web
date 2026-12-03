@@ -1,7 +1,7 @@
 import {displayThreshold,responseColor,responseBlend} from './response-presentation.js?v=0.33.2';
 
 export const DEFAULT_DTD_OPACITY=0.7;
-export const DEFAULT_DTD_THRESHOLD=0.5;
+export const DEFAULT_DTD_THRESHOLD=0.85;
 export function dtdOpacity(value){return Number.isFinite(value)&&value>=0&&value<=1?value:DEFAULT_DTD_OPACITY;}
 // Read retained activations only. Filtering never changes the native mask,
 // scores or validity. Unprocessed pixels retain the photo in the overlay.

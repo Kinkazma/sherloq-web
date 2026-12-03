@@ -1,0 +1,46 @@
+import {createToolClient} from '../tool-client.js?v=0.34.0';
+import {m2ToolConfiguration} from '../tool-models.js?v=0.34.0';
+import {createM2WorkerClient} from '../unified-engine/src/m2-worker-client.js';
+import {withNoiseprintCut} from './noiseprint-configuration.mjs';
+
+export const OPERATION='m2.trufor-mini2p';
+export const GRAPH='3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733';
+
+/** Dedicated operation over the already-qualified generic SHERLOQ M2 worker.
+ * Only identity checking changes; the frozen P graph and numerical kernels do not.
+ */
+export async function createTruforMini2PToolClient(clientOptions={}) {
+  const response=await fetch(new URL('./model.json',import.meta.url),{cache:'no-store'});
+  if(!response.ok)throw Error('Mini2-P identity unavailable');
+  const model=await response.json();
+  if(model.schema!=='sherloq.trufor-mini2p/1'||model.operation!==OPERATION
+      ||model.graphSha256!==GRAPH||model.guardProfile!=='v1'
+      ||model.attention.kind!=='pooled-query-all-keys')throw Error('Wrong Mini2-P model');
+  const base=new URL('./noiseprint/',import.meta.url);
+  const manifest=await fetch(new URL('native-manifest.json',base));
+  if(!manifest.ok)throw Error('Mini2-P Noiseprint++ manifest unavailable');
+  const configuration=withNoiseprintCut(await m2ToolConfiguration('trufor'),await manifest.json(),base);
+  let worker;
+  const client=await createToolClient({...clientOptions,truforWebGPUOperation:OPERATION,usefulWorkCodeIdentity:model.codeIdentity,
+    m2Factory:async options=>{
+      if(options.method!=='trufor')throw Error('Mini2-P accepts only its TruFor operation');
+      worker=await createM2WorkerClient({memoryBudgetBytes:options.memoryBudgetBytes,
+        computeProfile:options.computeProfile,methods:{trufor:configuration}}, {
+        workerFactory(){return new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'});},
+      });
+      return worker;
+    },
+  });
+  return Object.assign(Object.create(client),{configuration,worker:()=>worker,async run(task,extras,context){
+    if(task?.operation!==OPERATION||task.backend&&task.backend!=='webgpu'
+        ||Object.keys(task.params??{}).length)throw Error('Mini2-P requires its native WebGPU operation');
+    const result=await client.run({...task,operation:'m2.trufor',backend:'webgpu'},extras,context);
+    if(result.status!=='ok')return {...result,operation:OPERATION};
+    const identity=result.provenance?.truforMini2P;
+    if(identity?.graphSha256!==GRAPH||identity.guardProfile!=='v1'
+        ||identity.codeIdentity?.sha256!==model.codeIdentity.sha256
+        ||result.metrics?.execution?.sessionRuns!==1
+        ||result.metrics?.qualificationGpu?.actualGpuWork!==true)throw Error('Mini2-P execution identity was not attested');
+    return {...result,operation:OPERATION};
+  }});
+}

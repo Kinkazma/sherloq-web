@@ -1,7 +1,9 @@
+import {DEPRECATED_TOOLS,deprecatedToolPreferences,deprecatedToolAvailable,deprecatedToolDisabledMessage,mountDeprecatedTools} from './deprecated-tools.js?v=0.34';
+import {elaCourseLabels,mountElaCourse} from './tutorial-ela.js?v=0.34';
 import {mountSherloqSelectMenus} from './equalization-menu.js?v=0.33.2';
 import {createOpeningRegionDraft} from './opening-region-draft.js?v=0.33.2';
 import {currentToolId} from './tool-id-migrations.js?v=0.33.2';
-import {bindViewportMenu} from './viewport-popup.js?v=0.33.2';
+import {bindViewportMenu,positionViewportPopup} from './viewport-popup.js?v=0.33.2';
 import {AI_DETECTOR_OPERATION,colorDetectorToolbarWarning,isDetectorAlias,detectorAliasForMethod,detectorTask} from './ai-detector-tools.js?v=0.33.2';
 import {getAdaptivePreferenceStore,importAdaptiveSettings} from './adaptive-preferences.js?v=0.33.2';
 import {createWholeSourceFallbackUI,validateWholeSourceFallbacks} from './whole-source-fallback.js?v=0.33.2';
@@ -18,10 +20,12 @@ import {mountMediaControls} from './media-controls.js?v=0.33.2';
 import {createLoupeStepPlayback} from './loupe-step-playback.js?v=0.33.2';
 import {installLoupeStepShortcuts} from './loupe-step-shortcuts.js?v=0.33.2';
 import {bindDocumentResize} from './document-resize.js?v=0.33.2';
+import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.34';
 import {toolGroups} from './tool-tree.js?v=0.33.2';
 import {isExperimentalTool} from './extension-tools.js?v=0.33.2';
 import {createWorkspaceState} from './workspace-state.js?v=0.33.2';
 import {createOriginalSourceRegionsState,validateOriginalSourceRegions} from './original-source-regions.js?v=0.33.2';
+import {tabExportView,exportTabArchive} from './workspace-tab-exports.js?v=0.34';
 import {createDownloadShelf} from './download-shelf.js?v=0.33.2';
 import {mountSessionControls} from './session-ui.js?v=0.33.2';
 import {recoverSettings,settingsFilename} from './settings.js?v=0.33.2';
@@ -32,6 +36,51 @@ import {localFeaturePolicy} from './feature-policy.js?v=0.33.2';
 export function mountWorkspace(document=globalThis.document,{panelFactory,fetcher=fetch,batchFactory=async options=>(await import('./batch-ui.js?v=0.33.2')).mountBatchUI(options),localManagement,pdfFactory=async options=>(await import('./pdf-reader.js?v=0.33.2')).mountPdfReader(options),originalRegionsFactory,openingPreviewFactory=createOpeningImagePreview}={}) {
 const $=id=>document.getElementById(id),state=createWorkspaceState();
 let batchUI,batchOpening;
+const tutorialProgressKey='sherloq.tutorial.progress';
+const completedTutorials=new Set();
+const tutorialNarrow=window.matchMedia('(max-width:760px)');
+const tutorialActive=()=>state.documents.get(state.active)?.kind==='tutorial';
+const tutorialMobile=()=>tutorialActive()&&tutorialNarrow.matches;
+let tutorialToolsOpen=false;
+const tutorialMenu=document.createElement('details');
+tutorialMenu.id='tutorials-menu';
+tutorialMenu.className='app-menu';
+const tutorialLaunch=document.createElement('summary');
+tutorialLaunch.id='open-tutorials';
+const tutorialList=document.createElement('div');
+const tutorialGroups=[{fr:'ELA / séparation du signal',en:'ELA / signal separation',lessons:['ela','ela-2']}].map(group=>{
+ const section=document.createElement('details');
+ section.className='tool-group tutorial-menu-group';
+ const summary=document.createElement('summary'),items=document.createElement('div');
+ items.className='tutorial-menu-lessons';
+ const buttons=group.lessons.map(key=>button('',()=>void openElaTutorial(key)));
+ items.append(...buttons);section.append(summary,items);tutorialList.append(section);
+ return {...group,summary,buttons};
+});
+const tutorialMediaIncluded=document.querySelector('meta[name="sherloq-tutorial-media"]')?.content==='ela';
+const tutorialLessons=tutorialMediaIncluded?tutorialGroups.flatMap(group=>group.lessons):[];
+tutorialMenu.append(tutorialLaunch,tutorialList);
+if(tutorialMediaIncluded)($('offline-kit-button')||$('settings-menu')).before(tutorialMenu);
+function renderTutorialMenu(){
+ const progress=preferenceAccess.read(tutorialProgressKey).value;
+ tutorialLaunch.textContent=elaCourseLabels(state.language,'ela').launch;
+ for(const group of tutorialGroups){
+  group.summary.textContent=group[state.language]??group.fr;
+  for(const [index,key] of group.lessons.entries()){
+   const option=group.buttons[index],name=(index+1)+'. '+elaCourseLabels(state.language,key).title;
+   const completed=completedTutorials.has(key)||progress?.[key]===true;
+   option.textContent=completed?name+' ✓':name;
+   option.setAttribute('aria-label',completed?name+(state.language==='fr'?' — terminé':' — completed'):name);
+  }
+ }
+}
+tutorialMenu.addEventListener('toggle',()=>{if(tutorialMenu.open)renderTutorialMenu();});
+function dismissTutorialMenu(event){
+ if(tutorialMenu.open&&!tutorialMenu.contains(event.target))tutorialMenu.open=false;
+}
+document.addEventListener('pointerdown',dismissTutorialMenu);
+document.addEventListener('focusin',dismissTutorialMenu);
+
 const downloadShelf=createDownloadShelf({document,parent:$('toolbox'),before:$('toolbox').querySelector('.navigation-tools'),language:()=>state.language,onError:error=>notify(error.message)});
 mountSessionControls(document,{download});
 const tools=toolGroups.flatMap(g=>g.items),known=new Set(tools.map(t=>t.id));
@@ -48,22 +97,48 @@ function ensureRuntime(){return runtimeReady??=Promise.all([
  createBatchScopeEditor=editor.createBatchScopeEditor;engineFactory=pool.createWorkspaceEnginePool();
 });}
 const labels={
- fr:{batch:'Traitement par lot',file:'Fichier',open:'Ouvrir une image…',tools:'Outils',tile:'Mosaïque',cascade:'Cascade',tabs:'Onglets',closeAll:'Tout fermer',settings:'Réglages',quickExport:'Export rapide',exportImage:'Exporter l’image affichée…',exportReport:'Exporter le rapport…',saveSession:'Exporter la session…',restoreSession:'Restaurer une session…',exportSettings:'Exporter les réglages…',importSettings:'Rappeler les réglages…',compute:'Calcul',maximum:'Maximum utile',aggressive:'Agressif',navigation:'Navigation',automatic:'Automatique',mouse:'Souris',highlight:'Signaler les nouveaux outils',allSliders:'Tout en curseurs',experimental:'Activer les outils expérimentaux',experimentalDisabled:'Activez les outils expérimentaux dans les réglages pour utiliser cet outil.',about:'À propos',availability:'Je suis heureux de mettre cette application à la disposition de tous, gratuitement et sans limite de durée d’utilisation.',privacy:'Vos images et résultats restent dans ce navigateur. Aucun envoi d’image ni suivi d’utilisation par cette application.',welcome:'Ouvrez ou glissez une image pour commencer.',fit:'Ajuster',cancel:'Annuler',closeHint:'Fermer toutes les analyses et arrêter leurs calculs ? L’image originale, les réglages et les favoris seront conservés.',closeConfirm:'Fermer les analyses',ready:'Prêt.',loading:'Chargement…',favorites:'Favoris',addFavorite:'Ajouter aux favoris',removeFavorite:'Retirer des favoris',close:'Fermer',background:'calcul(s) dans les autres onglets',busyClose:'Cet onglet calcule encore. Le fermer arrêtera son calcul. Continuer ?',replace:'Ouvrir une nouvelle image fermera les analyses de l’image actuelle. Continuer ?',invalid:'Fichier de réglages invalide.',busySettings:'Les réglages pourront être rappelés après les calculs en cours.',loadedSettings:'Réglages rappelés.',sessionImage:'Ouvrez maintenant l’image originale de cette session.',missingImage:'Cette session appartient à une autre image.'},
- en:{batch:'Batch processing',file:'File',open:'Open image…',tools:'Tools',tile:'Tile',cascade:'Cascade',tabs:'Tabs',closeAll:'Close all',settings:'Settings',quickExport:'Quick export',exportImage:'Export displayed image…',exportReport:'Export report…',saveSession:'Export session…',restoreSession:'Restore session…',exportSettings:'Export settings…',importSettings:'Recall settings…',compute:'Computation',maximum:'Maximum useful',aggressive:'Aggressive',navigation:'Navigation',automatic:'Automatic',mouse:'Mouse',highlight:'Highlight new tools',allSliders:'Sliders everywhere',experimental:'Enable experimental tools',experimentalDisabled:'Enable experimental tools in Settings to use this tool.',about:'About',availability:'I am happy to make this application available to everyone, free of charge and without a usage time limit.',privacy:'Your images and results stay in this browser. This application does not upload images or track usage.',welcome:'Open or drop an image to begin.',fit:'Fit',cancel:'Cancel',closeHint:'Close all analyses and stop their calculations? The original image, settings and favorites will be kept.',closeConfirm:'Close analyses',ready:'Ready.',loading:'Loading…',favorites:'Favorites',addFavorite:'Add to favorites',removeFavorite:'Remove from favorites',close:'Close',background:'calculation(s) in other tabs',busyClose:'This tab is still calculating. Closing it will stop its calculation. Continue?',replace:'Opening a new image will close the current image analyses. Continue?',invalid:'Invalid settings file.',busySettings:'Recall settings after the running calculations finish.',loadedSettings:'Settings restored.',sessionImage:'Now open this session’s original image.',missingImage:'This session belongs to another image.'}
+ fr:{batch:'Traitement par lot',file:'Fichier',open:'Ouvrir une image…',tools:'Outils',tile:'Mosaïque',cascade:'Cascade',tabs:'Onglets',closeAll:'Tout fermer',exportTabs:'Exporter tous les onglets…',settings:'Réglages',quickExport:'Export rapide',exportImage:'Exporter l’image affichée…',exportReport:'Exporter le rapport…',saveSession:'Exporter la session…',restoreSession:'Restaurer une session…',exportSettings:'Exporter les réglages…',importSettings:'Rappeler les réglages…',compute:'Calcul',maximum:'Maximum utile',aggressive:'Agressif',navigation:'Navigation',automatic:'Automatique',mouse:'Souris',highlight:'Signaler les nouveaux outils',allSliders:'Tout en curseurs',experimental:'Activer les outils expérimentaux',experimentalDisabled:'Activez les outils expérimentaux dans les réglages pour utiliser cet outil.',about:'À propos',availability:'Je suis heureux de mettre cette application à la disposition de tous, gratuitement et sans limite de durée d’utilisation.',privacy:'Vos images et résultats restent dans ce navigateur. Aucun envoi d’image ni suivi d’utilisation par cette application.',welcome:'Ouvrez ou glissez une image pour commencer.',fit:'Ajuster',cancel:'Annuler',closeHint:'Fermer toutes les analyses et arrêter leurs calculs ? L’image originale, les réglages et les favoris seront conservés.',closeConfirm:'Fermer les analyses',ready:'Prêt.',loading:'Chargement…',favorites:'Favoris',addFavorite:'Ajouter aux favoris',removeFavorite:'Retirer des favoris',close:'Fermer',background:'calcul(s) dans les autres onglets',busyClose:'Cet onglet calcule encore. Le fermer arrêtera son calcul. Continuer ?',replace:'Ouvrir une nouvelle image fermera les analyses de l’image actuelle. Continuer ?',invalid:'Fichier de réglages invalide.',busySettings:'Les réglages pourront être rappelés après les calculs en cours.',loadedSettings:'Réglages rappelés.',sessionImage:'Ouvrez maintenant l’image originale de cette session.',missingImage:'Cette session appartient à une autre image.'},
+ en:{batch:'Batch processing',file:'File',open:'Open image…',tools:'Tools',tile:'Tile',cascade:'Cascade',tabs:'Tabs',closeAll:'Close all',exportTabs:'Export all tabs…',settings:'Settings',quickExport:'Quick export',exportImage:'Export displayed image…',exportReport:'Export report…',saveSession:'Export session…',restoreSession:'Restore session…',exportSettings:'Export settings…',importSettings:'Recall settings…',compute:'Computation',maximum:'Maximum useful',aggressive:'Aggressive',navigation:'Navigation',automatic:'Automatic',mouse:'Mouse',highlight:'Highlight new tools',allSliders:'Sliders everywhere',experimental:'Enable experimental tools',experimentalDisabled:'Enable experimental tools in Settings to use this tool.',about:'About',availability:'I am happy to make this application available to everyone, free of charge and without a usage time limit.',privacy:'Your images and results stay in this browser. This application does not upload images or track usage.',welcome:'Open or drop an image to begin.',fit:'Fit',cancel:'Cancel',closeHint:'Close all analyses and stop their calculations? The original image, settings and favorites will be kept.',closeConfirm:'Close analyses',ready:'Ready.',loading:'Loading…',favorites:'Favorites',addFavorite:'Add to favorites',removeFavorite:'Remove from favorites',close:'Close',background:'calculation(s) in other tabs',busyClose:'This tab is still calculating. Closing it will stop its calculation. Continue?',replace:'Opening a new image will close the current image analyses. Continue?',invalid:'Invalid settings file.',busySettings:'Recall settings after the running calculations finish.',loadedSettings:'Settings restored.',sessionImage:'Now open this session’s original image.',missingImage:'This session belongs to another image.'}
 };
-const text=key=>labels[state.language][key]||key,title=id=>state.documents.get(id)?.title??tools.find(t=>t.id===id)?.[state.language]??id;
+const text=key=>labels[state.language][key]||key,title=id=>{
+ const record=state.documents.get(id);
+ return record?.kind==='tutorial'?elaCourseLabels(state.language,record.lessonKey).title:
+  record?.title??tools.find(t=>t.id===id)?.[state.language]??id;
+};
 let sourceEntry=null,sourceInput=null,currentFile=null,generation=0,framePending=false,theme='dark',savedTools={},pendingSession=null,sessionIntent=null,sourceOpening=null;const retiringEntries=new Map();
 const panelAttention=new Map();let attentionSuspended=false;
 let scopeFallbacks={};
-let computeProfile='maximum',navigationMode='auto',highlight=false,allSliders=true,experimentalTools=false,media=validateMediaPreferences(),unknownFavorites=[],lastPreferences;const toolSignatures=new Map(),dirtyTools=new Set();
+let deprecatedTools=deprecatedToolPreferences(),deprecatedToolsOffline=deprecatedToolPreferences(null,null),organization=toolOrganization(),computeProfile='maximum',navigationMode='auto',highlight=false,allSliders=true,experimentalTools=false,media=validateMediaPreferences(),unknownFavorites=[],lastPreferences;const toolSignatures=new Map(),dirtyTools=new Set();
 const selectMenus=mountSherloqSelectMenus(document);
 window.addEventListener('pagehide',event=>{if(!event.persisted)selectMenus.dispose();},{once:true});
 const hoverSliders=installHoverSliders({root:document,enabled:false,language:()=>state.language});
 const scopeFallbackUI=createWholeSourceFallbackUI({document,language:()=>state.language,getPreferences:()=>scopeFallbacks,setPreferences:value=>{scopeFallbacks=validateWholeSourceFallbacks(value);savePreferences();},toolLabel:id=>tools.find(t=>t.id===id)?.[state.language]??id});
 const scopeFallbackSettingsButton=button(state.language==='en'?'Whole-image fallback…':'Repli sur l’image entière…',()=>{closeMenus();scopeFallbackUI.configure();});$('import-settings').after(scopeFallbackSettingsButton);
+const deprecatedToolsUI=mountDeprecatedTools(document,{
+ anchor:$('experimental-tools').closest('label'),closeMenus,language:()=>state.language,
+ isSelected:isToolLoaded,canLoad:id=>!localFeaturePolicy.local||truforInstalledOffline(id),
+ isOffline:()=>localFeaturePolicy.local,onChange:changeDeprecatedTool,
+});
 let templateReady;
 const template=()=>templateReady??=fetcher(new URL('./panel.html?v=0.33.2',import.meta.url)).then(async r=>{if(!r.ok)throw Error('Panel template unavailable');const page=new DOMParser().parseFromString(await r.text(),'text/html');page.querySelectorAll('script').forEach(s=>s.remove());return [...page.body.children];});
-function preferences(){return {...state.preferences(),favorites:[...state.favorites,...unknownFavorites],theme,computeProfile,navigationMode,highlight,allSliders,experimentalTools,scopeFallbacks:validateWholeSourceFallbacks(scopeFallbacks),...media,dependencies:dependencyPreferences()};}
+const organizationLabel=document.createElement('label');
+const organizationCaption=document.createElement('span');
+const organizationSelect=document.createElement('select');
+organizationSelect.id='tool-organization';
+organizationLabel.append(organizationCaption,organizationSelect);
+for(const [value,labels] of Object.entries(TOOL_ORGANIZATIONS))
+ organizationSelect.append(new Option(labels[state.language],value));
+$('navigation-mode').closest('label').after(organizationLabel);
+organizationSelect.onchange=()=>{
+ organization=toolOrganization(organizationSelect.value);
+ renderCatalog();
+ $('tool-tree').scrollTop=0;
+ savePreferences();
+};
+const showOriginal=button('',()=>{closeMenus();void openTool('original');});
+showOriginal.id='show-original';
+$('open-file-menu').after(showOriginal);
+function preferences(){return {...state.preferences(),favorites:[...state.favorites,...unknownFavorites],organization,theme,computeProfile,navigationMode,highlight,allSliders,experimentalTools,deprecatedTools,deprecatedToolsOffline,scopeFallbacks:validateWholeSourceFallbacks(scopeFallbacks),...media,dependencies:dependencyPreferences()};}
 function setMedia(next){if(!applyingLoupeStep)stepPlayback.reset();media=validateMediaPreferences(next);applyMedia();savePreferences();}
 const comparisonKeys=new Set();let comparisonController=null;let pinnedController=null;
 let applyingLoupeStep=false,stepOwner=null;
@@ -83,6 +158,51 @@ const mediaUI=mountMediaControls(document,{experimentalTools:()=>experimentalToo
 const stepShortcuts=installLoupeStepShortcuts({root:document,language:()=>state.language,canStep:()=>canLoupeStep()&&!document.querySelector('dialog[open]:not(#loupe-dialog)')&&(mediaUI.loupeOpen()||activeLoupeController()?.loupeDiagnostics?.()?.visible),down:(id,direction,details)=>stepPlayback.down(id,direction,{...details,target:media.loupe.stepTarget,step:media.loupe.stepSize,documentId:state.active,controller:activeLoupeController()}),up:id=>stepPlayback.up(id),onPair:pair=>mediaUI.setStepShortcuts(pair)});
 $('image-file').accept=imageAccept+',application/pdf,.pdf';
 function savePreferences(){const current=preferences();if(JSON.stringify(current)===JSON.stringify(lastPreferences))return true;const latest=preferenceAccess.read('sherloq.workspace.preferences').value||{},value=mergePreferenceChanges(lastPreferences,current,latest),saved=preferenceAccess.write('sherloq.workspace.preferences',value);if(saved)lastPreferences=structuredClone(current);return saved;}
+function truforInstalledOffline(id){
+ return localFeaturePolicy.list().some(feature=>feature.id===id&&feature.enabled);
+}
+function isToolLoaded(id){
+ if(!localFeaturePolicy.local)return deprecatedToolAvailable(id,deprecatedTools);
+ if(Object.hasOwn(DEPRECATED_TOOLS,id))return truforInstalledOffline(id)&&deprecatedToolsOffline[id]!==false;
+ if(id==='m2.trufor-v3'||id==='m2.trufor-mini2p')return truforInstalledOffline(id);
+ return true;
+}
+function unavailableToolMessage(id){
+ if(localFeaturePolicy.local&&!truforInstalledOffline(id))return state.language==='fr'
+  ?'Cette version n’est pas incluse dans cette installation hors ligne.'
+  :'This version is unavailable in this offline installation.';
+ return deprecatedToolDisabledMessage(state.language);
+}
+async function unloadDeprecatedTool(id){
+ if(!state.documents.has(id))return;
+ if(sourceEntry&&!state.documents.has('original')&&![...state.documents.values()].some(record=>record.id!==id&&record.kind!=='pdf'&&record.kind!=='tutorial')){
+  await openTool('original');
+ }
+ await closeDocument(id,{force:true});
+}
+async function changeDeprecatedTool(id,enabled,{remove}){
+ const offline=localFeaturePolicy.local,previous=offline?deprecatedToolsOffline:deprecatedTools;
+ if(offline&&!truforInstalledOffline(id))throw Error(unavailableToolMessage(id));
+ const next={...previous,[id]:enabled};
+ if(offline)deprecatedToolsOffline=next;
+ else deprecatedTools=next;
+ if(!savePreferences()){
+  if(offline)deprecatedToolsOffline=previous;
+  else deprecatedTools=previous;
+  throw Error(state.language==='fr'?'Les réglages locaux n’ont pas pu être enregistrés.':'The local preferences could not be saved.');
+ }
+ renderCatalog();
+ batchUI?.refreshExperimentalTools?.();
+ if(!enabled)await unloadDeprecatedTool(id);
+ if(remove&&!offline){
+  const {removeDeprecatedToolCache}=await import('./deprecated-tool-cache.js?v=0.34');
+  await removeDeprecatedToolCache(id);
+ }
+}
+function syncDeprecatedTools(){
+ for(const id of Object.keys(DEPRECATED_TOOLS))if(!isToolLoaded(id))void unloadDeprecatedTool(id).catch(error=>notify(error.message));
+ deprecatedToolsUI.sync();
+}
 function saveTools(){for(const record of entries())remember(record);if(!dirtyTools.size)return true;const latest=preferenceAccess.read('sherloq.workspace.tools').value||{},next={...latest};for(const id of dirtyTools)next[id]=savedTools[id];if(!preferenceAccess.write('sherloq.workspace.tools',next))return false;for(const id of dirtyTools)toolSignatures.set(id,JSON.stringify(savedTools[id]));dirtyTools.clear();savedTools=next;return true;}
 function notify(message){$('workspace-status').textContent=message;}
 function button(label,action,className=''){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=className;b.onclick=action;return b;}
@@ -90,24 +210,24 @@ function download(value,name,options){const prepared=value instanceof Blob||valu
 const viewportMenus=[...document.querySelectorAll('.app-menu')].map(menu=>bindViewportMenu(menu));
 function closeMenus(){for(const el of document.querySelectorAll('.app-menu'))el.open=false;}
 const detectorAvailable=id=>isDetectorAlias(id)?localFeaturePolicy.isTaskAvailable(detectorTask(id)):localFeaturePolicy.isToolAvailable(id);
-function renderCatalog(){
- const tree=$('tool-tree');tree.replaceChildren();
- const visible=tool=>(experimentalTools||!isExperimentalTool(tool.id))&&detectorAvailable(tool.id);
- const groups=[...(state.favorites.size?[{en:'Favorites',fr:text('favorites'),items:tools.filter(t=>state.favorites.has(t.id))}]:[]),...toolGroups].map(group=>({...group,items:group.items.filter(visible)})).filter(group=>group.items.length);
- for(const group of groups){
-  const d=document.createElement('details'),summary=document.createElement('summary');d.className='tool-group';d.open=state.groups.has(group.en);summary.textContent=group[state.language];d.append(summary);
-  d.ontoggle=()=>{if(d.isConnected)state.setGroup(group.en,d.open);};
-  for(const tool of group.items){const row=document.createElement('div');row.className='tool-row';
-   const open=button(tool[state.language],()=>openTool(tool.id),'tool-open');open.dataset.toolId=tool.id;colorDetectorToolbarWarning(open,tool.id);open.classList.toggle('active',tool.id===state.active);if(tool.newFeature)open.dataset.newFeature=tool.newFeature;
-   const star=button(state.favorites.has(tool.id)?'★':'☆',()=>{state.toggleFavorite(tool.id);renderCatalog();savePreferences();},'tool-star');star.setAttribute('aria-pressed',String(state.favorites.has(tool.id)));star.setAttribute('aria-label',text(state.favorites.has(tool.id)?'removeFavorite':'addFavorite')+' · '+tool[state.language]);star.title=star.getAttribute('aria-label');row.append(open,star);d.append(row);
-  }tree.append(d);
- }
-}
+const updateCatalog=mountToolCatalog({
+ tree:$('tool-tree'),state,tools,historical:toolGroups,openTool,savePreferences,text,
+ visible:tool=>(experimentalTools||!isExperimentalTool(tool.id))&&isToolLoaded(tool.id)&&detectorAvailable(tool.id),
+ markWarning:colorDetectorToolbarWarning,
+});
+function renderCatalog(){updateCatalog(organization);}
 function translate(){
  document.documentElement.lang=state.language;
+ const french=state.language==='fr';
+ renderTutorialMenu();
+ for(const record of entries())record.course?.translate();
+ organizationCaption.textContent=french?'Organisation des outils':'Tool organization';
+ for(const option of organizationSelect.options)option.textContent=TOOL_ORGANIZATIONS[option.value][state.language];
+ showOriginal.textContent=french?'Afficher l’original':'Show original';
  for(const e of document.querySelectorAll('[data-label]'))e.textContent=text(e.dataset.label);
  $('language-toggle').textContent=state.language==='fr'?'EN':'FR';$('language-toggle').setAttribute('aria-label',state.language==='fr'?'Display in English':'Afficher en français');
  for(const entry of entries())entry.controller?.setLanguage(state.language);
+ deprecatedToolsUI.sync();
  scopeFallbackSettingsButton.textContent=state.language==='en'?'Whole-image fallback…':'Repli sur l’image entière…';for(const entry of entries())entry.originalRegions?.refresh();mediaUI.translate();stepShortcuts.refresh();downloadShelf.translate();renderCatalog();renderDocuments();savePreferences();
 }
 function entries(){return [...new Set([sourceEntry,...state.documents.values()].filter(Boolean))];}
@@ -200,6 +320,32 @@ function reportTarget(entry=state.documents.get(state.active),view=entry?.contro
  if(entry?.controller&&!entry.loading)return view?.hasReport?entry.controller:null;
  return batchUI?.canExport?batchUI:null;
 }
+const exportTabsButton=button('',()=>void exportTabs());
+exportTabsButton.id='export-all-tabs';exportTabsButton.dataset.label='exportTabs';
+exportTabsButton.disabled=true;$('export-image').after(exportTabsButton);
+let tabExport,tabExportProgress=null;
+function exportTabRecords(){return [...state.documents.values()].filter(record=>record.id!=='original');}
+async function exportTabs(){
+ if(tabExport)return;
+ const tabs=exportTabRecords().map(record=>({record,title:title(record.id)}));
+ if(!tabs.some(({record})=>tabExportView(record)))return;
+ closeMenus();
+ const ticket=new AbortController();tabExport=ticket;tabExportProgress=null;
+ exportTabsButton.disabled=true;
+ try{
+  const archive=await mediaUI.requestExport(settings=>exportTabArchive(tabs,settings,{
+   language:state.language,computeProfile,download,signal:ticket.signal,
+   onProgress:value=>{tabExportProgress=value;renderStatus();},
+  }),null);
+  tabExport=null;renderStatus();
+  if(archive){
+   const fr=state.language==='fr';
+   const count=archive.exported,skipped=archive.skipped;
+   const complete=fr?`${count} ${count===1?'onglet':'onglets'} dans le ZIP`:`${count} ${count===1?'tab':'tabs'} in the ZIP`;
+   notify(skipped?complete+(fr?' · Manquants signalés dans le ZIP.':' · Missing tabs listed in the ZIP.'):complete+'.');
+  }
+ }catch(error){tabExport=null;renderStatus();if(!ticket.signal.aborted)notify(error.message);}
+}
 function renderStatus(){
  syncOpeningControls();mediaUI.refreshLoupeStep();
  if(stepOwner&&(stepOwner.controller!==activeLoupeController()||stepOwner.owner!==activeLoupeController()?.loupePresentationIdentity?.()?.owner)){stepOwner=null;stepPlayback.reset();}
@@ -213,10 +359,13 @@ function renderStatus(){
  else if(entry?.loading&&!view?.busy&&!view?.importing){notify(text('loading'));$('workspace-progress').value=0;$('zoom').value='—';}
  else if(view){notify(view.status);if(view.progress===null)$('workspace-progress').removeAttribute('value');else $('workspace-progress').value=view.progress;$('zoom').value=view.zoom+'%';}
  else {notify(entry?text('loading'):text('ready'));$('workspace-progress').value=0;$('zoom').value='—';}
- $('file-info').textContent=entry?.kind==='pdf'?entry.file.name:sourceInput?.description||currentFile?.name||'';
+ if(tabExport&&tabExportProgress!==null){notify(state.language==='fr'?'Export des onglets…':'Exporting tabs…');$('workspace-progress').value=tabExportProgress;}
+ exportTabsButton.disabled=!!tabExport||!exportTabRecords().some(tabExportView);
+ $('file-info').textContent=entry?.kind==='pdf'?entry.file.name:entry?.kind==='tutorial'?view?.fileInfo??'':sourceInput?.description||currentFile?.name||'';
  const available=!!entry?.controller&&!entry.loading,navigable=available||entry?.controller?.snapshot?.().openingPresentation===true;
  for(const id of ['fit','zoom-in','zoom-out'])$(id).disabled=!navigable;
  $('save-session').disabled=!available||entry.controller.capabilities?.session===false;
+ showOriginal.hidden=!sourceEntry;
  $('export-image').disabled=!available||!!view.busy||!(view.hasResult||entry.id==='original');$('quick-export-image').disabled=$('export-image').disabled;$('export-report').disabled=!reportTarget(entry,view);
  const busy=entries().some(e=>e.controller?.busy||e.loading);$('import-settings').disabled=busy;$('restore-session').disabled=busy;
  notifyPanelAttention();
@@ -240,7 +389,7 @@ function renderDocuments(){
   if(!record.element.hidden)requestAnimationFrame(()=>record.controller?.activate());
  }
  for(const mode of ['tabs','tile','cascade'])$('layout-'+mode).setAttribute('aria-pressed',String(state.layout===mode));
- $('workspace-app').classList.toggle('tools-hidden',!state.toolsVisible);$('toggle-tools').setAttribute('aria-pressed',String(state.toolsVisible));
+ const toolsVisible=tutorialMobile()?tutorialToolsOpen:state.toolsVisible;$('workspace-app').classList.toggle('tools-hidden',!toolsVisible);$('toggle-tools').setAttribute('aria-pressed',String(toolsVisible));
  for(const item of $('tool-tree').querySelectorAll('[data-tool-id]'))item.classList.toggle('active',item.dataset.toolId===state.active);
  renderStatus();
 }
@@ -259,8 +408,8 @@ async function parentBudgetSourceReady(record){
  finally{signal?.removeEventListener('abort',abort);}
  if(record.closed||record.generation!==epoch||parent!==sourceEntry||parent.closed||generation!==epoch||signal?.aborted)throw cancelled();const value=parentBudgetSource();if(!value||value.isCurrent()!==true)throw cancelled();return value;
 }
-function createEntry(id,{pdf=false}={}){
- const record={id,loading:true,generation,element:document.createElement('section'),regionElement:document.createElement('div'),originalRegionsElement:document.createElement('div'),originalRegions:null,controller:null,position:false};record.regionElement.hidden=true;record.originalRegionsElement.hidden=true;record.originalRegionsElement.className='original-source-controls-owner';
+function createEntry(id,{pdf=false,tutorial=false}={}){
+ const record={id,...(tutorial?{kind:'tutorial'}:{}),loading:true,generation,element:document.createElement('section'),regionElement:document.createElement('div'),originalRegionsElement:document.createElement('div'),originalRegions:null,controller:null,position:false};record.regionElement.hidden=true;record.originalRegionsElement.hidden=true;record.originalRegionsElement.className='original-source-controls-owner';
  record.element.id='document-'+crypto.randomUUID();record.element.className='document-window';
  const header=document.createElement('header'),name=document.createElement('span'),panel=document.createElement('div');name.className='window-name';panel.className='panel-host';record.panel=panel;
  header.append(name,button('×',()=>closeDocument(id),'window-close'));const resize=button('◢',()=>{},'window-resize');resize.setAttribute('aria-label',state.language==='fr'?'Redimensionner la fenêtre':'Resize window');record.element.append(header,panel,resize);bindDocumentResize(resize,record.element,{layout:()=>state.layout,desk:()=>$('workspace-desk')});$('workspace-desk').append(record.element);
@@ -278,13 +427,19 @@ function createEntry(id,{pdf=false}={}){
  record.ready=Promise.all([template(),ensureRuntime()]).then(([nodes])=>{
   if(record.closed||record.generation!==generation)return null;
   const root=panel.attachShadow({mode:'open'});
-  for(const name of ['app.css','tool-workspace.css','panel.css']){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL(name,import.meta.url).href;link.onload=()=>{record.controller?.fit();positionOpeningPreview(record);};root.append(link);}
+  for(const name of ['app.css','tool-workspace.css','panel.css',...(tutorial?['tutorial-ela.css']:[])]){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL(name,import.meta.url).href;link.onload=()=>{record.controller?.fit();positionOpeningPreview(record);};root.append(link);}
   for(const node of nodes)root.append(document.importNode(node,true));
-  record.controller=panelFactory(scopedDocument(root,panel),{managed:true,regionParent:record.regionElement,scopeEditorFactory:placementScopeEditor,download,toolId:id,sourceOnly:id==='original',language:state.language,theme,computeProfile,engineFactory,onSourcePresented:value=>sourcePresented(record,value),onToolPresented:value=>toolPresented(record,value),onSourcePreview:(value,identity)=>setSourcePreview(record,value,identity),onOpeningPhase:(phase,detail)=>traceOpening(record,phase,detail),getAllSliders:()=>allSliders,getExperimentalTools:()=>experimentalTools,requestExport:task=>mediaUI.requestExport(task),requestWholeSourceFallback:options=>scopeFallbackUI.request(options),openLoupeSettings:()=>mediaUI.openLoupe(),onLoupeContextChange:()=>{if(!applyingLoupeStep)stepPlayback.reset();mediaUI.sync();},onLoupeSweepChange:()=>mediaUI.sync(),onLoupeEffectsState:value=>loupeEffectsState(record,value),onLoupePresented:value=>loupePresented(record,value),exportOriginalImage:settings=>sourceEntry?.controller?.exportImage(settings),onLoupeChange:value=>setMedia({...media,loupe:value}),getParentBudgetSource:parentBudgetSource,getParentBudgetSourceReady:()=>parentBudgetSourceReady(record),sourceInput:()=>sourceInput,getOriginalSourceRegions:()=>sourceEntry?.originalRegions?.snapshot()??null,getOriginalSourceRegionOptions:()=>sourceEntry?.originalRegions?.serializeOptions?.()??null,getOriginalRegionsHighlight:()=>sourceEntry?.originalRegions?.highlight??null,onOriginalRegionsKeydown:event=>sourceEntry?.originalRegions?.keydown(event)??false,restoreOriginalSourceRegions:value=>restoreOriginalSourceRegions(value),visible:()=>!record.element.hidden&&!record.closed,isActive:()=>panelIsActive(record),previewPreparationAllowed:()=>panelPreparationAllowed(record),changed:scheduleRender});
+  if(tutorial)for(const id of ['quality','scale','contrast'])root.getElementById(id).type='range';
+  record.controller=panelFactory(scopedDocument(root,panel),{managed:true,regionParent:record.regionElement,scopeEditorFactory:placementScopeEditor,download,toolId:id,sourceOnly:id==='original',language:state.language,theme,computeProfile,engineFactory,onSourcePresented:value=>sourcePresented(record,value),onToolPresented:value=>toolPresented(record,value),onSourcePreview:(value,identity)=>setSourcePreview(record,value,identity),onOpeningPhase:(phase,detail)=>traceOpening(record,phase,detail),getAllSliders:()=>allSliders,getExperimentalTools:()=>experimentalTools,requestExport:task=>mediaUI.requestExport(task),requestWholeSourceFallback:options=>scopeFallbackUI.request(options),openLoupeSettings:()=>mediaUI.openLoupe(),onLoupeContextChange:()=>{if(!applyingLoupeStep)stepPlayback.reset();mediaUI.sync();},onLoupeSweepChange:()=>mediaUI.sync(),onLoupeEffectsState:value=>loupeEffectsState(record,value),onLoupePresented:value=>loupePresented(record,value),exportOriginalImage:settings=>sourceEntry?.controller?.exportImage(settings),onLoupeChange:value=>setMedia({...media,loupe:value}),getParentBudgetSource:parentBudgetSource,getParentBudgetSourceReady:()=>parentBudgetSourceReady(record),sourceInput:()=>sourceInput,getOriginalSourceRegions:()=>sourceEntry?.originalRegions?.snapshot()??null,getOriginalSourceRegionOptions:()=>sourceEntry?.originalRegions?.serializeOptions?.()??null,getOriginalRegionsHighlight:()=>sourceEntry?.originalRegions?.highlight??null,onOriginalRegionsKeydown:event=>sourceEntry?.originalRegions?.keydown(event)??false,restoreOriginalSourceRegions:value=>restoreOriginalSourceRegions(value),visible:()=>!record.element.hidden&&!record.closed,isActive:()=>panelIsActive(record),previewPreparationAllowed:()=>panelPreparationAllowed(record),changed:scheduleRender,...(tutorial?{
+   toolId:'ela.classic',tutorial:true,getExperimentalTools:()=>false,sourceInput:undefined,
+   getParentBudgetSource:undefined,getParentBudgetSourceReady:undefined,getOriginalSourceRegions:undefined,
+   getOriginalSourceRegionOptions:undefined,getOriginalRegionsHighlight:undefined,onOriginalRegionsKeydown:undefined,
+   onTutorialFrame:()=>record.course?.frame(),previewPreparationAllowed:()=>false,
+  }:{})});
   if(id==='original'){let controls=root.getElementById('tool-controls');if(!controls){controls=document.createElement('section');controls.id='tool-controls';root.getElementById('analysis-controls').after(controls);}controls.classList.add('original-source-controls');controls.append(record.originalRegionsElement);controls.hidden=false;}
   if(savedTools[id])record.controller.applySettings(savedTools[id]);
   record.controller.setLanguage?.(state.language);
-  record.controller.setNavigation(navigationMode);record.controller.setTheme(theme);record.controller.setHighlight?.(highlight);record.controller.setLoupe?.(media.loupe);
+  record.controller.setNavigation(navigationMode);record.controller.setTheme(theme);record.controller.setHighlight?.(highlight);if(!tutorial)record.controller.setLoupe?.(media.loupe);
   record.unregisterSliders=hoverSliders.registerRoot(root);
   positionOpeningPreview(record);
   return record.controller;
@@ -300,17 +455,42 @@ async function openPDF(input){
  const id='pdf:'+crypto.randomUUID(),record=createEntry(id,{pdf:true});record.kind='pdf';record.title=file.name;record.file=file;state.open(id,record);renderDocuments();
  try{await record.ready;record.loading=false;renderDocuments();return record;}catch(error){record.loading=false;record.error=error;notify(error.message);return record;}
 }
+async function openElaTutorial(lessonKey){
+ if(!tutorialLessons.includes(lessonKey))return;
+ closeMenus();
+ const tutorialId='tutorial.'+lessonKey;
+ if(state.documents.has(tutorialId)){selectDocument(tutorialId);return;}
+ tutorialToolsOpen=false;
+ const record=createEntry(tutorialId,{tutorial:true});
+ record.lessonKey=lessonKey;state.open(tutorialId,record);renderDocuments();
+ try{
+  const controller=await record.ready;
+  if(!controller||record.closed)return;
+  record.loading=false;
+  const close=()=>void closeDocument(tutorialId,{force:true});
+  record.course=mountElaCourse({document,root:record.panel.shadowRoot,controller,lessonKey,language:()=>state.language,
+   onClose:close,onComplete:()=>{
+    completedTutorials.add(lessonKey);
+    const previous=preferenceAccess.read(tutorialProgressKey).value;
+    preferenceAccess.write(tutorialProgressKey,{...previous,[lessonKey]:true});
+    renderTutorialMenu();close();
+   }});
+  renderDocuments();
+ }catch(error){if(!record.closed){record.loading=false;record.error=error;renderDocuments();}}
+}
 async function openTool(id){
  id=currentToolId(id);
  diagnostic({level:'info',kind:'tool.open',operation:id});
  if(!known.has(id))return;
+ if(!isToolLoaded(id)){notify(unavailableToolMessage(id));return;}
  if(!experimentalTools&&isExperimentalTool(id)){notify(text('experimentalDisabled'));return;}
  if(!detectorAvailable(id)){notify(state.language==='fr'?'Cette fonction a été désinstallée. Réinstallez-la dans les réglages locaux.':'This feature was uninstalled. Reinstall it in local settings.');return;}
+ if(id==='original'&&sourceEntry){if(state.documents.has(id)){selectDocument(id);return;}sourceEntry.closed=false;state.open(id,sourceEntry);$('workspace-desk').append(sourceEntry.element);attachOpeningPreview(sourceEntry);selectDocument(id);return;}
  const reader=state.documents.get(state.active);if(reader?.kind==='pdf'){const epoch=generation,file=await reader.controller?.selectedFile();if(reader.closed||state.documents.get(reader.id)!==reader||state.active!==reader.id||generation!==epoch)return;if(!file){notify(state.language==='fr'?'Attendez la première page.':'Wait for the first page.');return;}await openImage(file,{preservePdfs:true,confirmReplace:false});if(reader.closed||state.documents.get(reader.id)!==reader)return;}
+ if(!isToolLoaded(id))return;
  if(state.documents.has(id)){selectDocument(id);return;}
  if(!currentFile){pickImage();return;}
  if(id==='inspection.magnifier'&&!media.loupe.enabled)setMedia({...media,loupe:{...media.loupe,enabled:true}});
- if(id==='original'&&sourceEntry){sourceEntry.closed=false;state.open(id,sourceEntry);$('workspace-desk').append(sourceEntry.element);attachOpeningPreview(sourceEntry);selectDocument(id);return;}
  const sourceRecord=sourceEntry,inputReady=sourceRecord?.inputReady,record=createEntry(id);record.openingTrace=sourceRecord?.openingTrace;traceOpening(record,'tool-selected');void record.ready.then(controller=>controller?.prepareOpeningTool?.()).catch(error=>{if(!record.closed)diagnostic({level:'warning',kind:'opening.tool-preparation',operation:id,error:{code:error.code,message:error.message}});});state.open(id,record);attachOpeningPreview(record);renderDocuments();
  try{const [controller,input]=await Promise.all([record.ready,inputReady]);if(!controller||!input||record.closed||record.generation!==generation||sourceRecord!==sourceEntry)return;traceOpening(record,'tool-adopt-start');controller.adopt({...input,sourceRegions:sourceRecord.originalRegions?.serialize()??null});traceOpening(record,'tool-adopt-end');record.loading=false;renderDocuments();}
  catch(error){if(record.closed||record.generation!==generation)return;record.loading=false;clearOpeningPreview(record);notify(error.message);}
@@ -318,6 +498,7 @@ async function openTool(id){
 function remember(record){if(known.has(record.id)&&record.controller?.settings){const value=record.controller.settings();savedTools[record.id]=value;if(JSON.stringify(value)!==toolSignatures.get(record.id))dirtyTools.add(record.id);}}
 function retirementOwner(record){let owner=retiringEntries.get(record);if(!owner){owner={originalDone:false,panelDone:false,pending:null};retiringEntries.set(record,owner);notifyPanelAttention();}return owner;}
 function disposeEntry(record){
+ record.course?.dispose();record.course=null;
  clearOpeningPreview(record);
  const owner=retirementOwner(record);if(owner.pending)return owner.pending;
  const task=Promise.resolve().then(()=>retireCompositeOwners([
@@ -345,9 +526,9 @@ async function closeDocument(id,{force=false}={}){
  const record=state.documents.get(id);if(!record)return;
  if(!force&&record.controller?.busy&&!confirm(text('busyClose')))return;
  remember(record);saveTools();state.close(id);record.element.remove();
- if(record===sourceEntry&&[...state.documents.values()].some(value=>value.kind!=='pdf')){const ticket=record.openingPreview?.ticket;clearOpeningPreview(record);releasePresentedOpening(ticket);record.element.hidden=true;renderDocuments();return;}
+ if(record===sourceEntry&&[...state.documents.values()].some(value=>value.kind!=='pdf'&&value.kind!=='tutorial')){const ticket=record.openingPreview?.ticket;clearOpeningPreview(record);releasePresentedOpening(ticket);record.element.hidden=true;renderDocuments();return;}
  record.closed=true;const closing=[record];if(record===sourceEntry){record.sourceLifetime?.abort();retireOpening(sourceOpening);sourceEntry=null;sourceInput=null;currentFile=null;}
- if(![...state.documents.values()].some(value=>value.kind!=='pdf')){sourceEntry?.sourceLifetime?.abort();retireOpening(sourceOpening);if(sourceEntry&&sourceEntry!==record){sourceEntry.closed=true;sourceEntry.element.remove();closing.push(sourceEntry);}sourceEntry=null;sourceInput=null;currentFile=null;$('image-file').value='';}
+ if(![...state.documents.values()].some(value=>value.kind!=='pdf'&&value.kind!=='tutorial')){sourceEntry?.sourceLifetime?.abort();retireOpening(sourceOpening);if(sourceEntry&&sourceEntry!==record){sourceEntry.closed=true;sourceEntry.element.remove();closing.push(sourceEntry);}sourceEntry=null;sourceInput=null;currentFile=null;$('image-file').value='';}
  // Remove the view immediately; a queued worker cleanup may wait for another job.
  renderDocuments();for(const entry of closing)retirementOwner(entry);await Promise.all([...retiringOpenings]);await retireEntries(closing);
 }
@@ -358,9 +539,9 @@ async function closeAll({preservePdfs=false,preserveOriginal=false}={}){
  saveTools();
  renderDocuments();for(const entry of previous)retirementOwner(entry);await Promise.all([...retiringOpenings]);await retireEntries(previous);
 }
-async function closeAnalyses(){
- const original=sourceEntry;if(!original)return closeAll({preservePdfs:true});
- const closing=entries().filter(record=>record!==original&&record.kind!=='pdf');
+async function closeAnalyses({preservePdfs=true}={}){
+ const original=sourceEntry;if(!original)return closeAll({preservePdfs});
+ const closing=entries().filter(record=>record!==original&&(!preservePdfs||record.kind!=='pdf'));
  for(const record of closing){remember(record);record.closed=true;state.close(record.id);record.element.remove();}
  // The source may have been hidden by its own close button while analyses kept
  // it alive. Put that same owner back; never decode or load the image again.
@@ -385,18 +566,79 @@ async function openImage(file,{preservePdfs=true,confirmReplace=true}={}){
 }
 function warmImagePanel(){void Promise.all([template(),ensureRuntime()]).catch(()=>{});}
 function pickImage(){closeMenus();warmImagePanel();$('image-file').value='';$('image-file').click();}
-async function ensureBatch(){if(!batchUI){batchOpening??=ensureRuntime().then(()=>batchFactory({scopeEditorFactory:placementScopeEditor,document,download,language:()=>state.language,computeProfile:()=>computeProfile,getNavigationMode:()=>navigationMode,experimentalTools:()=>experimentalTools,onInspect:openImage,onChange:scheduleRender})).then(ui=>batchUI=ui).finally(()=>{batchOpening=null;scheduleRender();});scheduleRender();await batchOpening;}return batchUI;}
+async function ensureBatch(){if(!batchUI){batchOpening??=ensureRuntime().then(()=>batchFactory({scopeEditorFactory:placementScopeEditor,document,download,language:()=>state.language,computeProfile:()=>computeProfile,getNavigationMode:()=>navigationMode,experimentalTools:()=>experimentalTools,toolEnabled:isToolLoaded,onInspect:openImage,onChange:scheduleRender})).then(ui=>batchUI=ui).finally(()=>{batchOpening=null;scheduleRender();});scheduleRender();await batchOpening;}return batchUI;}
 async function openOriginalInBatch(record,snapshot){await record.originalRegions.ready;if(record.closed||record!==sourceEntry)throw Error('The original source is no longer open.');const input=record.controller.input(),verified=await validateOriginalSourceRegions(snapshot,{sourceSha256:input.hash,width:input.source.width,height:input.source.height}),batch=await ensureBatch();if(typeof batch.importSource!=='function')throw Object.assign(Error(state.language==='fr'?'Le transfert des zones vers le lot n’est pas encore disponible.':'Source-region batch transfer is not available yet.'),{code:'BATCH_SOURCE_REGIONS_NOT_READY'});await batch.importSource({file:input.file,sourceRegions:verified});batch.open();}
 if($('batch-open'))$('batch-open').onclick=async()=>{closeMenus();try{(await ensureBatch()).open();}catch(error){notify(error.message);}};
 
 for(const id of ['open-image','open-file-menu','welcome-open'])$(id).onclick=pickImage;
 $('image-file').onchange=e=>void openImage(e.target.files[0]);
-$('toggle-tools').onclick=()=>{state.toggleTools();renderDocuments();savePreferences();};
+tutorialNarrow.addEventListener('change',()=>{if(tutorialActive())renderDocuments();});
+$('toggle-tools').onclick=()=>{if(tutorialMobile()){tutorialToolsOpen=!tutorialToolsOpen;renderDocuments();return;}state.toggleTools();renderDocuments();savePreferences();};
 for(const mode of ['tabs','tile','cascade'])$('layout-'+mode).onclick=()=>{state.setLayout(mode);renderDocuments();savePreferences();};
 $('language-toggle').onclick=()=>{state.setLanguage(state.language==='fr'?'en':'fr');translate();};
 $('theme-toggle').onclick=()=>{theme=theme==='light'?'dark':'light';document.documentElement.dataset.theme=theme;for(const record of entries())record.controller?.setTheme(theme);savePreferences();};
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(e){notify(e.message);}};
-$('close-all').onclick=()=>{if(!state.documents.size)return;$('close-dialog').showModal();};$('cancel-close').onclick=()=>$('close-dialog').close();$('confirm-close').onclick=()=>{$('close-dialog').close();void closeAnalyses();};
+const closeButton=$('close-all'),closeDialog=$('close-dialog');
+const closeWindow=document.defaultView??globalThis,closeViewport=closeWindow.visualViewport;
+let closeMode,closePositionObserver;
+function positionCloseDialog(){
+ if(closeDialog.open)positionViewportPopup(closeButton,closeDialog,{align:'end',flip:true});
+}
+function followCloseButton(follow){
+ const listen=follow?'addEventListener':'removeEventListener';
+ closeWindow[listen]('resize',positionCloseDialog);
+ document[listen]('scroll',positionCloseDialog,true);
+ closeViewport?.[listen]('resize',positionCloseDialog);
+ closeViewport?.[listen]('scroll',positionCloseDialog);
+ closePositionObserver?.disconnect();closePositionObserver=null;
+ if(!follow)return;
+ positionCloseDialog();
+ if(closeWindow.ResizeObserver){
+  closePositionObserver=new closeWindow.ResizeObserver(positionCloseDialog);
+  closePositionObserver.observe(closeDialog);
+  closePositionObserver.observe(closeButton);
+  closePositionObserver.observe(closeButton.closest('.app-toolbar')??closeButton);
+ }
+}
+closeDialog.addEventListener('close',()=>{if(!closeDialog.open)followCloseButton(false);});
+function workspaceCloseMode(){
+ if(!state.documents.size)return null;
+ if(!sourceEntry)return 'all';
+ return [...state.documents.values()].some(record=>record!==sourceEntry)?'others':'original';
+}
+function describeWorkspaceClose(mode){
+ closeMode=mode;
+ const fr=state.language==='fr';
+ const labels={
+  others:fr?['Fermer les autres onglets en gardant l’image originale ouverte ?','Fermer les autres onglets']:['Close the other tabs and keep the original image open?','Close other tabs'],
+  original:fr?['Fermer l’image originale ?','Fermer l’image']:['Close the original image?','Close image'],
+  all:fr?['Fermer tous les onglets ouverts ?','Tout fermer']:['Close all open tabs?','Close all'],
+ };
+ const [description,action]=labels[mode];
+ const busy=entries().some(record=>(mode!=='others'||record!==sourceEntry)&&(record.loading||record.controller?.busy||record.controller?.importing));
+ const hint=closeDialog.querySelector('[data-label="closeHint"]');
+ if(hint)hint.textContent=description+(busy?(fr?' Les opérations en cours dans les onglets fermés seront interrompues.':' Work in progress in the closing tabs will be interrupted.'):'');
+ $('confirm-close').textContent=action;
+}
+closeButton.onclick=()=>{
+ const mode=workspaceCloseMode();
+ if(!mode||closeDialog.open)return;
+ describeWorkspaceClose(mode);
+ closeDialog.showModal();
+ followCloseButton(true);
+};
+$('cancel-close').onclick=()=>closeDialog.close();
+$('confirm-close').onclick=()=>{
+ const mode=workspaceCloseMode();
+ if(mode&&mode!==closeMode){describeWorkspaceClose(mode);return;}
+ closeDialog.close();
+ if(!mode)return;
+ if(mode==='others'){
+  pendingSession=null;
+  sessionIntent=null;
+ }
+ void (mode==='others'?closeAnalyses({preservePdfs:false}):closeAll()).catch(error=>notify(error.message));
+};
 const active=()=>state.documents.get(state.active)?.controller;
 $('fit').onclick=()=>{active()?.fit();scheduleRender();};$('zoom-in').onclick=()=>{active()?.zoomBy(1.25);scheduleRender();};$('zoom-out').onclick=()=>{active()?.zoomBy(.8);scheduleRender();};
 $('quick-export-image').onclick=()=>{closeMenus();void active()?.exportImage({...media.quickExport});};
@@ -419,7 +661,7 @@ $('settings-file').onchange=async e=>{
   const candidate=createWorkspaceState();candidate.restore(nextPreferences,[...known]);const nextMedia=validateMediaPreferences(nextPreferences);
   saveTools();const rescue=await capturePreferenceBackup();rescue.importedSource=value;rescue.importedReport=recovery.issues;downloadPreferenceBackup(document,rescue);
   unknownFavorites=(nextPreferences.favorites||[]).map(currentToolId).filter(id=>!known.has(id));
-  scopeFallbacks=validateWholeSourceFallbacks(nextPreferences.scopeFallbacks);media=nextMedia;savedTools=nextTools;for(const id of Object.keys(nextTools))dirtyTools.add(id);state.restore(candidate.preferences(),[...known]);theme=['light','dark'].includes(nextPreferences.theme)?nextPreferences.theme:theme;computeProfile=['maximum','aggressive'].includes(nextPreferences.computeProfile)?nextPreferences.computeProfile:computeProfile;navigationMode=['auto','mouse','trackpad'].includes(nextPreferences.navigationMode)?nextPreferences.navigationMode:navigationMode;highlight=nextPreferences.highlight===true;allSliders=nextPreferences.allSliders!==false;experimentalTools=nextPreferences.experimentalTools===true;
+  organization=toolOrganization(nextPreferences.organization);scopeFallbacks=validateWholeSourceFallbacks(nextPreferences.scopeFallbacks);media=nextMedia;savedTools=nextTools;for(const id of Object.keys(nextTools))dirtyTools.add(id);state.restore(candidate.preferences(),[...known]);theme=['light','dark'].includes(nextPreferences.theme)?nextPreferences.theme:theme;computeProfile=['maximum','aggressive'].includes(nextPreferences.computeProfile)?nextPreferences.computeProfile:computeProfile;navigationMode=['auto','mouse','trackpad'].includes(nextPreferences.navigationMode)?nextPreferences.navigationMode:navigationMode;highlight=nextPreferences.highlight===true;allSliders=nextPreferences.allSliders!==false;experimentalTools=nextPreferences.experimentalTools===true;deprecatedTools=deprecatedToolPreferences(nextPreferences.deprecatedTools);deprecatedToolsOffline=deprecatedToolPreferences(nextPreferences.deprecatedToolsOffline,null);
   importAdaptiveSettings(recovery.value);
   for(const record of entries())if(savedTools[record.id])record.controller?.applySettings?.(savedTools[record.id]);
   restoreDependencyPreferences(nextPreferences.dependencies);applyPreferences();translate();saveTools();notify(text('loadedSettings')+(recovery.issues.length?' · '+recovery.issues.length+(state.language==='fr'?' entrée(s) conservée(s) dans la sauvegarde de secours.':' entry/entries retained in the recovery backup.'):''));
@@ -431,6 +673,7 @@ async function applySession(value){
  if(value.operation===AI_DETECTOR_OPERATION){const prior=value.individual?.[AI_DETECTOR_OPERATION]??value.params,alias=detectorAliasForMethod(prior?.method);if(alias)value={...value,operation:alias,individual:{...value.individual,[alias]:detectorTask(alias,prior).params}};}
  const originalOptions=validateOriginalSourceRegionOptions(value.originalSourceRegionOptions);
  const id=currentToolId(value.operation==='ela.energy'?'ela.classic':value.operation);if(!known.has(id))throw Error(text('invalid'));
+ if(!isToolLoaded(id))throw Error(unavailableToolMessage(id));
  if(!experimentalTools&&isExperimentalTool(id))throw Error(text('experimentalDisabled'));
  if(!sourceInput){pendingSession=value;sessionIntent=value;notify(text('sessionImage'));pickImage();return;}
  const originalRecord=sourceEntry,ticket=generation;sessionSourceCurrent(originalRecord,ticket);
@@ -448,10 +691,28 @@ document.addEventListener('dragover',e=>{if(!isFileDrag(e))return;if(batchOwnsDr
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('workspace-desk').classList.remove('file-drag');});
 document.addEventListener('drop',e=>{if(!isFileDrag(e))return;$('workspace-desk').classList.remove('file-drag');if(e.defaultPrevented)return;if(batchOwnsDrop(e)){e.preventDefault();if(batchUI?.dialog?.open)void batchUI.importFiles([...e.dataTransfer.files]);return;}e.preventDefault();void openImage(e.dataTransfer.files[0]);});
 
-function syncComparison(){const next=comparisonKeys.size?state.documents.get(state.active)?.controller:null;if(next===comparisonController)return;comparisonController?.setCompareOriginal?.(false);comparisonController=next;comparisonController?.setCompareOriginal?.(true);}
+function syncComparison(){
+ const record=state.documents.get(state.active);
+ const owner=comparisonKeys.has('o')?(record?.course??record?.controller):record?.controller;
+ const next=comparisonKeys.size?owner:null;
+ if(next===comparisonController)return;
+ comparisonController?.setCompareOriginal?.(false);comparisonController=next;
+ comparisonController?.setCompareOriginal?.(true);
+}
 function clearComparison(){comparisonKeys.clear();syncComparison();}
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||document.querySelector('dialog[open]:not(#loupe-dialog)'))return;
+ if(tutorialMenu.open){
+  if(e.key==='Escape'){
+   e.preventDefault();
+   const group=e.target.closest?.('.tutorial-menu-group[open]');
+   if(group&&tutorialMenu.contains(group)){group.open=false;group.querySelector('summary').focus();}
+   else{tutorialMenu.open=false;tutorialLaunch.focus();}
+   return;
+  }
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight')return;
+ }
+ if(state.documents.get(state.active)?.course?.keydown(e))return;
  if(state.active==='original'&&sourceEntry?.originalRegions?.keydown(e))return;
  if(loupeSweepKey(e)){e.preventDefault();const c=state.documents.get(state.active)?.controller,chosen=mediaUI.activeEffect();c?.toggleLoupeSweep?.((c?.loupeEffectsContext?.()??media.loupe.effects)[chosen]?.enabled?chosen:undefined);return;}
  if(loupeSettingsKey(e)){e.preventDefault();mediaUI.toggleLoupe();return;}
@@ -465,24 +726,27 @@ document.addEventListener('keyup',e=>{if(e.key==='Alt'||e.key.toLowerCase()==='o
 window.addEventListener('blur',()=>{stepPlayback.reset();clearComparison();});document.addEventListener('visibilitychange',()=>{if(document.hidden){stepPlayback.reset();clearComparison();}notifyPanelAttention();});
 window.addEventListener('pageshow',()=>{attentionSuspended=false;notifyPanelAttention();});
 
-function applyMedia(){document.documentElement.style.setProperty('--ui-font',media.font==='montserrat'?'"Montserrat", Arial, sans-serif':'"iowan-old-style-bt", "Iowan Old Style", Georgia, serif');mediaUI.sync();for(const record of entries())record.controller?.setLoupe?.(media.loupe);}
+function applyMedia(){document.documentElement.style.setProperty('--ui-font',media.font==='montserrat'?'"Montserrat", Arial, sans-serif':'"iowan-old-style-bt", "Iowan Old Style", Georgia, serif');mediaUI.sync();for(const record of entries())if(record.kind!=='tutorial')record.controller?.setLoupe?.(media.loupe);}
 function syncExperimentalTools(){
  $('experimental-tools').checked=experimentalTools;mediaUI.sync();batchUI?.refreshExperimentalTools?.();
- for(const record of entries())record.controller?.setExperimentalTools?.(experimentalTools);
+ for(const record of entries())if(record.kind!=='tutorial')record.controller?.setExperimentalTools?.(experimentalTools);
  if(!experimentalTools)for(const record of [...state.documents.values()])if(isExperimentalTool(record.id))void closeDocument(record.id,{force:true});
 }
-function applyPreferences(){syncExperimentalTools();$('all-sliders').checked=allSliders;hoverSliders.setEnabled(allSliders);document.documentElement.dataset.theme=theme;applyMedia();$('compute-profile').value=computeProfile;$('navigation-mode').value=navigationMode;$('highlight-tools').checked=highlight;$('workspace-app').classList.toggle('highlight-new-features',highlight);for(const record of entries()){record.controller?.setTheme(theme);record.controller?.setHighlight?.(highlight);record.controller?.setNavigation(navigationMode);record.controller?.setComputeProfile(computeProfile);}}
+function applyPreferences(){
+ syncDeprecatedTools();
+ organizationSelect.value=organization;syncExperimentalTools();$('all-sliders').checked=allSliders;hoverSliders.setEnabled(allSliders);document.documentElement.dataset.theme=theme;applyMedia();$('compute-profile').value=computeProfile;$('navigation-mode').value=navigationMode;$('highlight-tools').checked=highlight;$('workspace-app').classList.toggle('highlight-new-features',highlight);for(const record of entries()){record.controller?.setTheme(theme);record.controller?.setHighlight?.(highlight);record.controller?.setNavigation(navigationMode);record.controller?.setComputeProfile(computeProfile);}}
 state.setLanguage(browserLanguage(document.defaultView?.navigator??globalThis.navigator));
 const storedPreferences=preferenceAccess.read('sherloq.workspace.preferences'),saved=storedPreferences.value;
-if(saved){scopeFallbacks=validateWholeSourceFallbacks(saved.scopeFallbacks);media=validateMediaPreferences(saved);unknownFavorites=(saved.favorites||[]).map(currentToolId).filter(id=>!known.has(id));state.restore(saved,[...known]);theme=['light','dark'].includes(saved.theme)?saved.theme:theme;computeProfile=['maximum','aggressive'].includes(saved.computeProfile)?saved.computeProfile:computeProfile;navigationMode=['auto','mouse','trackpad'].includes(saved.navigationMode)?saved.navigationMode:navigationMode;highlight=saved.highlight===true;allSliders=saved.allSliders!==false;experimentalTools=saved.experimentalTools===true;restoreDependencyPreferences(saved.dependencies);}
+if(saved){organization=toolOrganization(saved.organization);scopeFallbacks=validateWholeSourceFallbacks(saved.scopeFallbacks);media=validateMediaPreferences(saved);unknownFavorites=(saved.favorites||[]).map(currentToolId).filter(id=>!known.has(id));state.restore(saved,[...known]);theme=['light','dark'].includes(saved.theme)?saved.theme:theme;computeProfile=['maximum','aggressive'].includes(saved.computeProfile)?saved.computeProfile:computeProfile;navigationMode=['auto','mouse','trackpad'].includes(saved.navigationMode)?saved.navigationMode:navigationMode;highlight=saved.highlight===true;allSliders=saved.allSliders!==false;experimentalTools=saved.experimentalTools===true;deprecatedTools=deprecatedToolPreferences(saved.deprecatedTools);deprecatedToolsOffline=deprecatedToolPreferences(saved.deprecatedToolsOffline,null);restoreDependencyPreferences(saved.dependencies);}
 savedTools=preferenceAccess.read('sherloq.workspace.tools').value||{};
 for(const [id,value]of Object.entries(savedTools))toolSignatures.set(id,JSON.stringify(value));lastPreferences=preferences();
 const query=new URLSearchParams(location.hash.slice(1));if(['fr','en'].includes(query.get('lang')))state.setLanguage(query.get('lang'));
 try{const home=new URL(query.get('home')||'../../../../',location.href);if(home.origin===location.origin)$('home').href=home.href;}catch{}
 applyPreferences();translate();renderDocuments();
+if(tutorialLessons.includes(query.get('tutorial')))void openElaTutorial(query.get('tutorial'));
 if(storedPreferences.issues.length)notify(state.language==='fr'?'Réglages récupérés partiellement. L’original reste conservé ; exportez la sauvegarde de secours dans les réglages locaux.':'Settings partially recovered. The original is retained; export a recovery backup from local settings.');
-window.addEventListener('local-feature-change',renderCatalog);
-window.addEventListener('pagehide',()=>{attentionSuspended=true;notifyPanelAttention();hoverSliders.dispose();for(const menu of viewportMenus)menu.dispose();stepShortcuts.dispose();stepPlayback.dispose();clearTimeout(settingsTimer);saveTools();savePreferences();});
+window.addEventListener('local-feature-change',()=>{syncDeprecatedTools();renderCatalog();batchUI?.refreshExperimentalTools?.();});
+window.addEventListener('pagehide',()=>{tabExport?.abort();attentionSuspended=true;notifyPanelAttention();hoverSliders.dispose();for(const menu of viewportMenus)menu.dispose();stepShortcuts.dispose();stepPlayback.dispose();clearTimeout(settingsTimer);saveTools();savePreferences();});
 localManagement?.mount(document,{isBusy:()=>entries().some(entry=>entry.loading||entry.controller?.busy)||!!batchUI?.busy,onBeforeBackup:()=>{saveTools();savePreferences();},onFreeze:value=>{if(value){saveTools();savePreferences();}$('workspace-app').inert=value;notifyPanelAttention();},onPolicyChange:renderCatalog});
 
 return {state,openImage,openPDF,openTool,closeAll,closeAnalyses,selectDocument,closeDocument,savePreferences,saveTools,restoreOriginalSourceRegions};

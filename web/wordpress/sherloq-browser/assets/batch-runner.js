@@ -5,9 +5,10 @@ import {originalBatchTaskDomain} from './original-source-regions-batch.js?v=0.33
 import {compileBatchPreparedInputDomain,admitBatchPreparedInputDomain,captureBatchPreparedInput,batchPreparedViewSupport} from './batch-prepared-input-domain.js?v=0.33.2';
 import {localFeaturePolicy} from './feature-policy.js?v=0.33.2';
 import {createToolClient} from './tool-client.js?v=0.33.2';
+import {isTruForWebGPU,createTruForWorkspaceClient} from './trufor-webgpu.js?v=0.34';
 import {createAutomaticClient} from './automatic-client.js?v=0.33.2';
 import {createCompositeClient} from './composite-client.js?v=0.33.2';
-import {batchTask,batchRecipeView,recipeKey,imageScore,studyScores,catalogRecipe,batchCatalog,batchPairSelection,restoredBatchPair,assertBatchScientificScope,batchScopeSupport} from './batch-catalog.js?v=0.33.2';
+import {batchTask,batchRecipeView,recipeKey,imageScore,studyScores,catalogRecipe,batchCatalog,batchPairSelection,restoredBatchPair,assertBatchScientificScope,batchScopeSupport,isBatchWholeOriginal} from './batch-catalog.js?v=0.34';
 import {serializeEngineError,createCooperator} from './unified-engine/src/errors.js';
 import {evidenceContext,cloneEvidence,mapEvidence,regionEvidence,compactEvidence} from './batch-evidence.js?v=0.33.2';
 import {nextFrame,safeName} from './batch-import.js?v=0.33.2';
@@ -29,7 +30,7 @@ async function retireEvidence(owners,failure,hasFailure=failure!==undefined){
 export const BATCH_DISPLAY_POLICY=Object.freeze({schema:'sherloq.batch-final-display/1',version:1,singleCloneMethod:'biomes',multipleCloneMethods:'corroboration',minimumMethods:2,biomesOnly:true});
 const polygon=r=>[[r.x0,r.y0],[r.x1-1,r.y0],[r.x1-1,r.y1-1],[r.x0,r.y1-1]];
 const dataBlob=value=>new Blob([JSON.stringify(value,null,2)],{type:'application/json'});
-const wholeOriginalOnly=recipes=>recipes.length>0&&recipes.every(isBatchSherloq);
+const wholeOriginalOnly=recipes=>recipes.length>0&&recipes.every(isBatchWholeOriginal);
 // The ignored selection may change while this inspection runs. The encoded
 // Original itself must remain the exact source captured before the first await.
 function captureBatchWholeOriginal(image,{signal}={}){
@@ -49,19 +50,33 @@ export async function displayBlob(client,descriptor,signal){
  const canvas=new OffscreenCanvas(descriptor.width,descriptor.height),ctx=canvas.getContext('2d'),cooperate=createCooperator();
  try{for(let y=0;y<descriptor.height;y+=32){check(signal);const rows=Math.min(32,descriptor.height-y),pixels=await client.readWindow(descriptor,{x:0,y,width:descriptor.width,height:rows});check(signal);const rgba=ctx.createImageData(pixels.width,pixels.height);for(let i=0;i<pixels.width*pixels.height;i++){rgba.data[i*4]=pixels.data[i*3];rgba.data[i*4+1]=pixels.data[i*3+1];rgba.data[i*4+2]=pixels.data[i*3+2];rgba.data[i*4+3]=255;}ctx.putImageData(rgba,0,y);await cooperate();check(signal);}const output=await canvas.convertToBlob({type:'image/png'});check(signal);return output;}finally{canvas.width=canvas.height=1;}
 }
-export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},toolFactory=createToolClient,automaticFactory=createAutomaticClient,scientificFiltering=true,corroborationRenderer=renderBatchCorroboration,evidenceFactory=evidenceContext,evidenceSaver=saveBatchRunEvidence,evidenceRestorer=restoreBatchRunEvidence}={}){
- let tool,automatic,composite,controller,pairController,context,automaticSourceBlob,runCompletion,pairCompletion,preparedInput,toolSourceBlob,toolMedianBlob,ownerRetirement;
+export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},toolFactory=createToolClient,truforFactory=createTruForWorkspaceClient,automaticFactory=createAutomaticClient,scientificFiltering=true,corroborationRenderer=renderBatchCorroboration,evidenceFactory=evidenceContext,evidenceSaver=saveBatchRunEvidence,evidenceRestorer=restoreBatchRunEvidence}={}){
+ let tool,toolOperation,automatic,composite,controller,pairController,context,automaticSourceBlob,runCompletion,pairCompletion,preparedInput,toolSourceBlob,toolMedianBlob,ownerRetirement;
  async function put(artifacts,path,output){try{await artifacts.set(path,output.blob??output);return path;}finally{await output.cleanup?.();}}
  function event(value){onProgress(value);}
  const profile=()=>typeof computeProfile==='function'?computeProfile():computeProfile;
- async function getTool(){return tool??=await toolFactory({computeProfile:profile(),memoryBudgetBytes:4*1024**3,m2MemoryBudgetBytes:2*1024**3,onProgress:e=>event({phase:'kernel',detail:e}),onInvalidated:()=>{toolSourceBlob=toolMedianBlob=null;}});}
+ async function retireTool(owner){
+  const ack=await owner.dispose();
+  if(ack===0||ack===false)throw Object.assign(Error('Le propriétaire du lot refuse son retrait.'),{code:'BATCH_RETIREMENT_NACK',details:{owner:'tool'}});
+  if(tool===owner){tool=null;toolOperation=undefined;toolSourceBlob=toolMedianBlob=null;}
+ }
+ async function getTool(operation){
+  const candidate=isTruForWebGPU(operation)?operation:undefined;
+  if(tool&&toolOperation!==candidate)await retireTool(tool);
+  if(!tool){
+   const options={computeProfile:profile(),memoryBudgetBytes:4*1024**3,m2MemoryBudgetBytes:2*1024**3,onProgress:e=>event({phase:'kernel',detail:e}),onInvalidated:()=>{toolSourceBlob=toolMedianBlob=null;}};
+   tool=await (candidate?truforFactory(candidate,options):toolFactory(options));
+   toolOperation=candidate;
+  }
+  return tool;
+ }
  async function getAutomatic(){return automatic??=await automaticFactory({computeProfile:profile(),memoryBudgetBytes:4*1024**3,retainMasks:true,onProgress:e=>event({phase:'kernel',detail:e})});}
  // Keep the existing owners strongly reachable until their disposal ACK.
  // A rejected retirement can be retried by clear() or before a subsequent run.
  async function retireOwners(){
   if(ownerRetirement)return ownerRetirement;
   const owners=[['context',context],['tool',tool],['automatic',automatic],['composite',composite]];
-  const task=(async()=>{const results=await Promise.all(owners.map(([kind,owner])=>Promise.resolve().then(async()=>{if(!owner)return {failed:false};try{const ack=await owner.dispose();if(ack===0||ack===false)throw Object.assign(Error('Le propriétaire du lot refuse son retrait.'),{code:'BATCH_RETIREMENT_NACK',details:{owner:kind}});if(kind==='context'&&context===owner)context=null;else if(kind==='tool'&&tool===owner){tool=null;toolSourceBlob=toolMedianBlob=null;}else if(kind==='automatic'&&automatic===owner){automatic=null;automaticSourceBlob=null;}else if(kind==='composite'&&composite===owner)composite=null;return {failed:false};}catch(error){return {failed:true,error};}})));const failure=results.find(result=>result.failed);if(failure)throw failure.error;})();
+  const task=(async()=>{const results=await Promise.all(owners.map(([kind,owner])=>Promise.resolve().then(async()=>{if(!owner)return {failed:false};try{if(kind==='tool'){await retireTool(owner);return {failed:false};}const ack=await owner.dispose();if(ack===0||ack===false)throw Object.assign(Error('Le propriétaire du lot refuse son retrait.'),{code:'BATCH_RETIREMENT_NACK',details:{owner:kind}});if(kind==='context'&&context===owner)context=null;else if(kind==='automatic'&&automatic===owner){automatic=null;automaticSourceBlob=null;}else if(kind==='composite'&&composite===owner)composite=null;return {failed:false};}catch(error){return {failed:true,error};}})));const failure=results.find(result=>result.failed);if(failure)throw failure.error;})();
   ownerRetirement=task.finally(()=>{ownerRetirement=null;});return ownerRetirement;
  }
  function retainCleanupPrimary(primary,cleanup){if(primary!==null&&(typeof primary==='object'||typeof primary==='function')&&Object.isExtensible(primary))try{primary.cleanupError=serializeEngineError(cleanup,'BATCH_CLEANUP_ERROR');}catch{}}
@@ -82,7 +97,7 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
   return {candidates,selection};
  }
  async function execute(image,recipe,artifacts,options,signal){
-  check(signal);localFeaturePolicy.assertTaskAvailable(recipe);const wholeImage=isBatchSherloq(recipe),path='resultats/'+image.id+'/'+safeName(recipe.id),run={toolId:recipe.id,title:recipe.fr,operation:recipe.operation,kind:recipe.kind,methodKey:recipeKey(recipe),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),params:structuredClone(recipe.params),signal:structuredClone(recipe.signal),...(recipe.view!==undefined?{view:structuredClone(recipe.view)}:{}),status:'running',files:[]};image.runs.push(run);event({phase:'tool',image,recipe,run});let owner,entries;
+  check(signal);localFeaturePolicy.assertTaskAvailable(recipe);const wholeImage=isBatchWholeOriginal(recipe),path='resultats/'+image.id+'/'+safeName(recipe.id),run={toolId:recipe.id,title:recipe.fr,operation:recipe.operation,kind:recipe.kind,methodKey:recipeKey(recipe),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),params:structuredClone(recipe.params),signal:structuredClone(recipe.signal),...(recipe.view!==undefined?{view:structuredClone(recipe.view)}:{}),status:'running',files:[]};image.runs.push(run);event({phase:'tool',image,recipe,run});let owner,entries;
   try{
    const scope=scientificFiltering&&!wholeImage?assertBatchScientificScope(image):undefined,current=wholeImage?captureBatchWholeOriginal(image,{signal}):captureBatchPreparedInput(image,{signal}),signalImage=wholeImage?wholeOriginalEvidenceImage(image):scope?image:{...image,preparation:undefined};
    let domainCapabilities,sourceRegionDomain=null,legacyInput=false;
@@ -109,7 +124,7 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
     try{current();if(value.result.fields.map){const reader={async readWindow(display,rect){const frame=await composite.renderWindow(value.result.id,'map',rect);try{const data=new Uint8Array(frame.bytes);for(let at=0;at<data.length;at+=composite.ready.windowBytes)data.set(await composite.readExport(frame.id,at,Math.min(composite.ready.windowBytes,data.length-at)),at);return {width:frame.width,height:frame.height,data};}finally{await composite.releaseExport(frame.id);}}};run.files.push(await put(artifacts,path+'.png',await displayBlob(reader,value.result,signal)));}
     const chunks=[];await composite.exportTo(value.result.id,new WritableStream({write(bytes){chunks.push(new Blob([bytes]));}}),{signal});run.files.push(await put(artifacts,path+'.npz',new Blob(chunks)));}catch(error){exportFailed=true;exportFailure=error;throw error;}finally{await retireEvidence([{release:()=>composite.release(value.result.id)}],exportFailure,exportFailed);}
    }else{
-    owner=await getTool();check(signal);await ensureToolSource(owner,image,signal);let regions=[];
+    owner=await getTool(recipe.operation);check(signal);await ensureToolSource(owner,image,signal);let regions=[];
     if(recipe.params.algorithm==='EfficientLoFTR'){
      let selection=restoredBatchPair(image);
      if(!selection){const detected=await detectedPair(image,owner,signal);selection=detected.selection;if(!selection)throw Object.assign(Error('EfficientLoFTR : choisissez exactement deux panneaux, ou saisissez deux rectangles dans Images.'),{code:'BATCH_PAIR_REQUIRED',details:{imageId:image.id,pixelHash:image.hash,candidateCount:detected.candidates.length,requiredRegions:2}});}
@@ -149,7 +164,7 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
  function configurationFor(selected,unique,options,externalInputs={},runtimePins={}){
   const wholeOnly=wholeOriginalOnly(unique),scoped=scientificFiltering&&!wholeOnly;
   const pairSelections={};if(unique.some(r=>r.params.algorithm==='EfficientLoFTR'))for(const image of selected){try{const selection=restoredBatchPair(image);if(selection)pairSelections[image.hash]=selection;}catch{}}
-  return {...(localFeaturePolicy.local?{featurePolicy:localFeaturePolicy.snapshot()}:{}),options:{threshold:options.threshold??1,basis:options.basis??'clones',compare:!wholeOnly&&!!options.compare,thresholdMode:options.thresholdMode??'manual',panels:scoped?true:wholeOnly?false:!!options.panels,scientificFiltering:scoped},pairSelections,resumePolicy:{schema:BATCH_RESUME_SCHEMA,computeProfile:profile(),externalInputs,runtimePins,...(unique.some(isBatchSherloq)?{standaloneSherloqInput:'whole-original-raw-only/1'}:{}),...(scoped&&unique.some(r=>['detail.wavelets','noise.blocking'].includes(r.operation))?{legacyNativePixelDomains:Object.fromEntries(selected.filter(image=>!image.originalSourceRegions&&!image.preparation?.originalSourceRegions&&!image.preparation?.sourceRegionDomain&&!image.preparation?.sourceRegionCeiling).map(image=>[image.id,LEGACY_BATCH_PIXEL_DOMAIN_VERSION]))}:{}),...(localFeaturePolicy.local?{featurePolicy:localFeaturePolicy.snapshot()}:{})},...(scoped?{displayPolicy:{...BATCH_DISPLAY_POLICY},scientificPreparations:Object.fromEntries(selected.map(image=>{const p=image.preparation;return [image.id,{fingerprint:p?.fingerprint,sourceSha256:p?.sourceSha256,schema:p?.schema,version:p?.version,coordinates:p?.coordinates,models:structuredClone(p?.models),remainder:p?.remainder,unknown:p?.unknown,maxTextAcquisitionFraction:p?.maxTextAcquisitionFraction}];}))}:{}),recipes:unique.map(r=>({id:r.id,operation:r.operation,params:structuredClone(r.params),signal:structuredClone(r.signal),backend:r.backend??defaultBackend(r.operation,r.params),...(r.view!==undefined?{view:structuredClone(r.view)}:{})}))};
+  return {...(localFeaturePolicy.local?{featurePolicy:localFeaturePolicy.snapshot()}:{}),options:{threshold:options.threshold??1,basis:options.basis??'clones',compare:!wholeOnly&&!!options.compare,thresholdMode:options.thresholdMode??'manual',panels:scoped?true:wholeOnly?false:!!options.panels,scientificFiltering:scoped},pairSelections,resumePolicy:{schema:BATCH_RESUME_SCHEMA,computeProfile:profile(),externalInputs,runtimePins,...(unique.some(isBatchSherloq)?{standaloneSherloqInput:'whole-original-raw-only/1'}:{}),...(unique.some(r=>isTruForWebGPU(r.operation))?{truforInput:'whole-original-raw-only/1'}:{}),...(scoped&&unique.some(r=>['detail.wavelets','noise.blocking'].includes(r.operation))?{legacyNativePixelDomains:Object.fromEntries(selected.filter(image=>!image.originalSourceRegions&&!image.preparation?.originalSourceRegions&&!image.preparation?.sourceRegionDomain&&!image.preparation?.sourceRegionCeiling).map(image=>[image.id,LEGACY_BATCH_PIXEL_DOMAIN_VERSION]))}:{}),...(localFeaturePolicy.local?{featurePolicy:localFeaturePolicy.snapshot()}:{})},...(scoped?{displayPolicy:{...BATCH_DISPLAY_POLICY},scientificPreparations:Object.fromEntries(selected.map(image=>{const p=image.preparation;return [image.id,{fingerprint:p?.fingerprint,sourceSha256:p?.sourceSha256,schema:p?.schema,version:p?.version,coordinates:p?.coordinates,models:structuredClone(p?.models),remainder:p?.remainder,unknown:p?.unknown,maxTextAcquisitionFraction:p?.maxTextAcquisitionFraction}];}))}:{}),recipes:unique.map(r=>({id:r.id,operation:r.operation,params:structuredClone(r.params),signal:structuredClone(r.signal),backend:r.backend??defaultBackend(r.operation,r.params),...(r.view!==undefined?{view:structuredClone(r.view)}:{})}))};
  }
  function canResume(model,recipes,options={}){
   if(controller||pairController)return false;
@@ -217,7 +232,7 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
    if(options.resume){(model.resumeEvents??=[]).push({at:new Date().toISOString(),previousFinishedAt:model.finishedAt,interruptedNativeMethod:'restarts-from-method-beginning-without-a-durable-native-checkpoint'});}else model.startedAt=new Date().toISOString();model.cancelled=false;
     for(const [index,image]of selected.entries()){
      check(signal);event({phase:'image-start',image,index,total:selected.length});
-     const signature=c=>{const pair=c?.pairSelections?.[image.hash];return JSON.stringify([(c?.recipes??[]).map(r=>[r.operation,r.params,r.signal,r.backend??defaultBackend(r.operation,r.params),r.view??null]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),c?.options?.panels,pair?[pair.pixelHash,pair.width,pair.height,pair.regions]:null,c?.options?.scientificFiltering??false,c?.scientificPreparations?.[image.id]??null,c?.displayPolicy??null,c?.featurePolicy??null,c?.resumePolicy?.legacyNativePixelDomains?.[image.id]??null,c?.resumePolicy?.standaloneSherloqInput??null]);};
+     const signature=c=>{const pair=c?.pairSelections?.[image.hash];return JSON.stringify([(c?.recipes??[]).map(r=>[r.operation,r.params,r.signal,r.backend??defaultBackend(r.operation,r.params),r.view??null]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),c?.options?.panels,pair?[pair.pixelHash,pair.width,pair.height,pair.regions]:null,c?.options?.scientificFiltering??false,c?.scientificPreparations?.[image.id]??null,c?.displayPolicy??null,c?.featurePolicy??null,c?.resumePolicy?.legacyNativePixelDomains?.[image.id]??null,c?.resumePolicy?.standaloneSherloqInput??null,...(c?.resumePolicy?.truforInput?[c.resumePolicy.truforInput]:[])]);};
      const planned=plan.units.find(unit=>unit.imageId===image.id),resuming=!!options.resume&&planned.started;
      if((!options.resume||resuming)&&options.reuse&&image.state==='done'&&!image.score?.incomplete&&image.restored&&JSON.stringify(image.restored.engine)===JSON.stringify(model.engine)&&signature(image.restored.configuration)===signature(model.configuration)){planned.started=true;image.resumeState={schema:BATCH_RESUME_SCHEMA,planId:plan.runId,...batchPlannedIdentity(image,configuration)};image.restored={configuration:structuredClone(configuration),engine:{...engine}};image.reused=true;event({phase:'image-done',image,index:index+1,total:selected.length,reused:true});continue;}
      const completed=resuming?(image.runs??[]).filter(run=>run.status==='done'):[];
@@ -229,7 +244,7 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
      planned.started=true;image.resumeState={schema:BATCH_RESUME_SCHEMA,planId:plan.runId,pixelHash:image.hash,width:image.width,height:image.height,sourceSha256:image.sourceSha256,scientificSignature:batchScientificSignature(image,configuration)};image.restored={configuration:structuredClone(configuration),engine:{...engine}};
      image.reused=false;image.runs=[];image.finalDisplay=null;image.resultDisplay=null;image.state='running';const owned=[];let imageFailure,imageFailed=false;
      try{for(const recipe of unique){check(signal);const previous=completed.find(r=>r.toolId===recipe.id);
-       if(previous){const restored=await evidenceRestorer(isBatchSherloq(recipe)?wholeOriginalEvidenceImage(image):image,previous,model.artifacts,{budget:context.budget,signal});image.runs.push({...previous,reused:true,entries:restored.entries});owned.push(restored);event({phase:'tool-reused',image,recipe,run:image.runs.at(-1)});}
+       if(previous){const restored=await evidenceRestorer(isBatchWholeOriginal(recipe)?wholeOriginalEvidenceImage(image):image,previous,model.artifacts,{budget:context.budget,signal});image.runs.push({...previous,reused:true,entries:restored.entries});owned.push(restored);event({phase:'tool-reused',image,recipe,run:image.runs.at(-1)});}
        else owned.push(await execute(image,recipe,model.artifacts,options,signal));await nextFrame();}
       const entries=image.runs.flatMap(r=>['done','partial'].includes(r.status)?r.entries??[]:[]),scope=scoped?image.preparation:undefined,algorithmsConfigured=[...new Set(unique.filter(r=>!isBatchSherloq(r)&&(r.kind==='clones'||r.kind==='automatic')).map(r=>r.params.algorithm??r.params.variant??(r.operation==='m2.forgeryscope'?'Forgeryscope Auto':r.operation)))],activeMethods=[...new Set(entries.map(e=>e.methodKey??e.source))];let maximum;
       if(scope)context.validateScope(scope,{width:image.width,height:image.height,sourceSha256:image.sourceSha256});

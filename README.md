@@ -80,7 +80,7 @@ Alongside SHERLOQ’s inherited tools, I integrated the following methods and ad
 - **Clone localization:** D2PRL, Forgeryscope Auto, CMSeg-Net, MGCFDN and SelfDM. Inspect localization maps in the original image coordinates, including local and global searches where supported.
 - **Noise, CFA and JPEG analysis:** Noisesniffer, Splicebuster, Adaptive CFA, ZERO JPEG Grids and Multiple Compression, for inspecting noise inconsistencies, sensor patterns and compression traces.
 - **Text recognition and document inspection:** PP-OCRv6 and Tesseract for OCR; DTD / DocTamper for locating possible text edits.
-- **Neural forensic maps:** CAT-Net, SAFIRE, FOCAL, AdaIFL, RITA and TruFor Mini. Compare their different localization or source-clustering responses with the input image.
+- **Neural forensic maps:** CAT-Net, SAFIRE, FOCAL, AdaIFL, RITA and TruFor (V3 / Mini 2P). Compare their different localization or source-clustering responses with the input image.
 - **Experimental AI detectors:** DDA, GAPL, SPAI, PRL, Community Forensics 384 and B-Free, with whole-image scores and per-model evaluation results.
 - **Compression fingerprints:** Comprint, with compression-distance maps, colour overlays, display thresholds and opacity controls.
 - **Display equalization:** a shared menu covering SHERLOQ (revelation and microcontrast), Histogram, CLAHE, AHE, bi-histogram, recursive, weighted, dynamic, exposure-based and contextual methods, plus adaptive gamma correction. Each view remembers a separate setting for each method.
@@ -484,34 +484,25 @@ The spiral produces a weak response despite the known edits. Successful executio
 </details>
 
 <details>
-<summary>TruFor — anomaly, confidence and Noiseprint++ views</summary>
+<summary>TruFor</summary>
 
-| Spiral — anomaly map | Spiral — confidence |
-| --- | --- |
-| [![Spiral — anomaly map](screenshots/readme-webp/examples/results/spiral-trufor/result.webp)](examples/results/spiral-trufor/result.png) | [![Spiral — confidence](screenshots/readme-webp/examples/results/spiral-trufor/view-1.webp)](examples/results/spiral-trufor/view-1.png) |
+TruFor combines colour and noise clues to localize edits.
 
-[![Spiral — Noiseprint++](screenshots/readme-webp/examples/results/spiral-trufor/view-2.webp)](examples/results/spiral-trufor/view-2.png)
+**TruFor V3** is optimized for WebGPU. Its maps reach **99.9990% overlap (IoU)** with full TruFor in the same engine on 300 images with identical RGB inputs, at a threshold of 0.50.
 
-The anomaly map responds strongly to two regions on the right. Confidence and Noiseprint++ are separate outputs. A retained neuron 333 view provides a separate single-channel diagnostic response without repeating inference; it is not TruFor confidence or its image-level score. TruFor was already integrated in the original SHERLOQ; these results come from the browser adaptation.
+**TruFor Mini 2P** is intended for preliminary batch screening. It matches **96.46% of original TruFor’s decisions** across 6,246 observations at a threshold of 0.50. In the WebGPU test on M1 Max, the same 300-image panel took **14.06× less cumulative file-to-result time** than full TruFor.
 
-</details>
+**TruFor (Original)** and **Mini (V1)** are deprecated and remain available through **Settings → Deprecated tools**. [Original / Mini study](examples/studies/trufor-mini/TRUFOR-MINI-STUDY-EN.pdf) · [Documentation and code](examples/studies/trufor-mini/README.md)
 
-<details>
-<summary>TruFor Mini — comparison with the original model</summary>
+[![V3 / Mini2P study](examples/studies/trufor-webgpu/study-v3-mini2p.svg)](examples/studies/trufor-webgpu/TruFor-WebGPU-EN.pdf)
 
-I built TruFor Mini by pruning channels in TruFor’s noise branch and reducing its localization readout to eight units. All Transformer blocks are retained; noise-branch attention is approximated. The study compares detection, localization and computation time with the original model.
+**Two examples with V3**
 
-[![Read the study](examples/studies/six-ai-detectors/read-study.svg)](examples/studies/trufor-mini/TRUFOR-MINI-STUDY-EN.pdf)
+[![Stop sign: edited input, reference mask and V3 anomaly map](examples/studies/trufor-webgpu/cocoglide-095899-v3.webp)](examples/studies/trufor-webgpu/cocoglide-095899-v3.webp)
 
-**Documentation and reproduction**
+[![Small edit in the breakfast photo: edited input, reference mask and V3 anomaly map](examples/studies/trufor-webgpu/cocoglide-452084-v3.webp)](examples/studies/trufor-webgpu/cocoglide-452084-v3.webp)
 
-The study folder brings together the manuscript, figures, recorded measurements, model reconstruction recipe and reproduction scripts.
-
-[![Documentation and code](examples/studies/trufor-mini/documentation-code.svg)](examples/studies/trufor-mini/README.md)
-
-[![TruFor and TruFor Mini — examples 1 to 6](screenshots/readme-webp/examples/studies/trufor-mini/overview-01.webp)](examples/studies/trufor-mini/examples/overview-01-original.webp)
-
-[![TruFor and TruFor Mini — examples 7 to 12](screenshots/readme-webp/examples/studies/trufor-mini/overview-02.webp)](examples/studies/trufor-mini/examples/overview-02-original.webp)
+Images and masks from [CocoGlide](https://github.com/grip-unina/TruFor#cocoglide-dataset) · [Photo credits](examples/studies/trufor-webgpu/example-credits.md).
 
 </details>
 
@@ -813,7 +804,7 @@ SHERLOQ, the integrated research methods and shared components retain their orig
 | 2023 | **LightGlue** | Philipp Lindenberger, Paul-Edouard Sarlin, Marc Pollefeys | [Original project](https://github.com/cvg/LightGlue) |
 | 2023 | **Segment Anything** | Alexander Kirillov, Eric Mintun, Nikhila Ravi, Hanzi Mao, Chloe Rolland, Laura Gustafson, Tete Xiao, Spencer Whitehead, Alexander C. Berg, Wan-Yen Lo, Piotr Dollár, Ross Girshick | [Paper](https://arxiv.org/abs/2304.02643) |
 | 2023 | **SSG / spatial-phrase matching** | Chao Wang, Zhiqiu Huang, Shuren Qi, Yaoshen Yu, Guohua Shen, Yushu Zhang | [Paper](https://arxiv.org/abs/2207.09135) |
-| 2023 · 2026 | **TruFor / TruFor Mini / Noiseprint++** | Original TruFor: Fabrizio Guillaro, Davide Cozzolino, Avneesh Sud, Nicholas Dufour, Luisa Verdoliva. TruFor Mini adaptation: Gaël Dauchy. | [Original project](https://github.com/grip-unina/TruFor) · [TruFor Mini study and reproduction](examples/studies/trufor-mini/README.md) |
+| 2023 · 2026 | **TruFor / V3 / Mini 2P / TruFor Mini / Noiseprint++** | Original TruFor: Fabrizio Guillaro, Davide Cozzolino, Avneesh Sud, Nicholas Dufour, Luisa Verdoliva. V3, Mini 2P and TruFor Mini adaptations: Gaël Dauchy. | [Original project](https://github.com/grip-unina/TruFor) · [TruFor Mini study and reproduction](examples/studies/trufor-mini/README.md) · [V3 / Mini 2P](examples/studies/trufor-webgpu/TruFor-WebGPU-EN.pdf) |
 | 2023 | **Ultralytics YOLO** | Glenn Jocher, Ayush Chaurasia, Jing Qiu and Ultralytics contributors | [Original citation](https://docs.ultralytics.com/models/yolov8/) |
 | 2023 · 2025 | **DINOv2 / DINOv3 backbones (DDA / PRL)** | Meta Platforms; Maxime Oquab, Timothée Darcet, Théo Moutakanni, Huy V. Vo, Marc Szafraniec, Vasil Khalidov, Pierre Fernandez, Daniel Haziza, Francisco Massa, Alaaeldin El-Nouby, Mahmoud Assran, Nicolas Ballas, Wojciech Galuba, Russell Howes, Po-Yao Huang, Shang-Wen Li, Ishan Misra, Michael Rabbat, Vasu Sharma, Gabriel Synnaeve, Hu Xu, Hervé Jégou, Julien Mairal, Patrick Labatut, Armand Joulin, Piotr Bojanowski, Oriane Siméoni, Maximilian Seitzer, Federico Baldassarre, Cijo Jose, Seungeun Yi, Michaël Ramamonjisoa, Luca Wehrstedt, Jianyuan Wang, Leonel Sentana, Claire Roberts, Andrea Vedaldi, Jamie Tolan, John Brandt, Camille Couprie | [DINOv2 paper](https://arxiv.org/abs/2304.07193) · [DINOv3 paper](https://arxiv.org/abs/2508.10104) · [DINOv2 source](https://github.com/facebookresearch/dinov2) · [DINOv3 source](https://github.com/facebookresearch/dinov3) |
 | 2023 | **CMX — fusion architecture used by TruFor / TruFor Mini** | Jiaming Zhang, Huayao Liu, Kailun Yang, Xinxin Hu, Ruiping Liu, Rainer Stiefelhagen | [Original paper](https://arxiv.org/abs/2203.04838) · [Original code](https://github.com/huaaaliu/RGBX_Semantic_Segmentation) |

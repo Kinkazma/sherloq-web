@@ -247,8 +247,8 @@ export const toolGroups = [
         "id": "tampering.copyMove.sparse"
       },
       {
-        "en": "Composite Splicing",
-        "fr": "Détection de montage",
+        "en": "Noiseprint",
+        "fr": "Noiseprint",
         "id": "composite"
       },
       {
@@ -278,12 +278,22 @@ export const toolGroups = [
         "en": "TruFor",
         "newFeature": "red",
         "fr": "TruFor",
+        "id": "m2.trufor-v3"
+      },
+      {
+        "en": "TruFor Mini 2P",
+        "newFeature": "red",
+        "fr": "TruFor Mini 2P",
+        "id": "m2.trufor-mini2p"
+      },
+      {
+        "en": "TruFor (Original)",
+        "fr": "TruFor (Original)",
         "id": "m2.trufor"
       },
       {
-        "en": "TruFor Mini",
-        "newFeature": "red",
-        "fr": "TruFor Mini",
+        "en": "TruFor Mini (V1)",
+        "fr": "TruFor Mini (V1)",
         "id": "m2.trufor-mini"
       },
       {

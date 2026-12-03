@@ -331,3 +331,19 @@ https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md
 https://github.com/openai/CLIP/blob/main/LICENSE
 
 These component terms apply separately to the corresponding model resources. Their licence texts and notices accompany the resource library.
+
+TruFor — graphes WebGPU V3 et Mini 2P
+
+TruFor et Noiseprint++ : Fabrizio Guillaro, Davide Cozzolino, Avneesh Sud,
+Nicholas Dufour et Luisa Verdoliva, Image Processing Research Group,
+Università degli Studi di Napoli Federico II, CVPR 2023.
+Copyright (c) 2023 GRIP-UNINA. Tous droits réservés. Les adaptations
+du graphe et les poids qui en dérivent conservent les conditions
+d'utilisation, de reproduction et de modification à des fins d'information
+et sans but lucratif. Voir licenses/TRUFOR-LICENSE.txt et la notice
+d'origine : https://github.com/grip-unina/TruFor#license
+
+SHERLOQ adapte les graphes pour le calcul WebGPU. V3 utilise une
+transformation ciblée de l'attention et Mini 2P applique des réductions
+supplémentaires décrites dans l'étude TruFor-WebGPU-EN.pdf. Les fichiers
+integration.json et model.json documentent les identités exactes livrées.

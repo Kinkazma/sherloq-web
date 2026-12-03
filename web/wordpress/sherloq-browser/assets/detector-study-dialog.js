@@ -9,18 +9,19 @@ const cancelled=()=>Object.assign(Error('PDF dialog closed.'),{name:'AbortError'
 
 // The reader owns one PDF transport and bounded, demand-rendered page canvases.
 // It never creates an analysis source, document workspace or export object.
-export function openDetectorStudyDialog({document=globalThis.document,language='fr',opener}={}){
+export function openDetectorStudyDialog({document=globalThis.document,language='fr',opener,study}={}){
  if(!document?.createElement)throw new TypeError('A document is required.');
  const previous=sessions.get(document);
  if(previous&&!previous.closing){previous.dialog.focus({preventScroll:true});return previous.api;}
- const text=copy[language==='en'?'en':'fr'],view=document.defaultView??globalThis,focusTarget=opener??document.activeElement;
+ const text={...copy[language==='en'?'en':'fr']},view=document.defaultView??globalThis,focusTarget=opener??document.activeElement;
+ if(study?.title)text.title=study.title;
  const node=(tag,value,className)=>{const element=document.createElement(tag);if(value!==undefined)element.textContent=value;if(className)element.className=className;return element;};
  const dialog=node('dialog',undefined,'detector-study-dialog'),heading=node('h2',text.title),header=node('header'),closeButton=node('button',text.close),navigation=node('nav'),previousButton=node('button',text.previous),nextButton=node('button',text.next),pageLabel=node('label',text.page),pageNumber=node('input'),pageCount=node('span',' / —'),status=node('p',text.loading,'detector-study-dialog-status'),content=node('div',undefined,'detector-study-dialog-page'),pagesHost=node('div',undefined,'detector-study-dialog-pages'),fallback=node('a',text.github);
  const titleId='detector-study-title-'+(++serial);heading.id=titleId;dialog.setAttribute('aria-labelledby',titleId);dialog.setAttribute('tabindex','-1');
  for(const button of [closeButton,previousButton,nextButton])button.type='button';
  pageNumber.type='number';pageNumber.min='1';pageNumber.step='1';pageNumber.value='1';pageNumber.setAttribute('aria-label',text.page);pageNumber.inputMode='numeric';
  navigation.setAttribute('aria-label',text.page);pageLabel.append(' ',pageNumber,pageCount);navigation.append(previousButton,pageLabel,nextButton);header.append(heading,closeButton);
- status.setAttribute('role','status');fallback.href=GITHUB_URL;fallback.target='_blank';fallback.rel='noopener noreferrer';fallback.hidden=true;
+ status.setAttribute('role','status');fallback.href=study?.fallbackURL??GITHUB_URL;fallback.target='_blank';fallback.rel='noopener noreferrer';fallback.hidden=true;
  content.append(pagesHost);dialog.append(header,navigation,status,fallback,content);
  let pdf=null,worker=null,loadingTask=null,renderTask=null,renderingPage=null,renderTail=Promise.resolve(),renderVersion=0,layoutVersion=0,wantedPage=1,resizeObserver,frame=0,closeTask;
  let zoom=.5,cssScale=1,observedWidth=0,observedDpr=0,requestedKey='',gestureActive=false,safariGesture=null,safariUntil=0,gestureTimer=0;
@@ -130,7 +131,7 @@ export function openDetectorStudyDialog({document=globalThis.document,language='
    if(previous)await previous.closed;if(state.closing)return;
    (document.body??document.documentElement).append(dialog);dialog.showModal();
    const pdfjs=await library();if(state.closing)return;pdfjs.GlobalWorkerOptions.workerSrc=new URL('./batch-vendor/pdf.worker.mjs',import.meta.url).href;worker=new pdfjs.PDFWorker({name:titleId});
-   const task=pdfjs.getDocument({url:PDF_URL,worker,ownerDocument:document,withCredentials:false,isEvalSupported:false,useWasm:false,useSystemFonts:true,disableFontFace:true,disableAutoFetch:true,canvasMaxAreaInBytes:MAX_PAGE_PIXELS*4});loadingTask=task;
+   const task=pdfjs.getDocument({url:study?.pdfURL??PDF_URL,worker,ownerDocument:document,withCredentials:false,isEvalSupported:false,useWasm:false,useSystemFonts:true,disableFontFace:true,disableAutoFetch:true,canvasMaxAreaInBytes:MAX_PAGE_PIXELS*4});loadingTask=task;
    const loaded=await task.promise;if(state.closing){await loaded.destroy();return;}pdf=loaded;pageCount.textContent=' / '+pdf.numPages;pageNumber.max=String(pdf.numPages);
    // Page metadata establishes continuous geometry. No operator list, text
    // extraction or raster is requested for the distant pages.

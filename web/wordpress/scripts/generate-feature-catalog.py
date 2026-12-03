@@ -95,7 +95,23 @@ def generate(manifest, metadata_root, assets_root=None):
     ]:
         resources = sum([directory(prefix) for prefix in prefixes], [])
         if method == 'cfa': resources = [path for path in resources if not path.endswith(('operators.mjs', 'operators.wasm'))]
-        add('m2.' + method, {'cfa': 'CFA — dématriçage', 'catnet': 'CAT-Net', 'trufor': 'TruFor', 'trufor-mini': 'TruFor Mini'}[method], group='neural-detectors', resources=resources, depends=deps, tasks=[{'operation': 'm2.' + method}])
+        if method == 'trufor-mini' and 'study-assets/trufor-mini.pdf' in files:
+            resources.append('study-assets/trufor-mini.pdf')
+        add('m2.' + method, {'cfa': 'CFA — dématriçage', 'catnet': 'CAT-Net', 'trufor': 'TruFor (Original)', 'trufor-mini': 'TruFor Mini (V1)'}[method], group='neural-detectors', resources=resources, depends=deps, tasks=[{'operation': 'm2.' + method}])
+    if 'trufor-product/integration.json' in files:
+        # Both WebGPU clients start from the original route's configuration
+        # descriptors, then replace its graph and Noiseprint++ weights.
+        shared_paths = directory('trufor-product') + [
+            'individual-assets/trufor-npp/native-manifest.json',
+            'individual-assets/trufor-neuron333/manifest.json',
+            'study-assets/trufor-webgpu.pdf',
+        ]
+        add('resource.trufor-product', 'Client TruFor partagé', 'Shared TruFor client',
+            resources=shared_paths, depends=['resource.neural-runtime', 'resource.cfa-operators'], internal=True)
+        for variant, name in [('trufor-v3', 'TruFor'), ('trufor-mini2p', 'TruFor Mini 2P')]:
+            operation = 'm2.' + variant
+            add(operation, name, group='neural-detectors', resources=directory(variant),
+                depends=['resource.trufor-product'], tasks=[{'operation': operation}])
     # RITA is optional and has its own native operator catalogue. Recognize it
     # before assigning unclaimed resources to protected core, so rebuilding the
     # functional catalogue preserves selective offline installation/uninstall.

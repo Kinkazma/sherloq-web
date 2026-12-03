@@ -54,7 +54,7 @@ const labels={channel:'Canal',start:'Borne basse',end:'Borne haute',mode:'Mode',
 const hidden=new Set(['modelId','referenceImageId','databaseId','maskImageId','bounds','regions','excluded','guides','exclusions','selectionPresent','refilterOf','reprojectOf','zoneIds','layout','rect','fourierRegions','trustAnchors']);
 const extra={
  'inspection.sherloq7c':{computationMode:'fast',maxSide:512,revelation:100,micro:100,precision:'1e-2'},
- 'file.similarity':{},'m2.trufor':{},'m2.trufor-mini':{},'m2.rita':{},'m2.catnet':{},'m2.cfa':{variant:'Original',block:32,tile:512},
+ 'file.similarity':{},'m2.trufor':{},'m2.trufor-mini':{},'m2.trufor-v3':{},'m2.trufor-mini2p':{},'m2.rita':{},'m2.catnet':{},'m2.cfa':{variant:'Original',block:32,tile:512},
  'tampering.copyMove.sparse':{algorithm:'Extended: PatchMatch Zernike + PatchMatch SIFT + Mirror',alikedInputSide:1024,alikedDetectionThreshold:.2,limit:6000,radius:600,minimum:5,threshold:.3,tolerance:50,model:'Similarity',geometricThreshold:3,geometricMinimum:6,compare:false,reflections:false,autoRadius:true,compact:true,independent:true,patch:8,iterations:8,texture:2,longSide:832,rotationMode:'none',...SSG_DEFAULTS},
  'ai.sources.safire':{side:16,groups:3,kind:'kmeans',eps:.2,minimum:1,binary:false},'ai.localization.focal':{},'ai.localization.adaifl':{},'ai.clones.d2prl':{inputSide:448,minimum:500}
 };

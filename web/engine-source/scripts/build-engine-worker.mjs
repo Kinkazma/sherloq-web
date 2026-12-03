@@ -5,7 +5,8 @@ import path from 'node:path';import {createHash} from 'node:crypto';import {crea
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),slash=s=>s.split(path.sep).join('/');
 export const sourceLibrarySelector="// Source checkout/default engine library. Packaging selects a verified bundle.\nexport const engineLibraryURL=base=>new URL('./index.js',base);\n";
 export const sourceSelector="// Source checkout/default runtime. The packaging build may replace this small\n// selector only after validating its separately generated Worker artifact.\nexport const engineWorkerURL=base=>new URL('./worker.js',base);\n";
-const canonicalSharedEntries=Object.freeze(['src/native-preview-peer-finance.js','src/captured-ownership-control.js']);
+// The Worker installs the bridge and the engine library registers budgets on that same instance.
+const canonicalSharedEntries=Object.freeze(['src/native-preview-peer-finance.js','src/captured-ownership-control.js','src/neural-window-engine-link.js']);
 const nonliteral=new Map([['src/ai-detectors-worker.js',new Set(['job.ortModuleUrl'])],['src/ai-detectors-resident-worker.js',new Set(['job.config.contractModuleUrl','job.config.ortModuleUrl','job.config.gpuPolicyModuleUrl'])],['src/automatic-runtime.js',new Set(['config.preparationFactoryUrl','config.siftFactoryUrl'])],['src/extensions-adapter.js',new Set(['url'])],['src/ssg-edges.js',new Set(['url'])],['src/ssg-localization-module.js',new Set(['url.href'])]]);
 const safeRelative=name=>{if(typeof name!=='string'||!name||name.startsWith('/')||name.includes('\\')||name.split('/').some(p=>p==='..'||p==='.'||!p))throw Error('Unsafe artifact path '+name);return name;};
 const atomic=async(file,bytes)=>{await mkdir(path.dirname(file),{recursive:true});const temporary=file+'.worker-build-tmp';await writeFile(temporary,bytes);await rename(temporary,file);};

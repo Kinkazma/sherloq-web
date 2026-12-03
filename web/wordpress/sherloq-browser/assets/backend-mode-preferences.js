@@ -25,7 +25,10 @@ export function gpuBackendEligible(tool,params={},extras={}){
 // Registered automatic routes combine useful CPU/GPU work with native recovery. API
 // exposure alone must not turn that default into a strict GPU request. Other
 // tools retain their historical defaults; explicit saved choices remain strict.
-export const defaultBackend=(tool,params={},extras={})=>['inspection.sherloq7c','ela.energy','ela.bitrate','detail.gradient','detail.frequency','detail.wavelets'].includes(tool)?'auto':gpuBackendEligible(tool,params,extras)&&!!globalThis.navigator?.gpu?'webgpu':'auto';
+export const defaultBackend=(tool,params={},extras={})=>{
+ if(tool==='tampering.copyMove.sparse'&&['XFeat','XFeat + LighterGlue'].includes(params.algorithm))return 'auto';
+ return ['inspection.sherloq7c','ela.energy','ela.bitrate','detail.gradient','detail.frequency','detail.wavelets'].includes(tool)?'auto':gpuBackendEligible(tool,params,extras)&&!!globalThis.navigator?.gpu?'webgpu':'auto';
+};
 export function requestedBackend(task,extras={},store){
  if(task.backend!==undefined&&task.backend!==null)return task.backend;
  const identity=usefulOperationMethod(task.operation,task.params,extras),scope=backendScope(identity.tool,identity.method);

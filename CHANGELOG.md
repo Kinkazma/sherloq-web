@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.34.0 — TruFor WebGPU and workspace controls · 2026-12-03
+
+- Use the WebGPU V3 graph for TruFor and add TruFor Mini 2P for preliminary batch screening. Keep TruFor (Original) and TruFor Mini (V1) available in Deprecated tools and optional in new offline installations.
+- Open the [TruFor WebGPU study](examples/studies/trufor-webgpu/TruFor-WebGPU-EN.pdf) in the integrated PDF reader from either new tool. Keep the historical Mini V1 study accessible.
+- Offer History and By family views in the tool catalogue, with History selected by default. Simplify the shared controls and name Noiseprint consistently.
+- Export available analysis tabs from the active workspace in one archive. Close analysis tabs together and confirm separately before closing the original.
+- Set DTD’s default and reset threshold to 0.85. Correct manual JPEG DCT validation, SHERLOQ equalization’s initial rendering and XFeat GPU admission.
+
 ## 0.33.3 — PCA view continuity and result reuse · 2026-11-18
 
 - Keep the PCA scene, camera and image surfaces in place across display changes when the source and scientific model remain the same. Replace the raster after the next rendering is ready.

@@ -1,6 +1,6 @@
 # Reconstruction
 
-## Current 0.33.3 snapshot
+## Current 0.34.0 snapshot
 
 The current release uses `web/wordpress/runtime-patches/current-snapshot.json`. It pins the canonical engine and UI inputs, complete resource manifest and both runtime locks. Earlier additive receipts remain immutable historical records; they are not replayed against the newer snapshot. Rebuilding rejects changed inputs and preserves the reviewed executable bytes.
 
@@ -81,3 +81,17 @@ Portable native rebuild inputs are under `web/engine-source/native/` and `web/en
 Local update identity is the SHA-256 of the complete interface shell. A maintenance rebuild can retain the displayed product version while publishing new immutable source URLs and shell identities. Generic online reconstruction also derives its resource-worker revision from the assembled worker bytes, so startup fixes can be discovered when the scientific inventory is unchanged.
 
 Complete runtime snapshots also check browser modules, shader sources, model graphs and component notices against the canonical source tree independently of the dependency inventory. A missing companion stops reconstruction even if the manifest and both locks omit it consistently. The retained PDF display module has its own content-addressed binding; standard PDF.js retains its original identity.
+
+### TruFor WebGPU resources
+
+TruFor and TruFor Mini 2P use separate workers and graphs. Their browser
+sources are in [web/runtime-sources](../web/runtime-sources/), in the
+`trufor-product`, `trufor-v3` and `trufor-mini2p` directories. The dependency
+manifest and the 0.34.0 local updater inventory bind the ONNX, Noiseprint++
+and ONNX Runtime files to their published chunks. Each graph is checked
+before execution. Use the existing reconstruction commands and the
+[0.34.0 descriptor](../releases/0.34.0.json) to select these exact resources.
+
+The adapted TruFor weights and method retain the [upstream terms](licenses/TRUFOR-LICENSE.txt).
+The [TruFor WebGPU study](../examples/studies/trufor-webgpu/TruFor-WebGPU-EN.pdf)
+describes the changes to the graphs and how the variants were compared.

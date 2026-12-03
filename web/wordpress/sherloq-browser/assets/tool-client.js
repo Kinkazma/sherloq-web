@@ -14,7 +14,7 @@ import {nativeUsefulEvidence} from './unified-engine/src/native-useful-operation
 import {usefulTaskInputs} from './useful-task-inputs.js?v=0.33.2';
 import {externalUsefulOwner,externalUsefulEvidence} from './unified-engine/src/external-useful-operation.js';
 import {stagedCoreOperation,coreResultContext,ordinaryCancellableCoreOperation} from './core-result-contract.js?v=0.33.2';
-import {backendMethod,requestedBackend} from './backend-mode-preferences.js?v=0.33.2';
+import {backendMethod,requestedBackend} from './backend-mode-preferences.js?v=0.34';
 import {humanNlmRecompute} from './unified-engine/src/nlm-recompute-intent.js';
 import {getAdaptivePreferenceStore} from './adaptive-preferences.js?v=0.33.2';
 import {createNlmAdaptiveRuntime} from './nlm-adaptive-runtime.js?v=0.33.2';
@@ -48,7 +48,7 @@ import {createAdaptivePreview,ADAPTIVE_PREVIEW_MAX_SIDE,ADAPTIVE_PREVIEW_MAX_PIX
 import {renderRetainedPreview,updateRetainedParameters,retainedPreviewWorkingBytes,renderRetainedWindow,planRetainedPreview} from './retained-parameter-preview.js?v=0.33.2';
 import {parameterPreviewPolicy,retainedNativeBasisStatus} from './parameter-preview-policy.js?v=0.33.2';
 import {isExtensionTool,extensionConfiguration} from './extension-tools.js?v=0.33.2';
-import {dtdFrame} from './dtd-presentation.js?v=0.33.2';
+import {dtdFrame,DEFAULT_DTD_THRESHOLD} from './dtd-presentation.js?v=0.33.2';
 import {comprintFrame} from './comprint-presentation.js?v=0.33.2';
 import {extensionSourcePresentation,responseSourceSurface,responseProxyKey} from './extension-source-presentation.js?v=0.33.2';
 import {truforHeatFrame} from './trufor-palette.js?v=0.33.2';
@@ -115,7 +115,7 @@ export async function configureAiDetectors(engine,configuration,hooks={}){
  if(!operation)throw new EngineError('UNSUPPORTED_OPERATION','AI image detection is not available in this engine.');
  if(!operation.configured)await engine.loadAiDetectors(configuration,hooks);
 }
-export async function createToolClient({computeProfile='maximum',onProgress=()=>{},onInvalidated=()=>{},onParameterExportRetired,engineFactory=createWorkerEngine,m2Factory=m2ToolClient,memoryBudgetBytes,m2MemoryBudgetBytes=Infinity,resourceHints,resolvePrnuTrainingBackend,usefulWorkStore,usefulWorkCodeIdentity=USEFUL_WORK_CODE_IDENTITY,usefulWorkEnvironment=passiveNlmEnvironment}={}){
+export async function createToolClient({computeProfile='maximum',onProgress=()=>{},onInvalidated=()=>{},onParameterExportRetired,engineFactory=createWorkerEngine,m2Factory=m2ToolClient,truforWebGPUOperation,memoryBudgetBytes,m2MemoryBudgetBytes=Infinity,resourceHints,resolvePrnuTrainingBackend,usefulWorkStore,usefulWorkCodeIdentity=USEFUL_WORK_CODE_IDENTITY,usefulWorkEnvironment=passiveNlmEnvironment}={}){
  const deployment=await (await fetch(new URL('./integrated-config.json?v=0.33.2',import.meta.url))).json();
  const base=new URL(deployment.assetBase,new URL('./integrated-config.json?v=0.33.2',import.meta.url));
  const asset=name=>new URL(name,base).href;
@@ -651,7 +651,7 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
   return serialRetainedPreviewWorkspace(g.width*g.height*((comprint?8:4)+3+(overlay?3:0)),async()=>{
    const values=comprint?new Float64Array(g.width*g.height):new Float32Array(g.width*g.height),base=overlay?new Uint8Array(g.width*g.height*3):undefined;
    for(let y=0;y<g.height;y++)for(let x=0;x<g.width;x++){const px=Math.min(proxy.width-1,Math.round((g.x+x*g.step)/proxy.step)),py=Math.min(proxy.height-1,Math.round((g.y+y*g.step)/proxy.step)),from=py*proxy.width+px,to=y*g.width+x;values[to]=proxy.values[from];if(base)base.set(proxy.base.subarray(from*3,from*3+3),to*3);}
-   const cutoff=comprint?Math.round(Math.max(0,p.threshold??0)):displayThresholdForProxy(p.threshold,.5);
+   const cutoff=comprint?Math.round(Math.max(0,p.threshold??0)):displayThresholdForProxy(p.threshold,DEFAULT_DTD_THRESHOLD);
    return comprint?comprintFrame(g.width,g.height,values,{range:p.score.range,mode:p.mode,opacity:p.opacity,threshold:cutoff,base}):dtdFrame(g.width,g.height,values,{opacity:p.opacity,threshold:cutoff,base});
   });
  }
@@ -1011,7 +1011,11 @@ const client={
   },{signal:options.signal})),
   run:(task,extras={},context={})=>{task={...task,backend:requestedBackend(task,extras,getAdaptivePreferenceStore())};delete task.native16PreviewIntent;if(task.operation==='detail.gradient'||(['noise.separation','inspection.adjust','detail.echo','noise.blocking'].includes(task.operation)||task.operation==='colors.pca'&&native16CompositeEqualizationPlan(task.operation,task.params)?.kind==='post')&&(task.workingDepth??source?.workingDepth)===16&&native16ParameterProxyAdmitted(task.operation,task.params,source?.precisionCapabilities,task.sourceRegionDomain?sourceRegionDomainShape(task.sourceRegionDomain):'identity'))task.native16PreviewIntent=task.backend??'auto';let usefulObservation,usefulOperationObservation,usefulOwner,afterUseful=next=>next;const usefulOcr=task?.operation==='various.ocr'&&task.params?.algorithm==='tesseract'&&typeof engine.describeOcrUsefulWork==='function';const transactionalOcr=usefulOcr&&typeof context.onCoreResult==='function'&&typeof context.isCurrent==='function';const finalDepthOpt=finalDepthBank.eligible(task,context),finalDepthGeneration=finalDepthBank.generation,finalDepthRetirementCheckpoint=finalDepthOpt?finalDepthBank.retirementCheckpoint():null;let finalDepthRestoration,finalDepthRequestedTask;const transactionalCore=(stagedCoreOperation(task)||finalDepthOpt)&&coreResultContext(context);const publicCore=ordinaryCancellableCoreOperation(task)&&!transactionalCore;const completionClass=transactionalOcr||transactionalCore?'ui-core-transaction':'public-api-ack';const usefulNlm=task?.operation==='noise.separation'&&task.params?.mode===4&&typeof context.onCoreResult==='function'&&typeof context.isCurrent==='function';const previewDone=context.restoreDepthOnly===true&&finalDepthOpt?Promise.resolve():beforeQueuedParameterPreview(()=>['ela.bitrate','various.illuminant','noise.planes','colors.stats','detail.gradient','inspection.adjust','detail.echo','detail.frequency','noise.separation','noise.minmax','pixels.defects','detail.wavelets','noise.blocking'].includes(task.operation)||task.operation==='colors.pca'&&(task.workingDepth??source?.workingDepth??8)===8||(task.operation==='colors.space'&&(task.workingDepth??source?.workingDepth)===16&&native16ParameterProxyAdmitted(task.operation,task.params,source?.precisionCapabilities,task.sourceRegionDomain?sourceRegionDomainShape(task.sourceRegionDomain):'identity'))||(task.operation==='colors.pca'&&(task.workingDepth??source?.workingDepth)===16&&native16CompositeEqualizationPlan(task.operation,task.params)?.kind==='post'&&native16ParameterProxyAdmitted(task.operation,task.params,source?.precisionCapabilities,task.sourceRegionDomain?sourceRegionDomainShape(task.sourceRegionDomain):'identity'))?settleParameterPreview():clearParameterPreview());const requested=enqueue(()=>work(async()=>{
    if(finalDepthOpt&&!coreResultContext(context)||stagedCoreOperation(task)&&(!ordinaryCancellableCoreOperation(task)||task.operation==='inspection.adjust'&&task.params?.equalization?.method==='sherloq7c')&&typeof context.onCoreResult==='function'&&!coreResultContext(context))throw new EngineError('INVALID_ARGUMENT','A synchronous core publication owner is required');
-   if(context.restoreDepthOnly===true&&!finalDepthOpt)return null;await previewDone;await drainRetainedPreviewWorkspaces();await closePreparationSources({pendingOnly:true});if(usefulNlm||transactionalOcr||operationAdaptive)await retainedRetirement.drain();if(transactionalOcr&&result?.operation==='various.ocr')await retireOcrAuxiliary();localFeaturePolicy.assertTaskAvailable(task);task=await sourceRegionTask(task,extras,{signal:controller?.signal});if(finalDepthOpt){task=snapshotFinalDepthTask(task);finalDepthRequestedTask=snapshotFinalDepthTask(task);
+   if(context.restoreDepthOnly===true&&!finalDepthOpt)return null;await previewDone;await drainRetainedPreviewWorkspaces();await closePreparationSources({pendingOnly:true});if(usefulNlm||transactionalOcr||operationAdaptive)await retainedRetirement.drain();if(transactionalOcr&&result?.operation==='various.ocr')await retireOcrAuxiliary();
+   // The dedicated WebGPU clients use the legacy M2 worker operation internally.
+   const featureTask=task.operation==='m2.trufor'&&(truforWebGPUOperation==='m2.trufor-v3'||truforWebGPUOperation==='m2.trufor-mini2p')
+    ?{...task,operation:truforWebGPUOperation}:task;
+   localFeaturePolicy.assertTaskAvailable(featureTask);task=await sourceRegionTask(task,extras,{signal:controller?.signal});if(finalDepthOpt){task=snapshotFinalDepthTask(task);finalDepthRequestedTask=snapshotFinalDepthTask(task);
     if(coreResultRetirement)throw new EngineError('RETIREMENT_PENDING','The previous core result is still retiring');await retainedRetirement.drain();
     finalDepthRestoration=await finalDepthBank.beforeRun(finalDepthRequestedTask,{...context,signal:controller?.signal},finalDepthGeneration,finalDepthRetirementCheckpoint);
     if(finalDepthRestoration){const next=finalDepthRestoration.answer,previous=result,currentSource=source,current=()=>!disposed&&!controller?.signal.aborted&&source===currentSource&&result===previous&&context.isCurrent()===true&&finalDepthRestoration.current();let accepted=false,failed=false,primary;
@@ -1192,7 +1196,7 @@ const client={
    const plan=await displayPreviewPlan(display,{continuity});check();const count=Math.ceil(display.width/plan.previewStep)*Math.ceil(display.height/plan.previewStep);
    return serialRetainedPreviewWorkspace(count*40+65536,async()=>{check();const started=performance.now();try{onComputeStart?.();}catch{}try{const pixels=await(plan.ritaPresentation?ritaProxyPixels(plan,{x:0,y:0,w:display.width,h:display.height,step:plan.previewStep}):responseProxyPixels(plan,{x:0,y:0,w:display.width,h:display.height,step:plan.previewStep}));check();
     if(pixels?.format!=='rgb8'||!(pixels.data instanceof Uint8Array)||pixels.data.length!==count*3||pixels.width*pixels.height!==count)throw new EngineError('PREVIEW_UNAVAILABLE','Response RGB differs from its admitted grid.');
-    const requested=plan.ritaPresentation??plan.comprintPresentation??plan.dtdPresentation,calculated={...requested,threshold:plan.ritaPresentation?ritaDisplayThreshold(requested.threshold):plan.comprintPresentation?Math.round(Math.max(0,requested.threshold??0)):displayThresholdForProxy(requested.threshold,.5)};
+    const requested=plan.ritaPresentation??plan.comprintPresentation??plan.dtdPresentation,calculated={...requested,threshold:plan.ritaPresentation?ritaDisplayThreshold(requested.threshold):plan.comprintPresentation?Math.round(Math.max(0,requested.threshold??0)):displayThresholdForProxy(requested.threshold,DEFAULT_DTD_THRESHOLD)};
     return{...plan,pixels:{...pixels,data:pixels.data.slice(),logicalWidth:display.width,logicalHeight:display.height,preview:true},requestedPresentation:structuredClone(requested),calculatedPresentation:structuredClone(calculated),provisional:true,approximate:true,exportable:false,adaptivePreview:{token:plan.adaptivePreview.token,milliseconds:performance.now()-started,setupMilliseconds:0,cold:false,pixels:count}};}finally{try{onComputeEnd?.({milliseconds:performance.now()-started});}catch{}}
    });
   }),

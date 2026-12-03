@@ -1,6 +1,6 @@
 {
   "schema": "sherloq.worker-build/1",
-  "builderSha256": "3f973ecc7de457f160ee4ece86b25b9b6c19450d60e189ec176c41e5550f8ee2",
+  "builderSha256": "96881cdaf8989a4b722dd73603ff6e31442fa4df1e21b97e3548f37b14590b65",
   "tools": {
     "esbuild": "0.28.2",
     "playwright": "1.63.0"
@@ -8,7 +8,7 @@
   "entry": "src/worker.js",
   "engineLibrary": {
     "entry": "src/index.js",
-    "bundle": "src/engine-library-bundle-82e9ef7ba87ab659f83b.mjs",
+    "bundle": "src/engine-library-bundle-eaa177a8ede9faa0fe02.mjs",
     "embedded": [
       "src/native16-transform-preview-layout.js",
       "src/adjust-perceptual-curve.js",
@@ -154,9 +154,6 @@
       "src/separation-nlm-gpu-shaders.js",
       "src/observed-nlm-gpu.js",
       "src/useful-nlm-session.js",
-      "src/scheduled-worker-call.js",
-      "src/adaptive-concurrency.js",
-      "src/wavelet-strip-pool.js",
       "src/separation-filter-gpu-shaders.js",
       "src/separation-color-batch-plan.js",
       "src/separation-color-batch-gpu.js",
@@ -417,13 +414,6 @@
       "src/efficient-loftr-input.js",
       "src/efficient-loftr-role-geometry.js",
       "src/forgeryscope-scientific-scope.js",
-      "src/neural-window-job-owner.js",
-      "src/neural-window-runtime-escrow.js",
-      "src/neural-window-host.js",
-      "src/neural-window-output-owner.js",
-      "src/neural-window-peer.js",
-      "src/neural-window-worker-link.js",
-      "src/neural-window-engine-link.js",
       "src/classic-sift-retirement.js",
       "src/m3-asset.js",
       "src/efficient-loftr-assets.js",
@@ -7139,8 +7129,8 @@
     {
       "root": "engine",
       "path": "src/research-useful-operation.js",
-      "sha256": "6147a17857d18d9da420298f752ac6b469c2ddff6240eb189f756c01e797a393",
-      "bytes": 8269
+      "sha256": "54b8f530d6d4b64a4ae5ec52465114cb85b52f99a199444d6f48fe8543100e84",
+      "bytes": 8277
     },
     {
       "root": "engine",
@@ -9881,42 +9871,27 @@
   ],
   "artifacts": [
     {
-      "path": "src/worker-bundle-d01d3afcd1495d85d3b3.mjs",
-      "sha256": "d01d3afcd1495d85d3b3157a4f5fab7265556f35ed18115cbb9d4d4680f63a53",
-      "bytes": 31299
+      "path": "src/worker-bundle-3ce9c595f5bfc8ab7dbf.mjs",
+      "sha256": "3ce9c595f5bfc8ab7dbfd050beb485a5799ea863537e493c8a1c42c9c58a9957",
+      "bytes": 28460
     },
     {
       "path": "src/engine-worker-entry.js",
-      "sha256": "2023e8af71f83a3a59ae3640428e0918a462f502c617e75d35b874404d3f0622",
+      "sha256": "2ffcc78ad9c16b71106febcfed0cd188f879f6aba68726a3e9388ab657f55185",
       "bytes": 173
     },
     {
-      "path": "src/engine-library-bundle-82e9ef7ba87ab659f83b.mjs",
-      "sha256": "82e9ef7ba87ab659f83b507042aaa9ab999383438fb1b1829d347c0abdc6c44b",
-      "bytes": 12219831
+      "path": "src/engine-library-bundle-eaa177a8ede9faa0fe02.mjs",
+      "sha256": "eaa177a8ede9faa0fe02f4c6d861564bf0d4cf6ab146e3a63c569fa2ab872652",
+      "bytes": 12162186
     },
     {
       "path": "src/engine-library-entry.js",
-      "sha256": "4520aefdf6006553894ddad16b068b2b3f774bc5b1fad23ed7f4c36791be27a0",
+      "sha256": "dcdc16a24053bd7be6ae8137111f9aea0f4e84de6f244bb9f074a6538710f61c",
       "bytes": 200
-    },
-    {
-      "path": "src/useful-work-code-identity.js",
-      "sha256": "e8d777d4d14223c28b6b67759b0536d8df9e5458119ea7cd63c6ac01b786a156",
-      "bytes": 273
     }
   ],
   "embedded": [
-    "src/scheduled-worker-call.js",
-    "src/adaptive-concurrency.js",
-    "src/wavelet-strip-pool.js",
-    "src/neural-window-job-owner.js",
-    "src/neural-window-runtime-escrow.js",
-    "src/neural-window-host.js",
-    "src/neural-window-output-owner.js",
-    "src/neural-window-peer.js",
-    "src/neural-window-worker-link.js",
-    "src/neural-window-engine-link.js",
     "src/source-samples-control.js",
     "src/worker.js"
   ],
@@ -9951,9 +9926,11 @@
   ],
   "canonicalSharedEntries": [
     "src/native-preview-peer-finance.js",
-    "src/captured-ownership-control.js"
+    "src/captured-ownership-control.js",
+    "src/neural-window-engine-link.js"
   ],
   "sharedClosure": [
+    "src/adaptive-concurrency.js",
     "src/aliked-assets.js",
     "src/aliked-native-output-transport.js",
     "src/allocation.js",
@@ -10008,6 +9985,13 @@
     "src/neural-output-transfer.js",
     "src/neural-runtime-error.js",
     "src/neural-scoped-model.js",
+    "src/neural-window-engine-link.js",
+    "src/neural-window-host.js",
+    "src/neural-window-job-owner.js",
+    "src/neural-window-output-owner.js",
+    "src/neural-window-peer.js",
+    "src/neural-window-runtime-escrow.js",
+    "src/neural-window-worker-link.js",
     "src/neural-worker-cleanup.js",
     "src/neural-worker-retirement.js",
     "src/noiseprint-plus-gpu.js",
@@ -10034,6 +10018,7 @@
     "src/resource-registry.js",
     "src/rgb-surface.js",
     "src/rgb16-surface.js",
+    "src/scheduled-worker-call.js",
     "src/segmented-bytes.js",
     "src/selfdm-proposal-assets.js",
     "src/selfdm-proposal-crf-scoped-graph.js",
@@ -10056,6 +10041,7 @@
     "src/useful-gpu-dispatch-evidence.js",
     "src/useful-owner-facts.js",
     "src/wasm-memory-limit.js",
+    "src/wavelet-strip-pool.js",
     "src/worker-message-protocol.js"
   ],
   "nonliteralImports": [

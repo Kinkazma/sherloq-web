@@ -126,7 +126,6 @@
 #tool-controls .sparse-parameters>summary{cursor:pointer}
 #tool-controls .sparse-parameters-content{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px}
 #tool-controls .sparse-result-controls{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
-#tool-controls .sparse-result-toggle{display:contents}
 #tool-controls .sparse-visible-filters{display:contents}
 #tool-controls .sparse-filters>label.sparse-toggle{box-shadow:inset 0 0 0 1px var(--line,#9996);border-radius:3px}
 
@@ -219,3 +218,5 @@
 .local-histogram-details[data-sample-type="float32"] tr{height:auto}
 
 @media(max-height:550px){.local-histogram-body .local-histogram-details[data-channels="1"]{max-height:110px}}
+
+.dtd-evaluation-popup .trufor-study-link{color:inherit;text-decoration:underline;text-underline-offset:.2em}

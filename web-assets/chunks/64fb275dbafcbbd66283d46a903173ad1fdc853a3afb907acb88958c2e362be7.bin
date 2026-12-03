@@ -1,0 +1,12 @@
+{
+  "program": {
+    "file": "native.program.json",
+    "bytes": 18372,
+    "sha256": "685198cf31a40791940ee1603e68b0a23d7fe3fb98fb8dffc487d124958059ef"
+  },
+  "weights": {
+    "file": "native.weights.f32",
+    "bytes": 1590020,
+    "sha256": "cd1bd5c4a6b759d539e85146577731e9eab4ac90098c7e7883cedb0200cddc56"
+  }
+}

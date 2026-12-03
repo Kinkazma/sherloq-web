@@ -1,73 +1,23 @@
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
-// src/scheduled-worker-call.js
-import { getExecutionScheduler } from "./execution-scheduler.js";
-import { checkAbort } from "./errors.js";
-
-// src/wavelet-strip-pool.js
-import { EngineError, checkAbort as checkAbort2, requireValue, deserializeEngineError, normalizeResourceError as normalizeResourceError2, serializeEngineError, projectWaveletRetirementFailure, waveletRetirementOmission } from "./errors.js";
-
-// src/adaptive-concurrency.js
-import { normalizeResourceError, resourceAllocationKind } from "./errors.js";
-
-// src/wavelet-strip-pool.js
-import { installWorkerMessageProtocol, workerMessageFailure } from "./worker-message-protocol.js";
-import { runWithResourceRecovery, reclaimForResourceRecovery } from "./resource-recovery.js";
-var __sherloqOriginalModuleURL = new URL("./wavelet-strip-pool.js", import.meta.url).href;
-
-// src/neural-window-worker-link.js
-import { EngineError as EngineError5, requireValue as requireValue7 } from "./errors.js";
-
-// src/neural-window-job-owner.js
-import { EngineError as EngineError2, checkAbort as checkAbort3, requireValue as requireValue2 } from "./errors.js";
-var neuralWindowBindingKeys = Object.freeze(["sourceId", "sourceSha256", "sourceWidth", "sourceHeight", "domainFingerprint", "generation", "family"]);
-
-// src/neural-window-runtime-escrow.js
-import { requireValue as requireValue3 } from "./errors.js";
-
-// src/neural-window-peer.js
-import { installWorkerMessageProtocol as installWorkerMessageProtocol3 } from "./worker-message-protocol.js";
-import { EngineError as EngineError4, requireValue as requireValue6, deserializeEngineError as deserializeEngineError2 } from "./errors.js";
-
-// src/neural-window-host.js
-import { installWorkerMessageProtocol as installWorkerMessageProtocol2 } from "./worker-message-protocol.js";
-import { EngineError as EngineError3, requireValue as requireValue4, serializeEngineError as serializeEngineError2 } from "./errors.js";
-
-// src/neural-window-output-owner.js
-import { allocateTypedArray } from "./allocation.js";
-import { requireValue as requireValue5 } from "./errors.js";
-
-// src/neural-window-engine-link.js
-import { EngineError as EngineError6, requireValue as requireValue8 } from "./errors.js";
-var post;
-var current;
-function installNeuralWindowControl(sender) {
-  requireValue8(!post && typeof sender === "function", "One private Window controller may own this engine Worker.");
-  post = sender;
-}
-__name(installNeuralWindowControl, "installNeuralWindowControl");
-function neuralWindowControlMessage(message) {
-  if (!message?.neuralWindowControl) return false;
-  requireValue8(current, "No private Window bridge is awaiting a receipt.");
-  return current.accept(message);
-}
-__name(neuralWindowControlMessage, "neuralWindowControlMessage");
+// src/worker.js
+import { installNeuralWindowControl, neuralWindowControlMessage } from "./neural-window-engine-link.js";
 
 // src/source-samples-control.js
-import { EngineError as EngineError7, requireValue as requireValue9, serializeEngineError as serializeEngineError3, deserializeEngineError as deserializeEngineError3 } from "./errors.js";
+import { EngineError, requireValue, serializeEngineError, deserializeEngineError } from "./errors.js";
 var bindingKeys = ["imageId", "sourceSurfaceId", "sourceRevision", "sourceSha256", "kind"];
 var sameBinding = /* @__PURE__ */ __name((a, b) => !!a && !!b && bindingKeys.every((key) => a[key] === b[key]), "sameBinding");
 var nonce = /* @__PURE__ */ __name(() => crypto.randomUUID(), "nonce");
 var metadataBytes = /* @__PURE__ */ __name((...strings) => 1024 + 4 * strings.reduce((sum, value) => sum + String(value ?? "").length, 0), "metadataBytes");
-var encode = /* @__PURE__ */ __name((value) => value === null || ["undefined", "boolean", "number", "string"].includes(typeof value) ? { primitive: true, type: typeof value, ...value === void 0 ? {} : { value } } : { engine: serializeEngineError3(value) }, "encode");
+var encode = /* @__PURE__ */ __name((value) => value === null || ["undefined", "boolean", "number", "string"].includes(typeof value) ? { primitive: true, type: typeof value, ...value === void 0 ? {} : { value } } : { engine: serializeEngineError(value) }, "encode");
 function captureBinding(value) {
-  requireValue9(value && typeof value.imageId === "string" && value.imageId.length && typeof value.sourceSurfaceId === "string" && value.sourceSurfaceId.length && Number.isSafeInteger(value.sourceRevision) && value.sourceRevision > 0 && /^[a-f0-9]{64}$/.test(value.sourceSha256 ?? "") && ["encoded", "fixture"].includes(value.kind), "An established source content binding is required.");
+  requireValue(value && typeof value.imageId === "string" && value.imageId.length && typeof value.sourceSurfaceId === "string" && value.sourceSurfaceId.length && Number.isSafeInteger(value.sourceRevision) && value.sourceRevision > 0 && /^[a-f0-9]{64}$/.test(value.sourceSha256 ?? "") && ["encoded", "fixture"].includes(value.kind), "An established source content binding is required.");
   return Object.freeze(Object.fromEntries(bindingKeys.map((key) => [key, value[key]])));
 }
 __name(captureBinding, "captureBinding");
 function captureRequest(value) {
-  requireValue9(value && typeof value.sourceLeaseId === "string" && value.sourceLeaseId.length && typeof value.sourceId === "string" && value.sourceId.length && Number.isSafeInteger(value.revision) && value.revision > 0 && ["decoded", "sensor"].includes(value.domain) && (value.frame === void 0 || value.frame === 0) && (value.windowLeaseId === void 0 || typeof value.windowLeaseId === "string" && value.windowLeaseId.length), "Invalid source retirement request.");
+  requireValue(value && typeof value.sourceLeaseId === "string" && value.sourceLeaseId.length && typeof value.sourceId === "string" && value.sourceId.length && Number.isSafeInteger(value.revision) && value.revision > 0 && ["decoded", "sensor"].includes(value.domain) && (value.frame === void 0 || value.frame === 0) && (value.windowLeaseId === void 0 || typeof value.windowLeaseId === "string" && value.windowLeaseId.length), "Invalid source retirement request.");
   return Object.freeze({
     sourceLeaseId: value.sourceLeaseId,
     sourceId: value.sourceId,
@@ -118,17 +68,17 @@ function acknowledgeWindow(row, sequence, fee = () => {
   }
 }
 __name(acknowledgeWindow, "acknowledgeWindow");
-function createSourceSamplesControlServer({ post: post2 } = {}) {
-  requireValue9(typeof post2 === "function", "A captured Worker control sender is required.");
+function createSourceSamplesControlServer({ post } = {}) {
+  requireValue(typeof post === "function", "A captured Worker control sender is required.");
   let epoch, services, registrations;
   const getRegistration = /* @__PURE__ */ __name((control) => {
     const row = registrations?.get(control);
-    requireValue9(row, "Unknown captured source control registration.");
+    requireValue(row, "Unknown captured source control registration.");
     return row;
   }, "getRegistration");
   const getSource = /* @__PURE__ */ __name((row, request) => {
     const source = row.sources.get(request.sourceLeaseId);
-    requireValue9(source && sameSource(source.request, request), "Source control receipt binding differs.");
+    requireValue(source && sameSource(source.request, request), "Source control receipt binding differs.");
     return source;
   }, "getSource");
   const discardWindow = /* @__PURE__ */ __name((source, id) => {
@@ -164,7 +114,7 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
   __name(finishService, "finishService");
   const server = {
     register(service, bindingOriginal, budget) {
-      requireValue9(service && typeof service.retireSourceSamples === "function" && budget?.reserve, "A source owner and its real budget are required.");
+      requireValue(service && typeof service.retireSourceSamples === "function" && budget?.reserve, "A source owner and its real budget are required.");
       const binding = captureBinding(bindingOriginal), bytes = metadataBytes(...bindingKeys.map((key2) => binding[key2])), fee = budget.reserve(bytes);
       let key;
       try {
@@ -183,10 +133,10 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
     },
     adoptSource(control, reply, { unpublished = false } = {}) {
       const row = getRegistration(control), request = captureRequest(reply);
-      requireValue9(!row.closure && !row.acknowledged && sameBinding(row.key.bindingOriginal, request.bindingOriginal), "Source registration is closing or belongs to another Original.");
+      requireValue(!row.closure && !row.acknowledged && sameBinding(row.key.bindingOriginal, request.bindingOriginal), "Source registration is closing or belongs to another Original.");
       const existing = row.sources.get(request.sourceLeaseId);
       if (existing) {
-        requireValue9(sameSource(existing.request, request), "Source lease was rebound.");
+        requireValue(sameSource(existing.request, request), "Source lease was rebound.");
         return existing.capability;
       }
       const bytes = 2 * metadataBytes(requestIdentity(request)), fee = row.budget.reserve(bytes);
@@ -202,7 +152,7 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
     },
     async publishSource(control, reply, publish) {
       const row = getRegistration(control), request = captureRequest(reply), source = getSource(row, request);
-      requireValue9(!source.published && typeof publish === "function", "Source response is already published.");
+      requireValue(!source.published && typeof publish === "function", "Source response is already published.");
       const token = source.publicationToken ??= new ArrayBuffer(1);
       try {
         const result = await publish({ ...reply, sourceSamplesPublication: token }, [token]);
@@ -218,15 +168,15 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
     },
     discardUnpublishedSource(control, reply) {
       const row = getRegistration(control), request = captureRequest(reply), source = getSource(row, request);
-      requireValue9(!source.published && !source.windows.size && !source.retiredRanges.length, "A published source cannot be discarded locally.");
+      requireValue(!source.published && !source.windows.size && !source.retiredRanges.length, "A published source cannot be discarded locally.");
       source.fee();
       row.sources.delete(request.sourceLeaseId);
     },
     async publishWindow(control, wire, transfer, publish) {
       const row = getRegistration(control), request = captureRequest(wire), source = getSource(row, request);
-      requireValue9(!row.closure && typeof publish === "function" && wire.samples?.buffer instanceof ArrayBuffer, "Source window publication is unavailable.");
+      requireValue(!row.closure && typeof publish === "function" && wire.samples?.buffer instanceof ArrayBuffer, "Source window publication is unavailable.");
       const prefix = request.sourceLeaseId + "/w/", sequence = Number(request.windowLeaseId?.slice(prefix.length));
-      requireValue9(request.windowLeaseId?.startsWith(prefix) && Number.isSafeInteger(sequence) && sequence > 0 && String(sequence) === request.windowLeaseId.slice(prefix.length) && !source.windows.has(request.windowLeaseId) && !retiredWindow(source, sequence), "Unexpected source window sequence.");
+      requireValue(request.windowLeaseId?.startsWith(prefix) && Number.isSafeInteger(sequence) && sequence > 0 && String(sequence) === request.windowLeaseId.slice(prefix.length) && !source.windows.has(request.windowLeaseId) && !retiredWindow(source, sequence), "Unexpected source window sequence.");
       const bytes = metadataBytes(request.windowLeaseId) + 2 * metadataBytes(requestIdentity(request)), fee = row.budget.reserve(bytes), window = { fee, posted: false };
       source.windows.set(request.windowLeaseId, window);
       const buffer = wire.samples.buffer;
@@ -243,7 +193,7 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
       const row = getRegistration(control);
       if (row.acknowledged) return Promise.resolve();
       if (row.closeFlight) return row.closeFlight;
-      requireValue9(row.service.state?.closed === true, "A live source service cannot be retired.");
+      requireValue(row.service.state?.closed === true, "A live source service cannot be retired.");
       if (!row.sources.size) {
         finishService(row);
         return Promise.resolve();
@@ -253,7 +203,7 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
         row.closeResolve = resolve;
         row.closeReject = reject;
         try {
-          post2({ sourceSamplesServiceClosed: { ...row.key, closure: row.closure } });
+          post({ sourceSamplesServiceClosed: { ...row.key, closure: row.closure } });
         } catch (error) {
           reject(error);
         }
@@ -272,22 +222,22 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
       void (async () => {
         let row, request, source, key, pending;
         try {
-          requireValue9(c && Number.isSafeInteger(c.ticket) && c.ticket > 0 && c.workerEpoch === epoch && typeof c.serviceId === "string", "Invalid source control epoch or envelope.");
+          requireValue(c && Number.isSafeInteger(c.ticket) && c.ticket > 0 && c.workerEpoch === epoch && typeof c.serviceId === "string", "Invalid source control epoch or envelope.");
           row = services?.get(c.serviceId);
-          requireValue9(row && c.nonce === row.key.nonce, "Unknown source control capability.");
+          requireValue(row && c.nonce === row.key.nonce, "Unknown source control capability.");
           if (c.action === "service-closed-ack") {
-            requireValue9(row.closure && c.closure === row.closure && sameBinding(c.bindingOriginal, row.key.bindingOriginal) && row.service.state?.closed === true, "Invalid service closure ACK.");
-            post2({ sourceSamplesServiceClosedAck: { ...row.key, closure: row.closure } });
+            requireValue(row.closure && c.closure === row.closure && sameBinding(c.bindingOriginal, row.key.bindingOriginal) && row.service.state?.closed === true, "Invalid service closure ACK.");
+            post({ sourceSamplesServiceClosedAck: { ...row.key, closure: row.closure } });
             finishService(row);
             return;
           }
-          requireValue9(c.action === "retire" && !row.acknowledged, "Unknown source control action.");
+          requireValue(c.action === "retire" && !row.acknowledged, "Unknown source control action.");
           request = captureRequest(c.request);
           source = getSource(row, request);
-          requireValue9(c.sourceNonce === source.capability.sourceNonce, "Source receipt capability differs.");
+          requireValue(c.sourceNonce === source.capability.sourceNonce, "Source receipt capability differs.");
           if (request.windowLeaseId) {
             const sequence = windowSequence(request);
-            requireValue9(sequence !== null && (source.windows.has(request.windowLeaseId) || retiredWindow(source, sequence)), "Source window receipt was not published or acknowledged.");
+            requireValue(sequence !== null && (source.windows.has(request.windowLeaseId) || retiredWindow(source, sequence)), "Source window receipt was not published or acknowledged.");
           }
           key = requestIdentity(request);
           pending = row.requests.get(key);
@@ -296,7 +246,7 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
             }, "fee"), ticket: c.ticket, posting: null, task: Promise.resolve().then(() => row.service.retireSourceSamples(request)) };
             row.requests.set(key, pending);
           }
-          requireValue9(pending.ticket === c.ticket, "A control retry must reuse its captured ticket.");
+          requireValue(pending.ticket === c.ticket, "A control retry must reuse its captured ticket.");
           if (!pending.posting) {
             const posting = (async () => {
               let result, error, rejected = false;
@@ -306,7 +256,7 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
                 error = reason;
                 rejected = true;
               }
-              post2({ sourceSamplesControlAck: {
+              post({ sourceSamplesControlAck: {
                 ticket: pending.ticket,
                 workerEpoch: epoch,
                 serviceId: row.key.serviceId,
@@ -331,7 +281,7 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
           await pending.posting;
         } catch (error) {
           if (!pending) try {
-            post2({ sourceSamplesControlAck: {
+            post({ sourceSamplesControlAck: {
               ticket: c.ticket,
               workerEpoch: c.workerEpoch,
               serviceId: c.serviceId,
@@ -362,9 +312,9 @@ function createSourceSamplesControlServer({ post: post2 } = {}) {
 __name(createSourceSamplesControlServer, "createSourceSamplesControlServer");
 
 // src/worker.js
-import { EngineError as EngineError8, serializeEngineError as serializeEngineError4, normalizeResourceError as normalizeResourceError3, serializeEngineErrorWithCleanupSummaries } from "./errors.js";
-import { installWorkerMessageProtocol as installWorkerMessageProtocol4, workerMessageFailure as workerMessageFailure2 } from "./worker-message-protocol.js";
-var __sherloqOriginalModuleURL2 = new URL("./worker.js", import.meta.url).href;
+import { EngineError as EngineError2, serializeEngineError as serializeEngineError2, normalizeResourceError, serializeEngineErrorWithCleanupSummaries } from "./errors.js";
+import { installWorkerMessageProtocol, workerMessageFailure } from "./worker-message-protocol.js";
+var __sherloqOriginalModuleURL = new URL("./worker.js", import.meta.url).href;
 installNeuralWindowControl((message) => self.postMessage(message));
 var engine;
 var currentController;
@@ -409,7 +359,7 @@ function closeForCancellation() {
   return shutdown;
 }
 __name(closeForCancellation, "closeForCancellation");
-installWorkerMessageProtocol4(self, async (packet) => {
+installWorkerMessageProtocol(self, async (packet) => {
   if (packet.sourceSamplesControl) {
     sourceSamplesControl?.accept(packet);
     return;
@@ -417,11 +367,11 @@ installWorkerMessageProtocol4(self, async (packet) => {
   if (neuralWindowControlMessage(packet)) return;
   const { sequence, method, args, options } = packet;
   if (method === "external-cache-retired") {
-    if (!Number.isSafeInteger(sequence) || sequence < 1 || !Array.isArray(args) || args.length > 1 || args.length === 1 && (!args[0]?.error || typeof args[0].error.code !== "string" || !args[0].error.code || typeof args[0].error.message !== "string")) throw workerMessageFailure2("engine", "message", "invalid-external-cache-ack");
+    if (!Number.isSafeInteger(sequence) || sequence < 1 || !Array.isArray(args) || args.length > 1 || args.length === 1 && (!args[0]?.error || typeof args[0].error.code !== "string" || !args[0].error.code || typeof args[0].error.message !== "string")) throw workerMessageFailure("engine", "message", "invalid-external-cache-ack");
     const waiting = cacheRetirements.get(sequence);
     if (waiting) {
       cacheRetirements.delete(sequence);
-      args?.[0]?.error ? waiting.reject(new EngineError8(args[0].error.code ?? "EXTERNAL_CACHE_RETIRE_FAILED", args[0].error.message ?? "External cache retirement failed.")) : waiting.resolve();
+      args?.[0]?.error ? waiting.reject(new EngineError2(args[0].error.code ?? "EXTERNAL_CACHE_RETIRE_FAILED", args[0].error.message ?? "External cache retirement failed.")) : waiting.resolve();
     }
     return;
   }
@@ -436,18 +386,18 @@ installWorkerMessageProtocol4(self, async (packet) => {
     if (!currentController) await closeForCancellation();
     return;
   }
-  if (!Number.isSafeInteger(sequence) || typeof method !== "string" || !Array.isArray(args)) throw workerMessageFailure2("engine", "message", "invalid-command");
+  if (!Number.isSafeInteger(sequence) || typeof method !== "string" || !Array.isArray(args)) throw workerMessageFailure("engine", "message", "invalid-command");
   if (["capabilities", "updateResourceHints", "describeUsefulOperation"].includes(method)) {
     try {
-      if (stopping || !engine) throw new EngineError8("DISPOSED", "Engine is not available.");
+      if (stopping || !engine) throw new EngineError2("DISPOSED", "Engine is not available.");
       self.postMessage({ sequence, result: method === "capabilities" ? engine.capabilities() : method === "describeUsefulOperation" ? engine.describeUsefulOperation(args[0]) : engine.updateResourceHints(args[0]) });
     } catch (error) {
-      self.postMessage({ sequence, error: serializeEngineError4(error) });
+      self.postMessage({ sequence, error: serializeEngineError2(error) });
     }
     return;
   }
   if (currentController) {
-    self.postMessage({ sequence, error: serializeEngineError4(new EngineError8("BUSY", "Another worker task is active.")) });
+    self.postMessage({ sequence, error: serializeEngineError2(new EngineError2("BUSY", "Another worker task is active.")) });
     return;
   }
   const controller = new AbortController();
@@ -464,19 +414,19 @@ installWorkerMessageProtocol4(self, async (packet) => {
     }, "collect");
     if (stopping) return;
     if (method === "init") {
-      const moduleURL = new URL("./index.js", __sherloqOriginalModuleURL2).href;
+      const moduleURL = new URL("./index.js", __sherloqOriginalModuleURL).href;
       let createEngine;
       try {
-        ({ createEngine } = await import("./engine-library-bundle-82e9ef7ba87ab659f83b.mjs"));
+        ({ createEngine } = await import("./engine-library-bundle-eaa177a8ede9faa0fe02.mjs"));
       } catch (cause) {
         const explicitDownload = cause?.code === "NETWORK_TRANSIENT" || cause?.name === "TypeError" && /Failed to fetch dynamically imported module|error loading dynamically imported module/i.test(cause.message ?? "") && !/content security|\bCSP\b|MIME|CORS|denied|blocked/i.test(cause.message ?? "");
-        throw new EngineError8("WORKER_LOAD_FAILED", cause?.message || "Browser engine module could not be loaded.", { cause, details: { phase: "module-load", moduleURL, retryable: explicitDownload } });
+        throw new EngineError2("WORKER_LOAD_FAILED", cause?.message || "Browser engine module could not be loaded.", { cause, details: { phase: "module-load", moduleURL, retryable: explicitDownload } });
       }
       if (stopping) return;
       try {
         engine = createEngine({ ...options, sourceSamplesControlFactory, waveletRetirementDiagnostics: true, onTemporarySession: /* @__PURE__ */ __name((storageSession) => self.postMessage({ storageSession, ...loadBlobStorageOwner ? { loadBlobStorageOwner } : {} }), "onTemporarySession"), onExternalCacheReclaim: requestCacheRetirement });
       } catch (cause) {
-        const error = normalizeResourceError3(cause), failure = error?.code ? error : new EngineError8("WORKER_INITIALIZATION_FAILED", cause?.message || "Browser engine could not be initialized.", { cause });
+        const error = normalizeResourceError(cause), failure = error?.code ? error : new EngineError2("WORKER_INITIALIZATION_FAILED", cause?.message || "Browser engine could not be initialized.", { cause });
         failure.details = { ...failure.details, phase: "engine-create", moduleURL };
         throw failure;
       }
@@ -484,7 +434,7 @@ installWorkerMessageProtocol4(self, async (packet) => {
       return;
     }
     if (!engine || !["finalResultLifetime", "prepareSourceSamples", "readSourceSamples", "elaSynthesisAxis", "elaSynthesisBudgetPlan", "beginElaSynthesis", "runElaSynthesisFrame", "appendElaSynthesis", "finishElaSynthesis", "renderElaSynthesis", "runElaSynthesisEnergy", "disposeElaSynthesis", "selectedElaAutoStats", "describeUsefulOperation", "describeOcrUsefulWork", "reserveExternalCache", "updateExternalCache", "releaseExternalCache", "reserveExternalMemory", "releaseExternalMemory", "capabilities", "load", "loadBlob", "loadAutomaticModels", "resumeAutomatic", "updateAutomatic", "renderAutomatic", "previewAutomaticD2", "exportAutomatic", "exportResultFile", "releaseAutomatic", "inspectHeaders", "inspectMetadata", "deriveOriginal", "deriveSourceRegionInput", "releaseSurface", "readPlane", "exportSurface", "exportPixelBuffer", "readExport", "releaseExport", "readDisplay", "readPixels", "readNativePixels", "readMask", "readFlags", "readTable", "readTableCsv", "readNpz", "releaseTable", "originalBlob", "readOriginal", "loadMedianModel", "loadQualityModel", "loadD2prlModel", "unloadD2prlModel", "readD2prlRaw", "loadOcrModels", "unloadOcrModels", "loadM3Models", "unloadM3Models", "loadAiDetectors", "unloadAiDetectors", "loadExtensionModels", "unloadExtensionModels", "runExtensions", "loadSegmentationModel", "unloadSegmentationModel", "readSegmentationRaw", "loadPrnuDatabase", "buildPrnuDatabase", "createPrnuDatabaseExport", "exportPrnuDatabase", "previewParameters", "localizeRetainedParameters", "renderRetainedNativeParameters", "run", "exportResult", "original", "imagePixels", "unload", "dispose"].includes(method)) throw new Error("Invalid worker method.");
-    if (["prepareSourceSamples", "readSourceSamples"].includes(method) && typeof engine[method] !== "function") throw new EngineError8("SOURCE_SAMPLES_UNAVAILABLE", "Source sample providers are not installed.");
+    if (["prepareSourceSamples", "readSourceSamples"].includes(method) && typeof engine[method] !== "function") throw new EngineError2("SOURCE_SAMPLES_UNAVAILABLE", "Source sample providers are not installed.");
     diagnosticScope = engine.waveletRetirementDiagnostics?.begin({ sequence, method });
     if (method === "reserveExternalMemory") await engine.prepareExternalCacheHeadroom?.(args[0], { signal: controller.signal });
     else if (["load", "loadBlob", "loadAutomaticModels", "loadMedianModel", "loadQualityModel", "loadD2prlModel", "loadOcrModels", "loadM3Models", "loadAiDetectors", "loadExtensionModels", "loadSegmentationModel", "loadPrnuDatabase", "buildPrnuDatabase", "deriveOriginal", "resumeAutomatic", "updateAutomatic", "renderAutomatic", "previewAutomaticD2", "exportAutomatic", "exportResultFile", "exportSurface", "exportPixelBuffer", "createPrnuDatabaseExport", "exportPrnuDatabase", "unload"].includes(method)) await engine.prepareExternalCacheHeadroom?.({ all: true }, { signal: controller.signal });
@@ -505,7 +455,7 @@ installWorkerMessageProtocol4(self, async (packet) => {
     self.postMessage({ sequence, result }, [...buffers]);
   } catch (error) {
     const loadBlobRetirement = method === "loadBlob" ? loadBlobPublished ? "published" : error?.cleanupOwner ? "core" : error?.temporaryCleanupError ? "terminated-worker" : "acknowledged" : null;
-    if (controller.signal.aborted && error?.code !== "CANCELLED") error = new EngineError8("CANCELLED", "Task cancelled cooperatively.", { cause: error });
+    if (controller.signal.aborted && error?.code !== "CANCELLED") error = new EngineError2("CANCELLED", "Task cancelled cooperatively.", { cause: error });
     if (!stopping) self.postMessage({ sequence, error: serializeEngineErrorWithCleanupSummaries(error, engine?.waveletRetirementDiagnostics?.snapshot(diagnosticScope)), ...loadBlobRetirement ? { loadBlobRetirement } : {} });
   } finally {
     if (method === "loadBlob") loadBlobStorageOwner = null;
@@ -522,7 +472,7 @@ installWorkerMessageProtocol4(self, async (packet) => {
   for (const waiting of cacheRetirements.values()) waiting.reject(error);
   cacheRetirements.clear();
   try {
-    self.postMessage({ fatal: serializeEngineError4(error) });
+    self.postMessage({ fatal: serializeEngineError2(error) });
   } finally {
     if (!currentController) void closeForCancellation();
   }

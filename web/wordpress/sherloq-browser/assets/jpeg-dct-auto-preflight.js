@@ -1,12 +1,18 @@
-/** Automatic startup only. Explicit Calculate still uses the scientific engine
- * validator, and the chosen JPEG method is never changed by this helper. */
+export async function checkOriginalJpeg(file) {
+ if(typeof file?.slice!=='function') return false;
+ const header=new Uint8Array(await file.slice(0,3).arrayBuffer());
+ return header.length===3 && header[0]===0xff && header[1]===0xd8 && header[2]===0xff;
+}
+
+/** Auto-start avoids expensive restricted-domain work. Manual Calculate may
+ * still submit an original JPEG with explicitly selected DCT blocks. */
 export async function jpegDctAutomaticPreflight({operation,file,isRestricted,isCurrent=()=>true}={}){
  if(!isCurrent())return{allowed:false,obsolete:true};
  if(operation!=='jpeg.multiple')return{allowed:true};
  if(typeof file?.slice!=='function'||typeof isRestricted!=='function')return{allowed:false,reason:'source-unavailable'};
- let header;try{header=new Uint8Array(await file.slice(0,3).arrayBuffer());}catch{if(!isCurrent())return{allowed:false,obsolete:true};return{allowed:false,reason:'source-unavailable'};}
+ let jpeg;try{jpeg=await checkOriginalJpeg(file);}catch{if(!isCurrent())return{allowed:false,obsolete:true};return{allowed:false,reason:'source-unavailable'};}
  if(!isCurrent())return{allowed:false,obsolete:true};
- if(header.length!==3||header[0]!==0xff||header[1]!==0xd8||header[2]!==0xff)return{allowed:false,reason:'original-jpeg-required'};
+ if(!jpeg)return{allowed:false,reason:'original-jpeg-required'};
  const restricted=await isRestricted();if(!isCurrent())return{allowed:false,obsolete:true};
  return restricted?{allowed:false,reason:'whole-original-required'}:{allowed:true};
 }

@@ -6,7 +6,7 @@ import {createPdfReaderSession} from './pdf-reader-session.js?v=0.33.2';
 import {createPdfNativeRuntime} from './pdf-native-runtime.js?v=0.33.2';
 import {imagePlacement} from './pdf-layout.js?v=0.33.2';
 import {createPointerLoupe} from './pdf-pointer-loupe.js?v=0.33.2';
-import {typingEvent} from './media-settings.js?v=0.33.2';
+import {typingEvent,linkedExportSize} from './media-settings.js?v=0.33.2';
 import {validateLoupeSettings as validateNativeLoupe,loupeMinimumZoom} from './pdf-media-settings.js?v=0.33.2';
 const validateLoupeSettings=value=>validateNativeLoupe({...value,zoom:Math.max(101,value?.zoom??200)});
 import {hasLoupeEffects} from './loupe-effects-settings.js?v=0.33.2';
@@ -123,16 +123,19 @@ export async function mountPdfReader({document,parent,file,language='fr',theme='
  session=await sessionFactory({onPage:addPage,onBackground:async(record,owner)=>{if(disposed)return;const blob=await owner.background(record.page,{clean:true});if(!disposed){await runtime.setPageBackground(record.id,blob);draw();}},onProgress:event=>{if(disposed)return;if(Number.isFinite(event.page))importPage=event.page;if(Number.isFinite(event.pages))totalPages=event.pages;updateProgress();},reserveRender:bytes=>budget.reserve(bytes),renderPage:renderer.renderPage});
  const completion=session.open(file).catch(reportFailure).finally(()=>{loading=false;diagnostic({level:'info',kind:'pdf-reader.import-finished',metrics:{ready:pages.size,total:totalPages,state:session.state}});updateProgress();});
  async function selectedFile(){const page=activePage;if(!page||disposed)return null;const blob=await session.background(page.page);if(disposed)return null;return new File([blob],file.name.replace(/\.pdf$/i,'')+'-p'+page.page+'.png',{type:'image/png'});}
- async function exportImage(settings){
+ async function exportImage(settings,{write=download,resultOnly=false,groupSignal}={}){
   if(!source||exporting||disposed)return;
   const page=activePage,pageName=file.name.replace(/\.pdf$/i,'')+'-p'+page.page;
   let lease;try{const target=effects()??source;lease=runtime.rasterSource?.(target)??target.fork?.()??target;}catch(value){reportFailure(value);return;}
   const dimensions={width:lease.width,height:lease.height};exportLeases.add(lease);
   const execute=async value=>{
-   if(disposed)return;exportAbort=new AbortController();exporting=true;changed();let output;
-   try{const options=rasterOptions(value);output=await exportPresentationRaster(lease,options,{signal:exportAbort.signal,reserve:bytes=>budget.reserve(bytes)});await download(output,'SHERLOQ-'+pageName+'.'+options.format,{signal:exportAbort.signal});output=null;}
-   catch(value){await retireCompositeOwners([()=>output?.cleanup?.()],{primary:value});reportFailure(value);}
-   finally{exporting=false;exportAbort=null;changed();}
+   if(disposed)return;
+   groupSignal?.throwIfAborted();
+   exportAbort=new AbortController();const abort=()=>exportAbort?.abort(groupSignal.reason);
+   groupSignal?.addEventListener('abort',abort,{once:true});exporting=true;changed();let output;
+   try{const options=rasterOptions(resultOnly&&value.resize?{...value,...linkedExportSize(value,dimensions)}:value);output=await exportPresentationRaster(lease,options,{signal:exportAbort.signal,reserve:bytes=>budget.reserve(bytes)});await write(output,'SHERLOQ-'+pageName+'.'+options.format,{signal:exportAbort.signal});output=null;}
+   catch(value){if(!value?.downloadOwnershipTransferred)await retireCompositeOwners([()=>output?.cleanup?.()],{primary:value});reportFailure(value);if(resultOnly)throw value;}
+   finally{groupSignal?.removeEventListener('abort',abort);exporting=false;exportAbort=null;changed();}
   };
   try{return settings?await execute(settings):await requestExport(execute,dimensions);}
   finally{await lease.close?.();exportLeases.delete(lease);}

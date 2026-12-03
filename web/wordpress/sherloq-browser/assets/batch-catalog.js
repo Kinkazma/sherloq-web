@@ -9,7 +9,10 @@ import {defaults as classicDefaults} from './settings.js?v=0.33.2';
 import {NEURAL_METHODS} from './neural-clone-ui.js?v=0.33.2';
 import {clipPolygon} from './batch-scope-geometry.js?v=0.33.2';
 
+import {isTruForWebGPU} from './trufor-webgpu.js?v=0.34';
+
 const copy=value=>structuredClone(value);
+export const isBatchWholeOriginal=recipe=>isBatchSherloq(recipe)||isTruForWebGPU(recipe?.operation);
 const groups={recommended:['Adaptés au traitement par lot','Suited to batch processing'],complement:['Analyses complémentaires','Additional analyses'],less:['Moins adaptés — inspection humaine','Less suited — human inspection'],required:['Entrée supplémentaire nécessaire','Additional input required']};
 export const batchGroups=groups;
 // Batch matching separation and displayed group length are distinct controls.
@@ -26,7 +29,7 @@ const extra={
  'ela.classic':{fr:'ELA classique',en:'Classic ELA',params:copy(classicDefaults)},
  'ela.energy':{fr:'ELA — énergie, profil automatique',en:'ELA — energy, automatic profile',params:{...defaults['ela.energy'].params,profile:'conservative'}},
  'ela.biomes':{fr:'ELA — biomes',en:'ELA — biomes',params:copy(defaults['ela.biomes'].params)},
- 'composite':{fr:'Détection de montage',en:'Composite splicing',params:{quality:0}},
+ 'composite':{fr:'Noiseprint',en:'Noiseprint',params:{quality:0}},
  'm2.forgeryscope':{fr:'Forgeryscope Auto',en:'Forgeryscope Auto',params:{profile:'auto'}},
 };
 const prerequisites={'comparison.image':'reference','noise.prnu':'database','various.median':'median'};
@@ -52,6 +55,11 @@ const extraFieldLimits={
  'composite':{quality:numeric(0,101)},
 };
 function describe(id,item){
+ if(isTruForWebGPU(id))return {
+  id,operation:id,...item,backend:'webgpu',params:{},kind:'view',group:'complement',
+  inputScope:'whole-image',description:[batchRawInspectionNotice(id,'fr'),batchRawInspectionNotice(id,'en')],
+  signal:{},fields:[],
+ };
  let kind='view',group='less';
  if(id.startsWith('analysis.')){kind='automatic';group='recommended';}
  else if(id.startsWith('ai.clones.')||id.startsWith('tampering.copyMove.')||id==='m2.forgeryscope'){kind='clones';group='recommended';}
@@ -80,11 +88,15 @@ for(const [index,algorithm] of CLONE_ALGORITHMS.entries()){
  entries.push({...item,...(algorithm==='EfficientLoFTR'?{pairRequired:true,group:'required',description:['Deux rectangles distincts par image. Préparez la paire dans Images : détection des panneaux ou coordonnées explicites. S’il n’y a pas exactement deux panneaux, le lot attend votre choix.','Two distinct regions per image. Prepare the pair in Images using panel detection or explicit coordinates. Unless exactly two panels are detected, the batch requires your choice.']} : {}),id:'clone-'+index,fr:cloneMethodLabel(algorithm),en:cloneMethodLabel(algorithm),params,view:{...sparseViewDefaults(),low:BATCH_CLONE_DEFAULTS.low},fields:item.fields.filter(relevant).map(f=>({...f,...(algorithm==='EfficientLoFTR'&&f.key==='longSide'?{min:64}:{}),value:params[f.key]??f.value}))});
 }
 const priority=x=>x.id==='ai.clones.d2prl'?0:x.params.algorithm==='SIFT + G2NN + RANSAC + Panels + Text'?1:x.params.algorithm==='SIFT + G2NN + RANSAC'?2:x.params.algorithm==='PatchMatch Zernike'?3:x.id==='m2.forgeryscope'?4:x.id==='analysis.clones'?5:x.id==='analysis.complete'?6:10;
-export const batchCatalog=Object.freeze(entries.map(entry=>normalizeBatchSherloqRecipe({...entry,backend:defaultBackend(entry.operation,entry.params)})).sort((a,b)=>priority(a)-priority(b)));
+export const batchCatalog=Object.freeze(entries.map(entry=>normalizeBatchSherloqRecipe({...entry,backend:isTruForWebGPU(entry.operation)?'webgpu':defaultBackend(entry.operation,entry.params)})).sort((a,b)=>priority(a)-priority(b)));
 export function batchTask(recipe,{id,imageId,regions=[],scientificScope}={}){
  recipe=normalizeBatchSherloqRecipe(recipe);localFeaturePolicy.assertTaskAvailable(recipe);
  // Standalone SHERLOQ is explicitly a whole-Original inspection. This does
  // not broaden SHERLOQ equalization inside any other scientific operation.
+ if(isTruForWebGPU(recipe.operation)){
+  if(scientificScope||regions.length)throw Object.assign(Error('TruFor WebGPU analyse uniquement l’image entière.'),{code:'SOURCE_SCOPE_UNSUPPORTED'});
+  return {id,imageId,operation:recipe.operation,params:{},backend:'webgpu'};
+ }
  if(isBatchSherloq(recipe)){scientificScope=undefined;regions=[];}
  let operation=recipe.operation,params=copy(recipe.params);
  if(scientificScope)assertBatchScientificScope({name:imageId,width:scientificScope.width,height:scientificScope.height,preparation:scientificScope});
@@ -275,12 +287,15 @@ export function batchRitaFullFrameScope(scope){
  });
 }
 export function batchRawInspectionNotice(operation,language='fr'){
+ if(isTruForWebGPU(operation))return language==='fr'
+  ?'WebGPU sur l’image originale entière. Les zones et les exclusions ne s’appliquent pas à cette sortie, qui ne compte pas dans le tri automatique.'
+  :'WebGPU on the whole original image. Regions and exclusions do not apply to this output, which does not count towards automatic flagging.';
  if(operation==='inspection.sherloq7c')return language==='fr'?'Image entière originale ; acquisitions et exclusions non appliquées, sans vote automatique.':'Whole original image; acquisitions and exclusions are not applied, without an automatic vote.';
  if(operation!=='detail.wavelets'&&operation!=='noise.blocking')return null;
  return language==='fr'?'Sortie pour inspection ; cette méthode ne participe pas au vote filtré du lot.':"Inspection output; this method does not contribute to the batch's filtered vote.";
 }
 export function batchScopeSupport(recipe,scope,output,validationOptions){
- if(isBatchSherloq(recipe))return {mode:'raw-only',scientificFiltering:false,qualifiedForScopedSignal:false,input:'whole-original-image',inputScope:'whole-image',requestedSelectionNotApplied:!!scope,coordinates:'original-pixels',originalPixelsPreserved:true,exclusionsBeforeAnalysis:false,reason:batchRawInspectionNotice(recipe.operation)};
+ if(isBatchWholeOriginal(recipe))return {mode:'raw-only',scientificFiltering:false,qualifiedForScopedSignal:false,input:'whole-original-image',inputScope:'whole-image',requestedSelectionNotApplied:!!scope,coordinates:'original-pixels',originalPixelsPreserved:true,exclusionsBeforeAnalysis:false,reason:batchRawInspectionNotice(recipe.operation)};
  if(!scope)return {mode:'native-diagnostic',scientificFiltering:false};
  const common={scientificFiltering:true,scopeFingerprint:scope.fingerprint,coordinates:'original-pixels',originalPixelsPreserved:true};
  if(recipe.operation==='m2.rita')return batchRitaFullFrameScope(scope)?{...common,mode:'native-full-frame',scientificFiltering:false,qualifiedForScopedSignal:true,input:'whole-original-image',excludedPixels:0,cnnContext:'whole-original-image',rawModelOutputsPreserved:true}:{...common,mode:'raw-only',qualifiedForScopedSignal:false,input:'whole-original-image',exclusionsBeforeInference:false,rawModelOutputsPreserved:true,reason:'RITA conserve le contexte global original. Les exclusions de texte, graphiques ou sous-zones ne sont pas encore prises en charge avant son calcul ; la sortie brute ne participe pas au signalement scientifique.'};

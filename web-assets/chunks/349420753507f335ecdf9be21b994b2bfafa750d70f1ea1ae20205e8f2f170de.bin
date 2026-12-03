@@ -1,0 +1,62 @@
+{
+  "schema": "sherloq.trufor-v3/1",
+  "id": "trufor-v3-r48",
+  "operation": "m2.trufor-v3",
+  "version": "3.0.0-experimental.20261128",
+  "profile": "32mi-mha-all",
+  "guardProfile": "v2",
+  "attention": {
+    "kind": "global-all-keys",
+    "qkWidth": 48,
+    "valueWidth": 48,
+    "stage": 1,
+    "profile": "32mi-mha-all",
+    "scoresPerTile": 33554432,
+    "fusedStages": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "attentionImplementation": "MultiHeadAttention all stages; no explicit attention score matrix or attention loop remains"
+  },
+  "graph": {
+    "url": "./graph/078016b5d6efeae0eb5dd0a5e2d63513eab2ff340ba9c8f62823e081c9f85bc1.onnx",
+    "sha256": "078016b5d6efeae0eb5dd0a5e2d63513eab2ff340ba9c8f62823e081c9f85bc1",
+    "bytes": 264848867
+  },
+  "noiseprint": {
+    "program": {
+      "file": "native.program.json",
+      "bytes": 18372,
+      "sha256": "685198cf31a40791940ee1603e68b0a23d7fe3fb98fb8dffc487d124958059ef"
+    },
+    "weights": {
+      "file": "native.weights.f32",
+      "bytes": 1590020,
+      "sha256": "cd1bd5c4a6b759d539e85146577731e9eab4ac90098c7e7883cedb0200cddc56"
+    },
+    "url": "./noiseprint/"
+  },
+  "codeIdentity": {
+    "schema": "sherloq.useful-work-code/1",
+    "sha256": "a5d692c7c5e832f0c9aff9e0e4512e3ce7e8ca2af4c15e7c5cc63f9734ca75b8"
+  },
+  "runtime": {
+    "engineVersion": "0.37.0-methods.1",
+    "shellVersion": "0.33.3",
+    "engineIdentity": {
+      "version": "0.37.0-methods.1",
+      "shellVersion": "0.33.3",
+      "packageSha256": "e445645385b31fae0528159749447ad1f83247d2835c90dd4e8c8ef0a56894d9",
+      "publicationIdentitySha256": "218f2732440c3876003413eb30bc89ffad4848da64d5339ed3c24da02ccbfdf9",
+      "sourceRevision": "0d548faa1542699207981548bc8f04266f700a2e",
+      "evidence": "Extracted from the served unified-engine/package.json and checked against publication SOURCE-IDENTITY.json; M2 ready has no version field."
+    },
+    "ortVersion": "1.30.0",
+    "precision": "float32",
+    "execution": "WebGPU session with CPU shape/unsupported operators permitted",
+    "wholeModelFallback": false
+  },
+  "qualification": "Experimental. See local per-image mask and timing validation; configuration alone is not qualification."
+}

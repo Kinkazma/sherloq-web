@@ -44,3 +44,18 @@
 .detection-regions-dock .detection-text-option{flex:none;padding:8px;border-top:1px solid var(--line);font-size:11px;white-space:normal}
 #workspace-app .navigation-tools{flex:none}
 @media(max-height:600px){.detection-regions-dock-body{overflow:auto}.detection-regions-dock .detection-regions-list{flex:none;max-height:160px}}
+
+#tutorials-menu .tutorial-menu-group > summary{cursor:pointer}
+#tutorials-menu .tutorial-menu-lessons{padding-inline-start:12px}
+
+#deprecated-tools-dialog{box-sizing:border-box;width:min(28rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto}
+#deprecated-tools-dialog h2{margin-top:0}
+#deprecated-tools-dialog ul{list-style:none;padding:0;margin:0}
+#deprecated-tools-dialog li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.65rem 0;border-bottom:1px solid var(--line)}
+#deprecated-tools-dialog label{display:flex;align-items:center;gap:.55rem;cursor:pointer}
+#deprecated-tools-dialog p[role="status"]:empty{display:none}
+
+#close-dialog{box-sizing:border-box;width:min(22rem,calc(100vw - 16px));margin:0;padding:14px}
+#close-dialog h2{margin:0 0 6px}
+#close-dialog p{margin:0}
+#close-dialog .dialog-actions{margin-top:12px}
