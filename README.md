@@ -496,6 +496,8 @@ TruFor combines colour and noise clues to localize edits.
 
 [![V3 / Mini2P study](examples/studies/trufor-webgpu/study-v3-mini2p.svg)](examples/studies/trufor-webgpu/TruFor-WebGPU-EN.pdf)
 
+[French edition (PDF)](examples/studies/trufor-webgpu/TruFor-WebGPU-FR.pdf)
+
 **Two examples with V3**
 
 [![Stop sign: edited input, reference mask and V3 anomaly map](examples/studies/trufor-webgpu/cocoglide-095899-v3.webp)](examples/studies/trufor-webgpu/cocoglide-095899-v3.webp)
