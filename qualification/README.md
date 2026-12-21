@@ -44,3 +44,24 @@ A closed run returns the existing receipt. A different attempt needs a new folde
 The [catalogue](plans/catalog.json) identifies 65 tools. The full planning space contains 945 cases. Some require separately licensed model resources or specific hardware. The smoke profile does not use those models. Keep D2PRL at 448. [Field contracts](plans/contracts.json) and [comparison notes](science/README.md) describe compact local signatures. Match each output with its own reference method on the same input. A complete record describes execution and cleanup, independently of scientific validity.
 
 The optional photographic fixtures come from [scikit-image 0.25.2](https://scikit-image.org/docs/0.25.x/api/skimage.data.html). Camera by Lav Varshney, Chelsea by Stefan van der Walt and Coffee by Rachel Michetti (Pikolo Espresso Bar) are CC0. Rocket is a SpaceX photograph released into the public domain. [Source records and digests](photos/sources.json) identify the original files. Synthetic controls and known masks are separate from the photographic originals.
+
+## Start one GitHub Actions run
+
+In **Actions → SHERLOQ Web qualification → Run workflow**, select `main` and `smoke-1-of-2`. An authorized operator or assistant can submit the same order with the GitHub CLI.
+
+```sh
+gh workflow run qualification.yml --repo Kinkazma/sherloq-web --ref main -f order=smoke-1-of-2
+gh run list --repo Kinkazma/sherloq-web --workflow qualification.yml --event workflow_dispatch
+```
+
+This manual workflow accepts only the first half of the CPU smoke profile. It runs on standard Linux x64 with Chromium. It checks disk admission, restores the exact files, collects one request, continues in the same folder and verifies the closed receipt. A new dispatch creates a fresh run. The workflow never cancels an active run.
+
+For a specific run, use its numeric ID and a new destination.
+
+```sh
+gh run download RUN_ID --repo Kinkazma/sherloq-web --dir NEW_DIRECTORY
+```
+
+The artifact expires after three days. Check the SHA-256 of `events.jsonl` against `journalSha256` in `summary.json`. Inspect the revision, run, attempt and fraction before comparing the two case IDs, parameters, inputs and output digests with an independent reference. The summary records collection completeness. A reported output can still be wrong. Absent scientific measurements remain unknown. A failed or interrupted job may have only a partial journal or no artifact. No original files, browser profiles, export archives or raw receipts are uploaded.
+
+To suspend new dispatches, disable **SHERLOQ Web qualification** in Actions. Keep existing work intact. Re-enable the same workflow to accept orders again.
