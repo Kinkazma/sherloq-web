@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import struct
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from ci import pressure_session as driver,restore
@@ -34,18 +35,49 @@ def emit(record):
     sys.stdout.buffer.flush()
 
 
+def isolated_network():
+    # Linux may create inactive tunnel devices when a networking module is loaded.
+    # IFF_UP=1, IFF_LOOPBACK=8. Read flags, IPv4 routes and IPv6 routes independently.
+    import fcntl
+    up=[]
+    names=socket.if_nameindex()
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:
+        for _,name in names:
+            response=fcntl.ioctl(probe,0x8913,struct.pack("256s",name.encode()))
+            flags=struct.unpack_from("H",response,16)[0]
+            if flags&1:
+                up.append(name)
+                require(flags&8)
+    require(up==["lo"])
+    network=Path("/proc/net")
+    require(all(line.split()[0]=="lo" for line in (network/"route").read_text().splitlines()[1:] if line.strip()))
+    for key in ("ipv6_route","if_inet6"):
+        if (network/key).exists():
+            require(all(line.split()[-1]=="lo" for line in (network/key).read_text().splitlines() if line.strip()))
+
+
+def check(step):
+    emit(dict(kind="check",step=step))
+
+
 def confined():
+    check("interpreter")
     require(os.getpid()==1)
     require(os.getuid()==os.geteuid()!=0 and not os.getgroups())
-    require([name for _,name in socket.if_nameindex()]==["lo"])
+    check("identity")
+    isolated_network()
+    check("network")
     status=dict(line.split(":",1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
     require(int(status["NoNewPrivs"])==1 and int(status["CapEff"],16)==int(status["CapBnd"],16)==0)
     require(not any(k.startswith(("GITHUB_","ACTIONS_","RUNNER_")) for k in os.environ))
+    check("capabilities")
     require(not any(Path(p).exists() for p in ("/home","/root","/opt","/var","/.git")))
     for location in ("/app/assets","/app/bin/node","/app/qualification","/app/modules","/app/browser"):
         require(os.statvfs(location).f_flag & os.ST_RDONLY)
+    check("readonly")
     for target in ("/dev/shm","/tmp","/run"):
         require(any(line.split()[1:3]==[target,"tmpfs"] for line in Path("/proc/self/mounts").read_text().splitlines()))
+    check("temporary")
 
 
 def measure(order,folder,rows,items,env,write):
@@ -99,11 +131,13 @@ def main():
         folder=Path(tmp)
         env={k:os.environ[k] for k in ("PATH","SHERLOQ_PLAYWRIGHT","SHERLOQ_ASSETS","PLAYWRIGHT_BROWSERS_PATH")}
         if order=="close-check":
+            check("driver")
             # Start the real browser without data and check shutdown before admission.
             env.update(HOME=tmp,TMPDIR=tmp,LANG="C.UTF-8")
             child=subprocess.Popen(["node",str(restore.ROOT/"browser/worker.mjs"),"chromium"],
                 cwd=tmp,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
             require(driver.event(child).get("type")=="ready")
+            check("browser")
             emit({"kind":"isolated"})
             on_owner_exit()
         emit({"kind":"isolated"})

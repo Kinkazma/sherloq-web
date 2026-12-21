@@ -10,7 +10,9 @@ from ci.photo_link import require,CONTROL,unpack
 from ci.photo_inputs import STEPS
 
 # The privileged setup has fixed arguments. No value becomes shell source.
-ISOLATOR="9acf496fbb6ff51eff18c0604b56b560dac6fef80e22e6f96af9555eda02cb3a"
+ISOLATOR="aa18d593af4ddf50d5d6b88b0181020320443600ce855b0df651b783f18fa123"
+CHECKS=("namespace","loopback","system","devices","mounts","dependencies","interpreter",
+        "identity","network","capabilities","readonly","temporary","driver","browser")
 
 
 def stop(proc):
@@ -63,6 +65,11 @@ def sandbox(assets,order):
     with subprocess.Popen(cmd,cwd="/",env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL,close_fds=True) as proc:
         try:
+            # Only fixed labels from the empty control process can be exposed.
+            for step in (CHECKS if order=="close-check" else CHECKS[:-2]):
+                require(record(proc)=={"kind":"check","step":step})
+                if order=="close-check":
+                    print("Control-"+step,flush=True)
             require(record(proc)=={"kind":"isolated"})
             yield proc
         finally:
@@ -83,5 +90,8 @@ def verify_disconnect(assets):
         for parent in family:
             family.extend(children.get(parent,()))
         require(len(family)>=6)
+        print("Control-processes",flush=True)
         stop(proc)
-        require(proc.returncode==73 and not any((Path("/proc")/str(pid)).exists() for pid in family))
+        require(proc.returncode==73)
+        print("Control-exit",flush=True)
+        require(not any((Path("/proc")/str(pid)).exists() for pid in family))
