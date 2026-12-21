@@ -1,0 +1,57 @@
+name: SHERLOQ Web CPU pressure
+on:
+  workflow_dispatch:
+    inputs:
+      order:
+        description: One tab per architecture, 10 and 30 MP including a three-image batch
+        required: true
+        type: choice
+        options:
+          - pressure-10-30
+permissions: {}
+concurrency:
+  group: sherloq-web-smoke
+  cancel-in-progress: false
+jobs:
+  pressure:
+    if: github.repository == 'Kinkazma/sherloq-web' && github.ref == 'refs/heads/main' && inputs.order == 'pressure-10-30'
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      ORDER: ${{ inputs.order }}
+      RUNNER_LABEL: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qualification/
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check pressure order and public output
+        run: python3 -IB qualification/ci/test_pressure.py
+      - name: Collect one pressure session
+        run: python3 -IB qualification/ci/pressure.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && !cancelled()
+        with:
+          name: pressure-${{ matrix.os }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pressure-approved/events.jsonl
+            ${{ runner.temp }}/pressure-approved/summary.json
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: false
