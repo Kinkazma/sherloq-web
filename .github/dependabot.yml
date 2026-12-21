@@ -1,0 +1,40 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directories:
+      - /web/engine-source
+      - /web/wordpress
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      browser-tooling:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directories:
+      - /examples/equalization/sherloq-python
+      - /examples/studies/six-ai-detectors
+      - /examples/studies/trufor-mini/reproduction
+      - /web/engine-source/scripts/trufor-mini-reproduction
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      scientific-tools:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: gomod
+    directory: /web/wordpress/offline-launcher
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
