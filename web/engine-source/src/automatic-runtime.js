@@ -148,8 +148,28 @@ export function createAutomaticRuntime({budget,profile,version,getD2prl,getLangu
     }};
     const sparse={clearCheckpoint(key){return r.sparse?.clearCheckpoint(key);},async analyze(params,options){const context=await strictContext(options),language=getLanguage();if(context){if(options.scientificScope?.text?.status!=='complete')throw new EngineError('SCIENTIFIC_PREPARATION_INCOMPLETE','Strict Panels + Text requires its actual completed text preparation.');r.sparse??=createAutomaticPreparedSparse(strictRecord(),budget,profile,{getContext:strictContext});r.strictGroups={...r.strictGroups,sift:cloneWindowMode==='global'?'prepared-native-reflected-SIFT-G2NN-explicit-common-bank':'prepared-native-reflected-SIFT-G2NN-autonomous-windows'};}else{if(!options.scientificScope&&!language)throw new EngineError('MODEL_UNAVAILABLE','Load verified English OCR weights through loadM3Models({models:{},language}) for SIFT Panels + Text.');r.sparse??=createAutomaticUnpreparedClones(strictRecord(),budget,profile,{kind:'sparse',selection:r.selection,task});}return r.sparse.analyze(params,{...options,cloneWindowMode,language,storageContext:sparseStorage});}};
     const concurrency=automaticConcurrency(p.maxConcurrent,image,profile,budget,task.backend==='cpu');
+    const serialPhone=profile.workingSet?.form==='phone'&&profile.workingSet.narrow===true&&
+      concurrency===1&&task.backend!=='cpu';
+    let previousFamily;
+    async function beforeGroup(group,{signal,onProgress}){
+      if(previousFamily===group)return;
+      checkAbort(signal);
+      if(previousFamily){
+        const before=budget.total();
+        if(previousFamily==='forgeryscope')await forge?.releaseIdleGpu?.();
+        checkAbort(signal);
+        // Only idle owners can repay credit. Previous outputs, active leases
+        // and retry checkpoints remain pinned throughout the transition.
+        const released=await budget.reclaim(budget.limit,{signal,owner:'automatic-'+group});
+        checkAbort(signal);
+        onProgress?.({phase:'automatic-handoff',group,previous:previousFamily,
+          beforeBytes:before,releasedBytes:released,afterBytes:budget.total()});
+      }
+      previousFamily=group;
+    }
+    const elaWorkers=serialPhone?1:profile.maxWorkers;
     const d2prl={releaseCheckpoint(key){return getD2prl()?.releaseCheckpoint?.(key);},async runOwned(request,source,options){
-      if(concurrency===1&&task.backend!=='cpu'&&request.retainedD2Preview!==true&&
+      if(!serialPhone&&concurrency===1&&task.backend!=='cpu'&&request.retainedD2Preview!==true&&
         ['tablet','phone'].includes(profile.workingSet?.form))await forge?.releaseIdleGpu?.();
       const adapter=getD2prl();if(!adapter?.configured())throw new EngineError('MODEL_UNAVAILABLE','Load the pinned D2PRL manifest through loadD2prlModel.');let nativeRequest;if(request.retainedD2Preview===true){requireValue(find(r.id)===r&&r.d2Source&&typeof request.params?.refilterOf==='string','Temporary D2PRL refilter requires its exact retained source.');return adapter.runOwned({...request,cloneWindowMode},r.d2Source,{...options,cloneWindowMode});}try{const context=await strictContext(options);if(context&&!request.params?.refilterOf){nativeRequest=await automaticPreparedD2prlRequest(context,{id:request.id,imageId:request.imageId,minimum:request.params.minimum,cpu:request.backend==='cpu'},{budget,signal:options.signal});request=nativeRequest.task;rememberD2Execution(r,{requestedJobs:nativeRequest.metadata,actualNativePipelines:null,executionStatus:'not-received'});}request={...request,cloneWindowMode};let answer;try{const nativeSource=context?strictRecord():image.segmented?image:{...image,pixels:await rgb(options.signal)};answer=await adapter.runOwned(request,nativeSource,{...options,cloneWindowMode});checkAbort(options.signal);const metadata=answer.data?.metadata;if(metadata?.strictSourceContext){
       const modes=[answer.cloneWindowMode,answer.provenance?.cloneWindowMode,metadata.cloneWindowMode,metadata.strictSourceContext.cloneWindowMode].filter(v=>v!==undefined),effective=modes[0];
@@ -159,8 +179,8 @@ export function createAutomaticRuntime({budget,profile,version,getD2prl,getLangu
       r.strictGroups={...r.strictGroups,d2prl:effective==='global'?'native-strict-adapter-explicit-union-common-bank':'native-strict-adapter-independent-declared-window-jobs'};
      }const value=answer;r.d2Source=nativeSource;answer=null;return value;}catch(primary){await retireForgeryscopeOwners([()=>answer?.release()],{primary});throw primary;}}finally{nativeRequest?.release();}},readRawOwned(request){return getD2prl().readRawOwned(request);}};
     const forgeryscope={async analyzeSelection(source,plan,options={}){if(!forge)throw new EngineError('MODEL_UNAVAILABLE','Load Forgeryscope assets and runtime URLs through loadAutomaticModels.');const provider=r.forgeryscopeProvider??=createAutomaticUnpreparedForgeryscope(forge,{image:strictRecord(),selection:r.selection,task,budget});return provider.analyzeSelection(source,plan,{...options,cloneWindowMode});},async analyze(source,params,options={}){if(!forge)throw new EngineError('MODEL_UNAVAILABLE','Load Forgeryscope assets and runtime URLs through loadAutomaticModels.');const provider=r.forgeryscopeProvider??=createAutomaticPreparedForgeryscope(forge,{getContext:strictContext,budget,admitGlobal:()=>true});const result=await provider.analyze(source,params,{...options,cloneWindowMode:task.cloneWindowMode??'independent'});if(result.metadata?.strict_native_contexts)r.strictGroups={...r.strictGroups,forgeryscope:result.cloneWindowMode==='independent'?'independent-native-window-decisions':'explicit-global-native-window-context-union'};return result;}};
-    const completeEla=task.operation==='analysis.complete'&&preparedMode?createAutomaticCompleteElaProvider({...p.ela,image,budget,getContext:strictContext,maxWorkers:profile.maxWorkers,onTemporarySession}):undefined;
-    r.analyzer=await createAutomaticAnalyzer({image,imageId:task.imageId,selection:r.selection,budget,engines:{dense,sparse,geometry,d2prl,forgeryscope,...(completeEla?{ela:completeEla}:{})},complete:task.operation==='analysis.complete',cpu:task.backend==='cpu',d2Minimum:p.d2Minimum,excludedFeatures:p.excludedFeatures,scientificScope,cloneWindowMode,maxConcurrent:concurrency,ela:{...p.ela,maxWorkers:profile.maxWorkers,onTemporarySession}});
+    const completeEla=task.operation==='analysis.complete'&&preparedMode?createAutomaticCompleteElaProvider({...p.ela,image,budget,getContext:strictContext,maxWorkers:elaWorkers,onTemporarySession}):undefined;
+    r.analyzer=await createAutomaticAnalyzer({image,imageId:task.imageId,selection:r.selection,budget,engines:{dense,sparse,geometry,d2prl,forgeryscope,beforeGroup:serialPhone?beforeGroup:undefined,...(completeEla?{ela:completeEla}:{})},complete:task.operation==='analysis.complete',cpu:task.backend==='cpu',d2Minimum:p.d2Minimum,excludedFeatures:p.excludedFeatures,scientificScope,cloneWindowMode,maxConcurrent:concurrency,ela:{...p.ela,maxWorkers:elaWorkers,onTemporarySession}});
     r.usefulCpuOnly=task.backend==='cpu';await r.analyzer.run({...hooks,onState:state=>hooks.onProgress?.({phase:'automatic-state',state})});checkAbort(hooks.signal);return await frame(r,{},hooks);
    }catch(caught){const error=retainedError(r,caught,{signal:hooks.signal});if(current===r&&error?.details?.retainedAnalysis?.analysisId!==r.id)await retireForgeryscopeOwners([clear],{primary:error});throw error;}
   },

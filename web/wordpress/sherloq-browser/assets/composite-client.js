@@ -6,14 +6,14 @@ import {createM2WorkerClient} from './unified-engine/src/m2-worker-client.js';
 import {createRemoteSurface} from './remote-surface.js?v=0.33.2';
 export const COMPOSITE_POLICY='covariance-floor-v1';
 export const COMPOSITE_SOURCE_SHA='d3f5386ec00efb11cb27d1a7be1b78b6a35b1399341f95f76f9bd5bcd7250899';
-const MiB=1024**2;
+const MiB=1024**2, STATISTICS_DOWNLOAD_BYTES=131507535;
 async function json(url){const response=await fetch(url);if(!response.ok)throw Error('Composite: '+response.status+' '+url.pathname);return response.json();}
 export async function compositeConfiguration(){
  const url=new URL('./composite-config.json?v=0.33.2',import.meta.url),deployment=await json(url);
  if(deployment.schema!==1||deployment.statisticsPolicy!==COMPOSITE_POLICY)throw Error('Composite deployment policy mismatch');
  const base=new URL(deployment.assetsBase,url),runtime=new URL(deployment.runtimeBase,url);
  const descriptorUrl=new URL('statistics-runtime.json',base),statisticsRuntime=await json(descriptorUrl);
- if(statisticsRuntime.statisticsPolicy!==COMPOSITE_POLICY||statisticsRuntime.sourceSha256!==COMPOSITE_SOURCE_SHA||statisticsRuntime.downloadBytes!==131507535)throw Error('Composite statistics package mismatch');
+ if(statisticsRuntime.statisticsPolicy!==COMPOSITE_POLICY||statisticsRuntime.sourceSha256!==COMPOSITE_SOURCE_SHA||statisticsRuntime.downloadBytes!==STATISTICS_DOWNLOAD_BYTES)throw Error('Composite statistics package mismatch');
  statisticsRuntime.url=new URL(statisticsRuntime.url,descriptorUrl).href;
  const models=await json(new URL('noiseprint/manifest.json',base)),neural=await json(new URL('neural/manifest.json',base));
  const assets=Object.fromEntries(Object.entries(models.assets).map(([k,v])=>[k,{...v,url:new URL('noiseprint/'+v.file,base).href}]));
@@ -54,3 +54,19 @@ export async function createCompositeClient(options){
 
  };
 }
+
+// The first statistics worker owns a WASM heap and the two download
+// buffers at the same time. Match compositeSourceGray and NativeStatistics.
+// This is an opening estimate. Every allocation still needs its own lease.
+export function compositeOpeningBytes({width,height}){
+  const n=width*height;
+  if(!Number.isSafeInteger(n)||n<1||!Number.isSafeInteger(width)||width<1||
+      !Number.isSafeInteger(height)||height<1)throw RangeError('Composite dimensions');
+  const rows=Math.min(height,Math.max(1,Math.min(128,Math.floor(16*MiB/(32*width)))));
+  const tile=rows*width;
+  const output=tile*4+8192;
+  const cap=Math.ceil((256*MiB+tile*35+output)/(16*MiB))*16*MiB;
+  const cold=cap+2*STATISTICS_DOWNLOAD_BYTES+8*MiB;
+  return 4*n+3*tile+2*output+cold;
+}
+createCompositeClient.estimateOpeningBytes=compositeOpeningBytes;

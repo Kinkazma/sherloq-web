@@ -1,4 +1,4 @@
-"""One fixed dispatch. Raw transport and browser output stay on the runner."""
+"""One fixed workload per runner. Raw transport and browser output stay on the runner."""
 import hashlib
 import json
 import os
@@ -147,10 +147,10 @@ def collect(tmp,folder,station):
           "--attempt",os.environ["GITHUB_RUN_ATTEMPT"],"--station",station]
     logs={}
     budget=min(shutil.disk_usage(tmp).free,shutil.disk_usage(repo).free,16000000000)
-    def call(command, expected=0, data=None, timeout=700):
+    def call(command, expected=0, data=None):
         nonlocal rc
         p=subprocess.run(command,cwd=repo,env=private,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                         timeout=timeout,input=data)
+                         input=data)
         rc=p.returncode if 0<=p.returncode<=255 else 255
         need(rc==expected,"Stage refused")
         return p.stdout
@@ -215,18 +215,27 @@ def collect(tmp,folder,station):
         print("Verified",step,flush=True)
 
 
-def main(action):
-    env=os.environ
+def runner_identity(env,system,machine):
+    pairs={("ubuntu-24.04","X64","x86_64"):"linux-x64",
+           ("ubuntu-24.04-arm","ARM64","aarch64"):"linux-arm64"}
+    architecture=pairs.get((env["RUNNER_LABEL"],env["RUNNER_ARCH"],machine))
+    order=env["ORDER"]
     need(env["GITHUB_REPOSITORY"]=="Kinkazma/sherloq-web" and env["GITHUB_REF"]=="refs/heads/main" and
-         env["GITHUB_EVENT_NAME"]=="workflow_dispatch" and env["ORDER"]=="smoke-1-of-2" and
-         env["TARGET"]=="chromium" and env["SHARD"]=="1/2" and platform.system()=="Linux" and
-         platform.machine()=="x86_64","Unsupported order")
+         env["GITHUB_EVENT_NAME"]=="workflow_dispatch" and env["TARGET"]=="chromium" and
+         env["SHARD"]=="1/2" and system==env["RUNNER_OS"]=="Linux" and
+         env["RUNNER_ENVIRONMENT"]=="github-hosted" and architecture is not None and
+         (order=="smoke-pair-1-of-2" or (order=="smoke-1-of-2" and architecture=="linux-x64")),
+         "Unsupported order")
     rev=env["GITHUB_SHA"]
     run=env["GITHUB_RUN_ID"]
     attempt=env["GITHUB_RUN_ATTEMPT"]
     need(re.fullmatch("[0-9a-f]{40}",rev) and all(re.fullmatch("[1-9][0-9]{0,20}",v) for v in (run,attempt)),"Identity")
-    tmp=Path(env["RUNNER_TEMP"]).resolve(strict=True)
-    station=sha([rev,run,attempt,"smoke-1-of-2"])[:32]
+    return rev,run,attempt,architecture,sha([rev,run,attempt,order,architecture])[:32]
+
+
+def main(action):
+    rev,run,attempt,architecture,station=runner_identity(os.environ,platform.system(),platform.machine())
+    tmp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     folder=tmp/"projection"
     if action=="collect":
         collect(tmp,folder,station)
@@ -235,7 +244,7 @@ def main(action):
         build=restore.selection((1,2)).build
         need(all(re.fullmatch(HEX,build[name]) for name in ("sha256","dependency")),"Build")
         project(folder,tmp/"approved",dict(revision=rev,run=run,attempt=attempt,station=station,
-               target="chromium",profile="smoke",shard="1/2",architecture="linux-x64",
+               target="chromium",profile="smoke",shard="1/2",architecture=architecture,
                catalogue=build["sha256"],manifest=build["dependency"]))
 
 

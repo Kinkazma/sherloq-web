@@ -37,20 +37,20 @@ def delivery_bytes(name, source, version):
     revalidation still applies; query versions also avoid a cached UI graph
     being reused when only the top-level app.html URL changed.
     """
-    if not re.fullmatch(r'assets/[^/]+\.(?:js|html)', name):
+    if name != 'assets/demarrage.mjs' and not re.fullmatch(r'assets/[^/]+\.(?:js|html)', name):
         return None
     value = source.read_text()
-    if name.endswith('.js'):
+    if name.endswith(('.mjs', '.js')):
         value = re.sub(r'''(['"])(\./[^/'"?]+\.(?:m?js|html|json))(?:\?v=[^'"]*)?\1''',
                        lambda m: m[1] + m[2] + '?v=' + version + m[1], value)
-        if name == 'assets/app.js':
+        if name in ('assets/app.js', 'assets/phone-panel.js'):
             value = re.sub(r'''(ui:\s*\{\s*version:)(['"])[^'"]*\2''',
                            lambda m: m[1] + m[2] + version + m[2], value)
         if name == 'assets/session-log.js':
             value = re.sub(r'''(uiVersion:\s*)(['"])[^'"]*\2''',
                            lambda m: m[1] + m[2] + version + m[2], value)
     else:
-        value = re.sub(r'''((?:src|href)=['"])([\w./-]+\.(?:js|css))(?:\?v=[^'"]*)?(['"])''',
+        value = re.sub(r'''((?:src|href)=['"])([\w./-]+\.(?:m?js|css))(?:\?v=[^'"]*)?(['"])''',
                        lambda m: m[1] + m[2] + '?v=' + version + m[3], value)
         value = re.sub(r'(<span id="app-version">)[^<]*(</span>)',
                        lambda m: m[1] + version + m[2], value)

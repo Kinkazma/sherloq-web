@@ -60,7 +60,7 @@ async function simulate(fault=''){
           return;
         }
         const doc={documentElement:{lang:state.language},getElementById:()=>({
-          href:origin+'/',textContent:fault==='version'?'0.34':'0.35',getAttribute:()=> 'true'
+          href:origin+'/',textContent:fault==='version'?'0.34':'0.36',getAttribute:()=> 'true'
         })};
         return materialize(fn,null,{self:{},top:{},document:doc,location:{origin},labWorkspace:{state},
           innerWidth:node.clientWidth,innerHeight:node.clientHeight,crossOriginIsolated:true});
@@ -89,12 +89,12 @@ test('replays the recorded block, shortcode and dedicated page on the local appl
   assert.equal(doc.rows.length,16);
   assert.equal(doc.rows[0].facts.extension,'0.34.0');
   assert.equal(doc.rows[0].facts.mode,'recorded-php');
-  assert.equal(doc.rows[2].facts.version,'0.35');
+  assert.equal(doc.rows[2].facts.version,'0.36');
   assert.deepEqual([disposed,mounts,clicks],[3,3,6]);
   assert.deepEqual(targets,['fr','en','fr'].map(lang=>'/lab/?v=0.34.0#'+new URLSearchParams({lang,home:origin+'/'})));
   assert.equal(notes.at(-1),'template-closed');
   for(const [index,key,value] of [[0,'mode','live'],[1,'measuredHeight',0],[2,'homeLocal',false],
-      [4,'framed',false],[5,'remaining',1],[6,'queryVersion','0.35'],[11,'stylesheet',false],
+      [4,'framed',false],[5,'remaining',1],[6,'queryVersion','0.36'],[11,'stylesheet',false],
       [13,'documentLang','fr'],[14,'documents',1],[15,'detached',false],[15,'free','PRIVATE']]){
     const copy=structuredClone(doc);
     copy.rows[index].facts[key]=value;

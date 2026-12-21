@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.35.1";
+import "../../runtime-context.js?v=0.36.0";
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
@@ -362,7 +362,7 @@ function closeForCancellation() {
 __name(closeForCancellation, "closeForCancellation");
 var openingLibrary;
 function engineLibrary() {
-  return openingLibrary ??= import("./engine-library-bundle-89ea14c76e46ae1fd5d6.mjs");
+  return openingLibrary ??= import("./engine-library-bundle-9b221a75617c90584281.mjs");
 }
 __name(engineLibrary, "engineLibrary");
 if (self.name === "sherloq-opening-original") void engineLibrary().catch(() => {

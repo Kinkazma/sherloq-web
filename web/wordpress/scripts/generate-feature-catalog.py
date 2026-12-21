@@ -180,7 +180,8 @@ def generate(manifest, metadata_root, assets_root=None):
         add(id, label, group=None if id.startswith('resource.') else 'learned-clones', resources=paths, depends=deps, internal=id.startswith('resource.'), tasks=[{'operation': 'tampering.copyMove.sparse', 'params': {'algorithm': algorithm}} for algorithm in algorithms])
     for model in ['safire', 'focal', 'adaifl']:
         operation = ('ai.sources.' if model == 'safire' else 'ai.localization.') + model
-        add(operation, {'safire': 'SAFIRE — sources', 'focal': 'FOCAL — localisation', 'adaifl': 'AdaIFL — localisation'}[model], group='neural-detectors', resources=urls(models[model]), tasks=[{'operation': operation}])
+        add(operation, {'safire': 'SAFIRE — sources', 'focal': 'FOCAL — localisation', 'adaifl': 'AdaIFL — localisation'}[model], group='neural-detectors', resources=urls(models[model]),
+            depends=['resource.extension-runtime'] if 'extension-engine/runtime/m3-mobile.mjs' in files else [], tasks=[{'operation': operation}])
     add('various.median','Classificateur médian XGBoost','Median XGBoost classifier',group='neural-detectors',resources=urls(individual['median']),tasks=[{'operation':'various.median'}])
     if 'extension-engine/models/manifest.json' in files:
         extension = metadata('extension-engine/models/manifest.json')

@@ -1,13 +1,13 @@
 {
   "schema": "sherloq.qualification.catalog/1",
   "identity": {
-    "version": "0.35",
+    "version": "0.36",
     "engineVersion": "0.37.0-methods.1",
     "engineCommit": "5d39aebd7194662be47bccc89b7bbb160a7ae7ba",
     "increment": "440210e4665b4a62114cc5028b045414a0901aab55d39ab465136a7067b3e88c",
-    "dependency": "27f7c16f921ca01e01bf7d21ce090e9701e7b729f80820d8bb265d493b55ec50",
+    "dependency": "3969bca55c311890fb190782d58873b26b61388ad10007f71b431861677b56b9",
     "sourceCount": 238,
-    "sha256": "ed666610610d3d4c4bbb51809ea161564bb0abb37e5d36e205995cd5db6f507b"
+    "sha256": "4ecc7d2dfc2d048b9294fa0d8c80c9ce204646370df9c3594f8ea3ee7a925b88"
   },
   "counts": {
     "tree": 65,
@@ -4698,7 +4698,7 @@
       "operation": "m2.trufor-v3",
       "version": "3.0.0-experimental.20261128",
       "precision": "float32",
-      "descriptorSha256": "02242f7a700a4ff046b641fad5cc0ab62657a14dc48ec5dae18e0acc642d207a",
+      "descriptorSha256": "6a99c7befa2e56e9075362cdfd0c9910c6fdc0de15422ead00c7fab5d1f280ad",
       "graphSha256": "078016b5d6efeae0eb5dd0a5e2d63513eab2ff340ba9c8f62823e081c9f85bc1",
       "graphBytes": 264848867,
       "auxiliary": [
@@ -4716,7 +4716,7 @@
       "id": "trufor-mini2p",
       "operation": "m2.trufor-mini2p",
       "precision": "float32",
-      "descriptorSha256": "42f29c1b15e690e2218acdceb9e1ebac63581e9a32197d6a2197d3189d864020",
+      "descriptorSha256": "d1bf7cd12d1cb4f46d32b97b800c34bc149825acaf05188840a87a97d1c5ded3",
       "graphSha256": "3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733",
       "graphBytes": null,
       "auxiliary": []
@@ -4749,10 +4749,10 @@
   },
   "sources": {
     "app.html": {
-      "sha256": "2d6f7a88a2bf5ba69bdd628f7437d5def73cf9a6a04998b9e59a11a79835a816"
+      "sha256": "69b59481a8b986c5c72ecd8b3a9683f041e26041651978494795621be52020a5"
     },
     "app.js": {
-      "sha256": "bb08e6cf72dafb9dc71e3c877285e8f9f07cee359dd40b34c45c7c67daf88a01"
+      "sha256": "cb8a1489dac3f76ad61925e6eb5c861f8d8dba01f0b0c3c457ed575391b6adb1"
     },
     "workspace.js": {
       "sha256": "82f84e2b9d23869cdcdf1a8f5bdcf292513c72ac0729b8f694e52bd05aa2c11a"
@@ -4761,7 +4761,7 @@
       "sha256": "837c4c6d95ad139c5cc36912c6f2f2127336f90f65e3820a2cbff32fba5d43a1"
     },
     "tool-client.js": {
-      "sha256": "a2c5d0a540715e46e7e2cedd2a896140dbd400e23cc0695d39e2df25e75527c1"
+      "sha256": "ec4beea05f98477b664fcb8273b310e5cf84fd00b3dff9e6bae6f623955ecfcb"
     },
     "integrated-config.json": {
       "sha256": "54018c6de6e8e40be90b9dc0541bdf6bd0a05ce8888ccf7e4a7b6b34095e6ee1"
@@ -4797,13 +4797,13 @@
       "sha256": "d2a65b3b303ff824b49f597d885f738dc481d424ffc1cd64889f16f6290bd75a"
     },
     "feature-catalog.json": {
-      "sha256": "369a872468a3a129936933a434ad509fb06d61c54ddaef014b23fa6d0ef0543a"
+      "sha256": "b233f980d20d5d2271622d78c8a67bce0d700d897048dedf535ed070c087258d"
     },
     "dependency-config.json": {
-      "sha256": "7005d10adc9aab40dc37026516654d84f8d6dfca096bae945340545e68aadacb"
+      "sha256": "ce7f591141ccb09151a4fbf3e71e0f307da19b664382c1779a18223014999a5e"
     },
-    "dependency-manifest-27f7c16f921ca01e01bf7d21ce090e9701e7b729f80820d8bb265d493b55ec50.json": {
-      "sha256": "27f7c16f921ca01e01bf7d21ce090e9701e7b729f80820d8bb265d493b55ec50"
+    "dependency-manifest-3969bca55c311890fb190782d58873b26b61388ad10007f71b431861677b56b9.json": {
+      "sha256": "3969bca55c311890fb190782d58873b26b61388ad10007f71b431861677b56b9"
     },
     "unified-engine/src/index.js": {
       "sha256": "ee39b5432ab16a90cc674771c6987cd756a3c34e92703d9d53fc417c3a9865a5"
@@ -4818,10 +4818,10 @@
       "sha256": "15a8cb0f8ff82577b57d6a6e9472601c00776dc64d218f373d021afb9c7d854b"
     },
     "trufor-v3/model.json": {
-      "sha256": "02242f7a700a4ff046b641fad5cc0ab62657a14dc48ec5dae18e0acc642d207a"
+      "sha256": "6a99c7befa2e56e9075362cdfd0c9910c6fdc0de15422ead00c7fab5d1f280ad"
     },
     "trufor-mini2p/model.json": {
-      "sha256": "42f29c1b15e690e2218acdceb9e1ebac63581e9a32197d6a2197d3189d864020"
+      "sha256": "d1bf7cd12d1cb4f46d32b97b800c34bc149825acaf05188840a87a97d1c5ded3"
     }
   }
 }

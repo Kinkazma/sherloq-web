@@ -25,12 +25,43 @@ export class SafireEngine{
    if(!proposals&&hooks.requireCached)previewUnavailable('The native SAFIRE proposal grid is not retained.');
    if(proposals){if(hooks.proposalsOnly)this.budget.take(cacheKey);try{proposalReservation=admit(bytesOf(proposals));}catch(error){if(hooks.proposalsOnly)this.budget.put(cacheKey,hit);throw error;}}else{
     if(this.image.readRows)prepared=await prepareResearchRows(this.image,{method:'safire',budget:this.budget,signal,onProgress:e=>onProgress?.({...e,fraction:0})});
-    const freeModels=admit(Object.values(SAFIRE_MODEL.graphs).reduce((n,g)=>n+g.bytes*2,0)),runtimeModel={};for(const [name,g] of Object.entries(SAFIRE_MODEL.graphs)){const supplied=model.graphs[name];runtimeModel[name]=await researchGraph(this,supplied,g,signal);}checkAbort(signal);
-    const count=params.side**2,prepareHeapBytes=prepared?0:Math.ceil((this.image.data.byteLength+32*MiB)/65536)*65536,postHeapBytes=32*MiB;let maximumHeapBytes=1536*MiB,promptBatch=16,provider=backend==='cpu'?'wasm':backend==='webgpu'||typeof navigator.gpu!=='undefined'?'webgpu':'wasm';const failures=[];let attempts=0;
+    const compact=this.profile.workingSet?.form==='phone'&&this.profile.workingSet.narrow===true&&
+     !this.profile.batchGraphPrefix&&Object.values(model.graphs).every(g=>!g.data&&typeof g.url==='string')&&
+     backend!=='cpu'&&!!globalThis.navigator?.gpu;
+    const runtimeModel={};
+    // Open only the selected transport after its budget was actually granted.
+    const originalBytes=Object.values(SAFIRE_MODEL.graphs).reduce((n,g)=>n+g.bytes*2,0);
+    const plain=async()=>{
+      for(const [name,g] of Object.entries(SAFIRE_MODEL.graphs))
+       runtimeModel[name]=await researchGraph(this,model.graphs[name],g,signal);
+      checkAbort(signal);
+    };
+    let freeModels;
+    if(compact){
+     // Decoder and integrity check, one 12 MiB backbone state and one 3 MiB
+     // adaptor, plus up to 6.1 MB read ahead and bounded transport scratch.
+     freeModels=admit(Math.max(SAFIRE_MODEL.graphs.decoder.bytes*2,57*MiB)+48*MiB);
+     for(const [name,g] of Object.entries(SAFIRE_MODEL.graphs)){
+       runtimeModel[name]={...g,url:new URL(model.graphs[name].url,globalThis.location.href).href};
+     }
+    }else{
+     freeModels=admit(originalBytes);
+     await plain();
+    }
+    const count=params.side**2,prepareHeapBytes=prepared?0:Math.ceil((this.image.data.byteLength+32*MiB)/65536)*65536,postHeapBytes=32*MiB;let maximumHeapBytes=(compact?512:1536)*MiB,promptBatch=compact?4:16,provider=backend==='cpu'?'wasm':backend==='webgpu'||typeof navigator.gpu!=='undefined'?'webgpu':'wasm';const failures=[];let attempts=0;
     for(;;){
-     checkAbort(signal);const gpuBytes=provider==='webgpu'?1024*MiB:0,overhead=(prepared?prepared.tensor.byteLength*2:this.image.data.byteLength*2)+count*(65536*8+256*12+64)+128*MiB;let freeWorker;
+     checkAbort(signal);
+     const staged=compact&&provider==='webgpu';
+     if(compact&&!staged&&runtimeModel.encoder.url){
+      freeModels();freeModels=admit(originalBytes);
+      maximumHeapBytes=1536*MiB;promptBatch=16;
+      await plain();
+     }
+     const gpuBytes=provider==='webgpu'?1024*MiB:0,overhead=(prepared?prepared.tensor.byteLength*2:this.image.data.byteLength*2)+count*(65536*8+256*12+64)+128*MiB;let freeWorker;
      try{freeWorker=this.budget.reserve(maximumHeapBytes+prepareHeapBytes+postHeapBytes+gpuBytes+overhead);}catch(error){if(provider==='webgpu'&&backend==='auto'){failures.push({provider,stage:'admission',code:error.code});provider='wasm';continue;}throw error;}
-     try{this.counts.proposals++;proposals=await this.rpc({task:'proposals',...(prepared?{prepared:prepared.tensor}:{image:this.image}),side:params.side,model:runtimeModel,provider,maximumHeapBytes,prepareHeapBytes,postHeapBytes,promptBatch,threads:Math.min(8,this.profile.maxWorkers)},e=>onProgress?.({...e,fraction:e.fraction*.9}));checkAbort(signal);proposalReservation=admit(bytesOf(proposals));proposals.metadata={...proposals.metadata,failures,gpuEstimatedBytes:gpuBytes,attempts:attempts+1};break;}
+     try{this.counts.proposals++;proposals=await this.rpc({task:'proposals',staged,gpuBytes,...(prepared?{prepared:prepared.tensor}:{image:this.image}),side:params.side,model:runtimeModel,provider,maximumHeapBytes,prepareHeapBytes,postHeapBytes,promptBatch,threads:Math.min(8,this.profile.maxWorkers)},e=>onProgress?.({...e,fraction:e.fraction*.9}));checkAbort(signal);
+       if(staged){proposalReservation=freeWorker.split(bytesOf(proposals));releases.push(proposalReservation);}
+       else proposalReservation=admit(bytesOf(proposals));proposals.metadata={...proposals.metadata,failures,gpuEstimatedBytes:gpuBytes,attempts:attempts+1};break;}
      catch(error){checkAbort(signal);failures.push({provider,stage:'useful-work',code:error.code,message:error.message});if(provider==='webgpu'&&backend==='auto'&&['SAFIRE_FAILED','WORKER_FAILED','MEMORY_LIMIT'].includes(error.code)){provider='wasm';attempts++;continue;}if(error.code==='MEMORY_LIMIT'&&attempts<4){if(maximumHeapBytes<2048*MiB)maximumHeapBytes=2048*MiB;else if(promptBatch>1)promptBatch=Math.max(1,promptBatch/2);else throw error;attempts++;continue;}throw error;}
      finally{freeWorker();}
     }

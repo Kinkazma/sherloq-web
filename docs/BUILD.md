@@ -95,3 +95,7 @@ before execution. Use the existing reconstruction commands and the
 The adapted TruFor weights and method retain the [upstream terms](licenses/TRUFOR-LICENSE.txt).
 The [TruFor WebGPU study](../examples/studies/trufor-webgpu/TruFor-WebGPU-EN.pdf)
 describes the changes to the graphs and how the variants were compared.
+
+### Extension runtime sources
+
+Use the reviewed files in `web/runtime-sources/extension-engine/` when restoring the browser runtime. The phone workers import modules from that tree. Copying an older development tree over it invalidates the resource hashes.

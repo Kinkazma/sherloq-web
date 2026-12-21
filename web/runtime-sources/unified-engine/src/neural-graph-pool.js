@@ -417,8 +417,11 @@ export class NeuralGraphPool {
       !modelCacheBytes&&modelBytes===asset.bytes&&
       asset.compactSpai===true&&asset.bytes===453096948&&asset.sha256==='fcff9d05d2d1d2adff6288303206160e3b94bb28d6391c00bab9f34085558cdc';
     const streamGpu=compactSpai&&provider==='webgpu';
-    const hostGraphBytes=streamGpu?16*MiB:compactSpai?modelBytes+16*MiB:modelBytes*2;
-    const inputBytes=dataBytes(inputs),memoryMaximumBytes=streamGpu?1024*MiB:compactSpai?1280*MiB:Math.max(alikedNativeHeapBytes(asset,provider,this.resourceOwner),Math.ceil((64*MiB+modelCacheBytes+(microSlot&&modelCacheBytes?Math.max(modelBytes,5317069):modelBytes)*2+(provider==='webgpu'?(gpuWasmWorkspaceBytes??workspaceBytes):workspaceBytes))*_memoryScale/MiB/16)*16*MiB);
+    const staged=provider==='webgpu'&&this.resourceOwner==='extensions/'+asset.method&&
+      !modelCacheBytes&&modelBytes===asset.bytes?phoneGraphBudget(asset):undefined;
+    if(staged&&name!==staged.path)throw Error('Unexpected staged ONNX path');
+    const hostGraphBytes=staged?staged.host:streamGpu?(asset.phoneStages===true?48:16)*MiB:compactSpai?modelBytes+16*MiB:modelBytes*2;
+    const inputBytes=dataBytes(inputs),memoryMaximumBytes=staged?staged.heap:streamGpu?1024*MiB:compactSpai?1280*MiB:Math.max(alikedNativeHeapBytes(asset,provider,this.resourceOwner),Math.ceil((64*MiB+modelCacheBytes+(microSlot&&modelCacheBytes?Math.max(modelBytes,5317069):modelBytes)*2+(provider==='webgpu'?(gpuWasmWorkspaceBytes??workspaceBytes):workspaceBytes))*_memoryScale/MiB/16)*16*MiB);
     if(memoryMaximumBytes>Math.min(4*1024**3,asset.wasmMaximumBytes??4*1024**3)){
       if(modelCacheBytes){await retireMicro(this,provider,name,'address-space','MEMORY_LIMIT');return this.run(name,inputs,{signal,onProgress,workspaceBytes,outputBytes,backend,cpuRequired,_memoryScale,reusableInputs,gpuWasmWorkspaceBytes,cpuWorkspaceBytes,resourceOperation,queryBatch,subdivideGpu});}
       throw new EngineError('MEMORY_LIMIT','Graph exceeds WebAssembly address space.');
@@ -673,3 +676,26 @@ export class NeuralGraphPool {
     }finally{microRequest?.close();protocol?.dispose();if(slot.protocol===protocol)slot.protocol=null;executionLease?.release();signal?.removeEventListener('abort',abort);if(!complete)releaseJob?.();slot.operation=null;operation?.release();}
   }
 }
+
+// Same calculation used for admission and the enforced worker grant.
+function fixedPhoneGraph(asset) {
+  if(asset?.phoneStages!==true)return;
+  if(asset.method==='bfree'&&asset.bytes===346253355&&
+      asset.sha256==='aafa23f59e64ec4257a6ba3ad29955db5ff517baab0a257062d728fce0d3e3ee'){
+    return {path:'models/bfree/encoder.onnx',peak:90918960,transfer:16};
+  }
+  if(asset.method==='doctamper'&&asset.bytes===268570166&&
+      asset.sha256==='a8c8ab115523350f03f42005f0b724ed8fee828acd283b47b3cf44678dfc4f73'){
+    return {path:'models/doctamper/doctamper.onnx',peak:75970493,transfer:64};
+  }
+}
+function phoneGraphBudget(asset){
+  const graph=fixedPhoneGraph(asset);
+  if(!graph||!Number.isSafeInteger(asset.gpuWasmWorkspaceBytes)||asset.gpuWasmWorkspaceBytes<0)return;
+  const unit=1024**2;
+  const heap=Math.ceil((64*unit+2*graph.peak+asset.gpuWasmWorkspaceBytes)/(16*unit))*16*unit;
+  // DTD has 51.3 MB of early weights during opening and less than 16 MB of
+  // shared feature maps at inference. These two lifetimes do not overlap.
+  return {heap,host:graph.transfer*unit,path:graph.path};
+}
+

@@ -1,3 +1,4 @@
+import {resolveComputeProfile} from '../unified-engine/src/profiles.js';
 import {createToolClient} from '../tool-client.js?v=0.33.2';
 import {m2ToolConfiguration} from '../tool-models.js?v=0.33.2';
 import {createM2WorkerClient} from '../unified-engine/src/m2-worker-client.js';
@@ -21,11 +22,16 @@ export async function createTruforMini2PToolClient(clientOptions={}) {
   if(!manifest.ok)throw Error('Mini2-P Noiseprint++ manifest unavailable');
   const configuration=withNoiseprintCut(await m2ToolConfiguration('trufor'),await manifest.json(),base);
   let worker;
+  let phased=false;
   const client=await createToolClient({...clientOptions,truforWebGPUOperation:OPERATION,usefulWorkCodeIdentity:model.codeIdentity,
     m2Factory:async options=>{
       if(options.method!=='trufor')throw Error('Mini2-P accepts only its TruFor operation');
+      const {workingSet}=resolveComputeProfile(options.computeProfile,clientOptions.resourceHints);
+      const phoneGraph=workingSet?.form==='phone'&&workingSet.uncertain;
+      phased=phoneGraph;
       worker=await createM2WorkerClient({memoryBudgetBytes:options.memoryBudgetBytes,
-        computeProfile:options.computeProfile,methods:{trufor:{...configuration,batchModelReuse:clientOptions.batchModelReuse===true}}}, {
+        ...(phoneGraph?{resourceHints:{...clientOptions.resourceHints,form:'phone'}}:{}),
+        computeProfile:options.computeProfile,methods:{trufor:{...configuration,phoneGraph,batchModelReuse:clientOptions.batchModelReuse===true}}}, {
         workerFactory(){return new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'});},
       });
       return worker;
@@ -37,9 +43,16 @@ export async function createTruforMini2PToolClient(clientOptions={}) {
     const result=await client.run({...task,operation:'m2.trufor',backend:'webgpu'},extras,context);
     if(result.status!=='ok')return {...result,operation:OPERATION};
     const identity=result.provenance?.truforMini2P;
+    const execution=result.metrics?.execution;
+    const validRun=phased
+      ?execution?.sessionRuns>=25&&execution.loader?.sessionRuns===execution.sessionRuns
+        &&execution.loader.retired===25&&execution.loader.steps.length===25
+        &&execution.loader.steps.every(s=>s.submitted>0&&s.confirmed===s.submitted)
+        &&execution.loader.planSha256==='113fa09458f8776a9db940feb97107282fd730c0f46626215fe2169a9219155c'
+      :execution?.sessionRuns===1&&!execution.loader;
     if(identity?.graphSha256!==GRAPH||identity.guardProfile!=='v1'
         ||identity.codeIdentity?.sha256!==model.codeIdentity.sha256
-        ||result.metrics?.execution?.sessionRuns!==1
+        ||!validRun
         ||result.metrics?.qualificationGpu?.actualGpuWork!==true)throw Error('Mini2-P execution identity was not attested');
     return {...result,operation:OPERATION};
   }});

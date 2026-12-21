@@ -42,6 +42,15 @@ outputs = composite_banked(operation[5:], arrays, reportProgress) if operation.s
  }catch(error){
   let failure=normalizeResourceError(error);if(/identity/.test(error.message??''))failure=new EngineError('MODEL_IDENTITY',error.message,{cause:error});
   if(!resourceAllocationKind(failure)&&/\bMemoryError\b/.test(error.message??''))failure=new EngineError('MEMORY_ALLOCATION',error.message,{cause:error,details:{allocationKind:'wasm',currentBytes:python?._module.HEAPU8.buffer.byteLength,maximumBytes:data.memoryMaximumBytes,executionPhase:phase}});
+  if(phase==='inference'&&/ValueError:/.test(error.message??'')&&!resourceAllocationKind(failure)){
+   const op=String(data.operation).replace(/[^a-z:-]/gi,'').slice(0,40);
+   const input=Object.entries(data.inputs??{}).map(([key,v])=>{
+    const dims=Array.isArray(v?.dims)?v.dims.slice(0,6).map(n=>Number.isSafeInteger(n)&&n>=0?n:'?').join('x'):'?';
+    const count=v?.data?.length;
+    return key.replace(/[^a-z_]/gi,'').slice(0,26)+'['+dims+']='+((Number.isSafeInteger(count)&&count>=0)?count:'?');
+   }).join(',').slice(0,180);
+   failure=new EngineError('STATISTICS_EXECUTION',op+' '+input+' '+error.message,{cause:error});
+  }
   self.postMessage({error:serializeEngineError(failure,'STATISTICS_EXECUTION')});
  }
  finally{if(python)try{python.runPython("for _name in ('incoming','arrays','outputs','operation','output_key'):\n globals().pop(_name,None)");}catch{/* Preserve the original result/failure if Python cleanup also fails. */}}

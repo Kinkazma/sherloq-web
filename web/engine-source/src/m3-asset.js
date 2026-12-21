@@ -12,7 +12,7 @@ export async function fetchM3Asset(url,identity,signal){
 }
 
 // Inputs are pinned by digest and length. Research workers receive a
-// structured clone, so no worker can detach or mutate a retained graph.
+// structured clone for every borrowed or retained graph.
 export async function researchGraph(owner,supplied,identity,signal){
  checkAbort(signal);
  if(supplied.data)return verifyM3Bytes(supplied.data,identity,signal);
@@ -23,4 +23,16 @@ export async function researchGraph(owner,supplied,identity,signal){
  const data=await fetchM3Asset(new URL(supplied.url,globalThis.location.href),identity,signal);
  if(key)owner.budget.put(key,{value:data,byteLength:data.byteLength});
  return data;
+}
+
+// Transfer only private, one-use downloads. Inputs and the shared batch cache
+// must stay readable, including when a stage must be retried on another provider.
+export async function researchGraphStage(owner,supplied,identity,signal){
+ if(owner.profile.workingSet?.form!=='phone'||owner.profile.workingSet.narrow!==true||
+    supplied.data||owner.profile.batchGraphPrefix){
+  return {model:await researchGraph(owner,supplied,identity,signal),transfer:[]};
+ }
+ const model=await fetchM3Asset(new URL(supplied.url,globalThis.location.href),identity,signal);
+ checkAbort(signal);
+ return {model,transfer:[model.buffer]};
 }

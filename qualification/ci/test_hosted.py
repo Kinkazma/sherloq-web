@@ -9,6 +9,37 @@ from ci import test_record
 from lab.codec import decode
 
 
+class HostedMatrix(unittest.TestCase):
+    base=dict(GITHUB_REPOSITORY="Kinkazma/sherloq-web", GITHUB_REF="refs/heads/main",
+              GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_SHA="a"*40, GITHUB_RUN_ID="92",
+              GITHUB_RUN_ATTEMPT="1", ORDER="smoke-pair-1-of-2", TARGET="chromium", SHARD="1/2",
+              RUNNER_ENVIRONMENT="github-hosted", RUNNER_OS="Linux", RUNNER_ARCH="X64",
+              RUNNER_LABEL="ubuntu-24.04")
+
+    def test_same_revision_distinct_stations(self):
+        x=hosted.runner_identity(self.base,"Linux","x86_64")
+        arm=dict(self.base,RUNNER_LABEL="ubuntu-24.04-arm",RUNNER_ARCH="ARM64")
+        y=hosted.runner_identity(arm,"Linux","aarch64")
+        self.assertEqual(x[:3],y[:3])
+        self.assertEqual((x[3],y[3]),("linux-x64","linux-arm64"))
+        self.assertNotEqual(x[4],y[4])
+        self.assertEqual(y,hosted.runner_identity(arm,"Linux","aarch64"))
+        single=dict(self.base,ORDER="smoke-1-of-2")
+        self.assertEqual(hosted.runner_identity(single,"Linux","x86_64")[3],"linux-x64")
+        with self.assertRaises(ValueError):
+            hosted.runner_identity(dict(arm,ORDER=single["ORDER"]),"Linux","aarch64")
+
+    def test_unsupported_or_mislabelled(self):
+        for field in (dict(RUNNER_ENVIRONMENT="self-hosted"),dict(RUNNER_LABEL="ubuntu-24.04-arm"),
+                      dict(RUNNER_ARCH="ARM64"),dict(ORDER="other"),dict(GITHUB_REF="refs/heads/demo"),
+                      dict(SHARD="2/2"),dict(TARGET="firefox"),dict(GITHUB_EVENT_NAME="push"),
+                      dict(GITHUB_REPOSITORY="test/example"),dict(GITHUB_RUN_ID="2.1")):
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                hosted.runner_identity(dict(self.base,**field),"Linux","x86_64")
+        with self.assertRaises(ValueError):
+            hosted.runner_identity(self.base,"Linux","aarch64")
+
+
 class PublicProjection(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

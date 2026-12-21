@@ -147,7 +147,7 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
         const retainedModel=!!state;
         if (!state) {
           const runtime = await withD2prlActivity(budget,'d2prl:runtime-import','io',()=>d2prlRuntime({inputSide,arithmetic:backend==='gpu'?'mps':'cpu'})); checkAbort(signal);
-          const pipeline = await createD2prlModel({inputSide,budget, model: manifest, assetBaseUrl, runtime, backend, maxWorkers: Math.min(64, profile.maxWorkers)});
+          const pipeline = await createD2prlModel({inputSide,budget,narrowPhone:profile.workingSet?.form==='phone'&&profile.workingSet.narrow===true, model: manifest, assetBaseUrl, runtime, backend, maxWorkers: Math.min(64, profile.maxWorkers)});
           let postprocess, spatial;
           try {
             postprocess = createPostprocess({inputSide,budget, moduleUrl: runtime.postprocessUrl}); spatial = createSpatial({budget,maxInputSide:inputSide, moduleUrl: runtime.spatialUrl}); const project = createNeuralProjector({budget,postprocess,family:'d2prl',side:inputSide,contiguous:createD2prlZones({inputSide,budget,postprocess,spatial})});

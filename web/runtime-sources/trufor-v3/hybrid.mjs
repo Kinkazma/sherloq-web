@@ -252,7 +252,7 @@ function singleWithWebNoise(options) {
         if(options.v3Route==='stream'){
           const {openPaged,analyzePaged,windowRequired}=await import('./flux/product.mjs');
           const reused=Boolean(session);
-          const windowed=windowRequired(desc,budget,options.v3,reused);
+          const windowed=options.v3Windowed===true||windowRequired(desc,budget,options.v3,reused);
           if(!reused){
             session=await openPaged({budget,model:options.v3,signal,onProgress:call.onProgress,windowed});
             sessionKey='stream';

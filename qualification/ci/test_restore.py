@@ -138,7 +138,7 @@ class RestoreTests(unittest.TestCase):
 
     def test_missing_or_unrecognized_build(self):
         selected = restore.selection((1, 1))
-        with self.assertRaisesRegex(Invalid, 'Missing 0.35 source'):
+        with self.assertRaisesRegex(Invalid, 'Missing 0.36 source'):
             restore.stage(selected, self.root, self.out)
         for name in ('dependency-config.json', 'dependency-manifest-' + selected.build['dependency'] + '.json',
                      'integrated-config.json', 'app.html'):

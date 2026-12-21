@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.0 — Phone workspace and model memory use
+
+- Open a touch layout on phones. The desktop workspace remains available in a separate tab. Rotating the phone preserves the active workspace.
+- Reduce peak memory on constrained phones by loading TruFor Mini 2P stages as needed and processing TruFor in windows. FOCAL, SAFIRE, AdaIFL, DTD, B-Free and SPAI also use smaller working sets.
+- Release idle resources between analyses, reuse D2PRL buffers and wait for source preparation to complete. Correct reduction sizes in the affected inference modules.
+- Support a manual paired CPU check on x64 and ARM64 in the portable qualification workflow.
+
 ## 0.35.1 — TruFor Mini 2P and reproduction tools
 
 - Fix a mismatch that caused TruFor Mini 2P to reject completed results. Check the model descriptors and the code loaded by the browser during packaging.

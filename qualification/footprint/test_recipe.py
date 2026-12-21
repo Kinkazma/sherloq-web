@@ -24,7 +24,7 @@ class Tiny(recipe.Assets):
     def __init__(self):
         self.dependency = sha("tiny")
         self.manifest_name = "dependency-manifest-" + self.dependency + ".json"
-        self.build = dict(version="0.35", engineVersion="1", engineCommit="tiny", increment=sha("v"),
+        self.build = dict(version="0.36", engineVersion="1", engineCommit="tiny", increment=sha("v"),
                           sha256=sha("build"))
         self.direct = {"app.html": b"app", "dependency-config.json": b"{}",
                        self.manifest_name: b"{}", "integrated-config.json": b"{}"}

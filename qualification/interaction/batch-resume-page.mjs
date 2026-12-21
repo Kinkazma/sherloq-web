@@ -28,8 +28,8 @@ export async function mountBatchResume(){
     button.click();
   }
   async function batchFactory(options){
-    const {mountBatchUI}=await import(prefix+'batch-ui.js?v=0.35');
-    const {createBatchRunner}=await import(prefix+'batch-runner.js?v=0.35');
+    const {mountBatchUI}=await import(prefix+'batch-ui.js?v=0.36');
+    const {createBatchRunner}=await import(prefix+'batch-runner.js?v=0.36');
     const {createToolClient}=await import(prefix+'tool-client.js?v=0.33.3-51cef0bd');
     async function toolFactory(settings){
       const owner=await createToolClient(settings),receipt={opened:turn};

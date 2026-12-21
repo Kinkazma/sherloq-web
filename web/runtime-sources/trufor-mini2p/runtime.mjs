@@ -37,12 +37,12 @@ export function prepareNoise(residual, height, width) {
   return new ort.Tensor('float32', residual, [1, 1, height, width]);
 }
 
-export async function openSingleGraph({ provider = 'webgpu', strict = false, shape, graphURL } = {}) {
+export async function openSingleGraph({ provider = 'webgpu', strict = false, shape, graphURL, phone=false, budget, signal, onProgress } = {}) {
   if (!Array.isArray(shape) || shape.length !== 2 || !supportsNative(...shape) || !['webgpu','wasm'].includes(provider))
     throw new RangeError('invalid hybrid provider or native input geometry');
   globalThis.__m3MaximumWasmPages = 32768;
   const wasm = new URL('./ort/ort-wasm-simd-threaded.asyncify.wasm', import.meta.url).href;
-  const mjs = new URL('./ort/factory.asyncify.mjs', import.meta.url).href;
+  const mjs = new URL(phone?'./ort/factory.phone.mjs':'./ort/factory.asyncify.mjs', import.meta.url).href;
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;
   ort.env.wasm.wasmPaths = {mjs, wasm};
@@ -55,27 +55,36 @@ export async function openSingleGraph({ provider = 'webgpu', strict = false, sha
       maxBufferSize:adapter.limits.maxBufferSize,
       maxStorageBufferBindingSize:adapter.limits.maxStorageBufferBindingSize};
   }
+  if(!phone){
   const wasmAsset = await fetch(wasm);
   if (!wasmAsset.ok) throw new Error('required local ONNX WebAssembly missing');
   ort.env.wasm.wasmBinary = await wasmAsset.arrayBuffer();
+  }
   const url = new URL(graphURL ?? './graph-dynamic.onnx', import.meta.url);
   if (url.origin !== new URL(import.meta.url).origin) throw new Error('the hybrid graph must be local');
   const settings = {executionProviders:[provider], graphOptimizationLevel:'all'};
   if (provider === 'webgpu' && strict) settings.extra = {session:{disable_cpu_ep_fallback:'1'}};
   const start = performance.now();
+  let session,loader;
+  if(phone){
+    const {openPhone}=await import('./etapes/etapes.mjs');
+    ({session,loader}=await openPhone({ort,url,settings,bytes:264912034,
+      digest:'3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733',budget,signal,onProgress}));
+  }else{
   const graphResponse=await fetch(url);
   if(!graphResponse.ok)throw Error('Mini2-P graph unavailable');
   const graphBytes=await graphResponse.arrayBuffer();
   const graphDigest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',graphBytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
   if(graphDigest!=="3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733")throw Error('Mini2-P graph digest mismatch');
-  const session = await ort.InferenceSession.create(graphBytes, settings);
+  session = await ort.InferenceSession.create(graphBytes, settings);
+  }
   if (session.inputNames.length !== INPUTS.length || INPUTS.some(name => !session.inputNames.includes(name))
       || session.outputNames.length !== OUTPUTS.length || OUTPUTS.some(name => !session.outputNames.includes(name))) {
     await session.release();
     throw new Error('unexpected hybrid graph I/O');
   }
   sessions.add(session);
-  return {session, adapterInfo, createMs:performance.now() - start, version:ort.env.versions.web};
+  return {session, loader, adapterInfo, createMs:performance.now() - start, version:ort.env.versions.web};
 }
 
 function matches(value, shape) {
@@ -83,11 +92,12 @@ function matches(value, shape) {
     && value.dims.every((extent, i) => extent === shape[i]);
 }
 
-export async function runOnceWithNoise(session, rgb, npp) {
+export async function runOnceWithNoise(session, rgb, npp, command) {
   const [, , h, w] = rgb.dims;
   if (!sessions.has(session) || !supportsNative(h,w) || !matches(rgb,[1,3,h,w]) || !matches(npp,[1,1,h,w]))
     throw new RangeError('input disagrees with the hybrid native geometry');
-  const result = await session.run({rgb, attested_npp:npp});
+  const feeds={rgb,attested_npp:npp};
+  const result = session.runParts?await session.runParts(feeds,command):await session.run(feeds);
   try {
     const output = {};
     for (const name of OUTPUTS) {

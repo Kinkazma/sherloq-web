@@ -98,6 +98,9 @@ def reviewed_publication_metadata(root, manifest, overlay):
 def pack(output, source_revision=None, local_only=None, resource_policy=None):
     lock, files = locked_files(ROOT)
     runtime_overlay = _delivery.qualified_runtime_overlay(ROOT)
+    # A reviewed snapshot also pins the split between bundled and deferred files.
+    reviewed_local = (set(json.loads((ROOT.parents[1] / 'web-assets/manifest-template.json').read_bytes())['localFiles'])
+                      if getattr(runtime_overlay, 'snapshot', False) else None)
     local_only = set(lock.get('localOnlyFiles', [])) | set(local_only or [])
     if any(not isinstance(name, str) or not name or any(part in ('', '.', '..') for part in name.split('/')) or '\\' in name for name in local_only):
         raise ValueError('Invalid local-only dependency path')
@@ -150,7 +153,8 @@ def pack(output, source_revision=None, local_only=None, resource_policy=None):
         parts = Path(relative).parts
         small_source = source.suffix in ['.js', '.mjs', '.json', '.wgsl', '.glsl', '.vert', '.frag'] and size <= 128 * 1024
         small_wasm = source.suffix == '.wasm' and size < 300 * 1024
-        if not restricted and (small_wasm or (small_source and parts[0].endswith('engine') and len(parts) > 2 and parts[1] in ['src', 'vendor'])):
+        selected = (small_wasm or (small_source and parts[0].endswith('engine') and len(parts) > 2 and parts[1] in ['src', 'vendor']))
+        if not restricted and (relative in reviewed_local if reviewed_local is not None else selected):
             manifest['localFiles'].append(relative)
             put(output / 'public/web/wordpress/sherloq-browser' / name, adapted if adapted is not None else source.read_bytes())
         # Readable runtime source and notices accompany the exact executable

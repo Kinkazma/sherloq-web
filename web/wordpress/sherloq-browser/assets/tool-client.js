@@ -1626,7 +1626,13 @@ async function reservePanelCredit(engine,loans,request,assertCurrent,deferOpenin
  if(!Number.isSafeInteger(maximumBytes)||maximumBytes<=0||
     !Number.isSafeInteger(projectionBytes)||projectionBytes<0)
    throw Object.assign(Error('Invalid external panel allowance'),{code:'MEMORY_LIMIT'});
- const credit=await reserveWorkerCredit(engine,{m2MemoryBudgetBytes:maximumBytes,signal,deferOpening},projectionBytes);
+ const before=(await engine.capabilities()).memory;
+ const {free,max}=sharedSpace(before);
+ // On a mobile panel that cannot even open, return idle owners before the
+ // next worker starts. Busy jobs, displayed surfaces and UI margin stay pinned.
+ const wanted=projectionBytes>free&&projectionBytes<=Math.min(maximumBytes,max)
+   ?Math.min(maximumBytes,max):projectionBytes;
+ const credit=await reserveWorkerCredit(engine,{m2MemoryBudgetBytes:maximumBytes,signal,deferOpening},wanted,before);
  const grant={...credit,async release(){await credit.release();loans.delete(credit.id);}};
  loans.set(credit.id,grant);
  try{assertCurrent();return grant;}
@@ -1646,7 +1652,8 @@ async function openSharedPanel(create,options,{form,getSource,source,signal,curr
  const client=await parent.getClient();
  ensure();
  const credit=await client.reserveNativeWorkspace({...source,sourceSha256:source.hash,
-    maximumBytes:options.memoryBudgetBytes,projectionBytes:source.width*source.height*4,signal});
+    maximumBytes:options.memoryBudgetBytes,
+    projectionBytes:Math.max(source.width*source.height*4,create.estimateOpeningBytes?.(source)??0),signal});
  return bindWorkerCredit(credit,bytes=>{
    ensure();return create({...options,memoryBudgetBytes:bytes});
  },{panel:true,signal});

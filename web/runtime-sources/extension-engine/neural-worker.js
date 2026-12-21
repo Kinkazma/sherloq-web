@@ -182,11 +182,26 @@ installWorkerMessageProtocol(self,async data=>{
       self.postMessage({phase:'model-load'});
       const stream=data.provider==='webgpu'&&asset.compactSpai===true&&asset.bytes===453096948&&asset.sha256==='fcff9d05d2d1d2adff6288303206160e3b94bb28d6391c00bab9f34085558cdc';
       if(stream&&(!gpuLedger||typeof ort.spaiStream!=='function'))throw Error('Missing SPAI stream or GPU ledger');
+      const sessionOptions={executionProviders:[data.provider==='webgpu'&&asset.preferredLayout?{name:'webgpu',preferredLayout:asset.preferredLayout}:data.provider],graphOptimizationLevel:asset.graphOptimizationLevel??'all',enableCpuMemArena:false,enableMemPattern:false};
+      const staged=data.provider==='webgpu'&&phoneGraphBudget(asset);
+      if(staged||stream&&asset.phoneStages===true){
+        if(!gpuLedger||typeof ort.spaiStream!=='function')throw Error('Missing stream or GPU ledger');
+        const [{openGraphStages},{default:plan},{createSHA256}]=await Promise.all([
+          import('./graph-stages.mjs'),!staged?import('./spai-stages.mjs'):
+           asset.method==='bfree'?import('./bfree-stages.mjs'):import('./doctamper-stages.mjs'),
+          import('../unified-engine/vendor/hash-wasm/hashes.js')]);
+        if(staged&&asset.method==='doctamper')ort.compactGraphCache();
+        session=await openGraphStages(ort,asset,plan,sessionOptions,createSHA256,()=>{
+          runtimeLifecycle.stageInitializations=(runtimeLifecycle.stageInitializations??0)+1;
+          if(asset.method==='doctamper')self.postMessage({phase:'model-stage-'+runtimeLifecycle.stageInitializations});
+        });
+      }else{
       const bytes=stream?ort.spaiStream(asset.bytes,async dst=>{
         const {createSHA256}=await import('../unified-engine/vendor/hash-wasm/hashes.js');
         await loadSpaiGraph(asset,dst,createSHA256);
       }):await modelBytes(asset,data.provider);
-      session=await ort.InferenceSession.create(bytes,{executionProviders:[data.provider==='webgpu'&&asset.preferredLayout?{name:'webgpu',preferredLayout:asset.preferredLayout}:data.provider],graphOptimizationLevel:asset.graphOptimizationLevel??'all',enableCpuMemArena:false,enableMemPattern:false});
+      session=await ort.InferenceSession.create(bytes,sessionOptions);
+      }
       runtimeLifecycle.modelInitializations++;
     }
     if(asset.sha256!==data.asset.sha256)throw Error('Worker model changed');
@@ -231,3 +246,26 @@ installWorkerMessageProtocol(self,async data=>{
     error=(data.provider==='webgpu'?gpuLedger?.failure():null)??error;const gpuMemory=data.provider==='webgpu'?gpuLedger?.snapshot():undefined;self.postMessage({gpuBytes:gpuMemory?.bufferBytes,gpuMemory,error:serializeEngineError(neuralRuntimeError(error,{provider:data.provider,phase,heapBytes:cfaModule?.HEAPU8.byteLength??runtime?.heapBytes?.()??0,maximumBytes:data.memoryMaximumBytes}),'NEURAL_EXECUTION')});}
   finally{if(!lost)for(const [name,t]of Object.entries(feeds))if(reusable.get(name)?.tensor!==t)t.dispose();if(!lost)for(const t of Object.values(outputs??{}))t.dispose();}
 },{label:'neural-endpoint',onFailure:error=>self.postMessage({error:serializeEngineError(error)})});
+
+// Same calculation used for admission and the enforced worker grant.
+function fixedPhoneGraph(asset) {
+  if(asset?.phoneStages!==true)return;
+  if(asset.method==='bfree'&&asset.bytes===346253355&&
+      asset.sha256==='aafa23f59e64ec4257a6ba3ad29955db5ff517baab0a257062d728fce0d3e3ee'){
+    return {path:'models/bfree/encoder.onnx',peak:90918960,transfer:16};
+  }
+  if(asset.method==='doctamper'&&asset.bytes===268570166&&
+      asset.sha256==='a8c8ab115523350f03f42005f0b724ed8fee828acd283b47b3cf44678dfc4f73'){
+    return {path:'models/doctamper/doctamper.onnx',peak:75970493,transfer:64};
+  }
+}
+function phoneGraphBudget(asset){
+  const graph=fixedPhoneGraph(asset);
+  if(!graph||!Number.isSafeInteger(asset.gpuWasmWorkspaceBytes)||asset.gpuWasmWorkspaceBytes<0)return;
+  const unit=1024**2;
+  const heap=Math.ceil((64*unit+2*graph.peak+asset.gpuWasmWorkspaceBytes)/(16*unit))*16*unit;
+  // DTD has 51.3 MB of early weights during opening and less than 16 MB of
+  // shared feature maps at inference. These two lifetimes do not overlap.
+  return {heap,host:graph.transfer*unit,path:graph.path};
+}
+

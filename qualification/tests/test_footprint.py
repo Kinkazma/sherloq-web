@@ -127,7 +127,7 @@ class DiskTest(unittest.TestCase):
             stock = Stock(plan, trace, index, 4096)
         report, paths = stock.describe(plan.jobs)
         self.assertFalse(report["gaps"])
-        self.assertEqual(report["restored"]["bytes"], 91502721)
+        self.assertEqual(report["restored"]["bytes"], 91526098)
         deferred = restore_plan(trace, paths, index["dependency"])["deferred"]
         check = Selection(plan.jobs, trace, plan.header["build"], paths, deferred, (1, 1))
         self.assertEqual(len(patterns(check)), len(NPM)+report["sources"]["files"]+report["chunks"]["files"])

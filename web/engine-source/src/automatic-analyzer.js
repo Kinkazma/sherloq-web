@@ -30,7 +30,7 @@ export async function createAutomaticAnalyzer({image,imageId,selection,budget,en
    }
    elaProvider=engines.ela??createAutomaticElaProvider({...ela,image:elaImage,budget,wasmBinary:entryWasmBinary});providers.ela=elaProvider;
   }
-  session=createAutomaticAnalysisSession({plan,providers,budget,maxConcurrent});
+  session=createAutomaticAnalysisSession({plan,providers,budget,maxConcurrent,beforeGroup:engines.beforeGroup});
   const open=()=>{if(closed)throw new EngineError('DISPOSED','Automatic analyzer disposed.');};
   const filters=input=>{const current=view.getState().d2prlMinimum;requireValue(input?.d2Minimum===undefined||input.d2Minimum===current,'Set the view D2PRL minimum before preparing.');return {...input,d2Minimum:current};};
   return {

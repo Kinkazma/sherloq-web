@@ -44,7 +44,7 @@ function ownMappedOutputLegacy(buffer,data,free,onReleased,backings){
  let live=true;const bytes=buffer.size;
  return{data,release(){if(!live)return;live=false;try{buffer.unmap();}finally{try{buffer.destroy();}finally{try{for(const backing of backings)backing?.();backings=null;free();}finally{onReleased(bytes);buffer=null;free=null;onReleased=null;}}}}};
 }
-export async function createConvolutionGeneralGpu({budget,arena,operation=(_label,work)=>work(),inputSide=448,arithmetic='cpu',retirementPolicy='legacy'}={}){
+export async function createConvolutionGeneralGpu({budget,arena,narrowPhone=false,operation=(_label,work)=>work(),inputSide=448,arithmetic='cpu',retirementPolicy='legacy'}={}){
  requireValue([448,896,1344,1792].includes(inputSide)&&['cpu','mps'].includes(arithmetic),'Explicit D2PRL spatial side and arithmetic required');
  requireValue(['legacy','ack'].includes(retirementPolicy),'Explicit convolution retirement policy');const ackPolicy=retirementPolicy==='ack';
  requireValue(budget&&typeof budget.reserve==='function','Shared budget required');if(!globalThis.navigator?.gpu)throw new EngineError('GPU_UNAVAILABLE','WebGPU unavailable');const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});if(!adapter)throw new EngineError('GPU_UNAVAILABLE','No WebGPU adapter');
@@ -159,10 +159,16 @@ export async function createConvolutionGeneralGpu({budget,arena,operation=(_labe
   dispose(){requireValue(!busy&&!closing,'GPU convolution busy');if(!ackPolicy){if(disposed)return;disposed=true;if(!ownedOutputs)destroyDevice();for(const {free}of pipelines.values())free();pipelines.clear();return;}disposed=true;drainRetirementsSync();retireKnownResources();},
   disposeAsync(){requireValue(!busy,'GPU convolution busy');if(!ackPolicy){engine.dispose();return Promise.resolve();}if(closing)return closing;disposed=true;return closing=(async()=>{await drainRetirements();retireKnownResources();})().finally(()=>{closing=null;});}
  };
- if(inputSide===448&&!(ackPolicy&&arithmetic==='mps'&&budget.limit<=2*1024**3))return engine;
- // À la grille 448, ne découper que les grandes convolutions directes du
- // décodeur. L'empreinte inclut entrée, copie GPU, résultat et lecture.
+ if(inputSide===448&&!(ackPolicy&&arithmetic==='mps'&&(narrowPhone||budget.limit<=2*1024**3)))return engine;
+ // Bound mapped reads on narrow phones. Keep the existing decoder policy elsewhere.
  function compact(input){
+  if(narrowPhone){
+   const {height,width,outChannels,kernel,padding=0,stride=1}=input;
+   const oh=Math.floor((height+2*padding-kernel)/stride)+1;
+   const ow=Math.floor((width+2*padding-kernel)/stride)+1;
+   const bytes=Float32Array.BYTES_PER_ELEMENT*oh*ow*outChannels;
+   if(bytes>Math.min(16*1024**2,Math.floor(budget.limit/128)))return true;
+  }
   if(input.channels!==64||input.outChannels!==32||input.kernel!==3||input.padding!==1||
      (input.stride??1)!==1||(input.groups??1)!==1||input.width!==448||input.height!==448)return false;
   const cost=2*(input.input.byteLength+input.weights.byteLength+input.bias.byteLength)
@@ -170,5 +176,5 @@ export async function createConvolutionGeneralGpu({budget,arena,operation=(_labe
   return cost>budget.limit/16||cost+budget.total()>Math.floor(budget.limit*0.95);
  }
  let spatialArena=arena,ownsSpatialArena=false;const spatialRetirements=createD2prlSpatialOutputRegistry(),spatialLifetime=createD2prlSpatialLifetime();
- return{...engine,async run(input,options){spatialLifetime.enter();try{if(inputSide===448&&!compact(input))return await engine.run(input,options);requireValue(!input.pagedOutputFactory||ackPolicy,'Paged convolution requires the explicit ACK retirement contract');await spatialRetirements.drain();if(inputSide===1792&&!spatialArena){spatialArena=createWasmTensorArena({budget,maximumTensorBytes:2**32});ownsSpatialArena=true;}const handoff=spatialRetirements.createHandoff(options?.onRetirementOwner);const output=await runD2prlSpatialConvolution(input,{budget,arena:spatialArena,run:(value,hooks)=>engine.run(value,hooks),limits:engine.limits,inputSide,arithmetic},{...options,onRetirementOwner:handoff.adopt});handoff.publish(output);return output;}finally{spatialLifetime.leave();}},dispose(){return spatialLifetime.closeSync(()=>{if(!ackPolicy){try{return engine.dispose();}finally{if(ownsSpatialArena)spatialArena.dispose();}}let failed=false,primary;for(const close of[()=>spatialRetirements.drainSync(),()=>engine.dispose()])try{close();}catch(error){if(!failed){failed=true;primary=error;}}if(failed)throw primary;if(ownsSpatialArena)spatialArena.dispose();});},disposeAsync(){return spatialLifetime.closeAsync(async()=>{let failed=false,primary;for(const close of[()=>spatialRetirements.drain(),()=>engine.disposeAsync()])try{await close();}catch(error){if(!failed){failed=true;primary=error;}}if(failed)throw primary;if(ownsSpatialArena)spatialArena.dispose();});}};
+ return{...engine,async run(input,options){spatialLifetime.enter();try{if(inputSide===448&&!compact(input))return await engine.run(input,options);requireValue(!input.pagedOutputFactory||ackPolicy,'Paged convolution requires the explicit ACK retirement contract');await spatialRetirements.drain();if(inputSide===1792&&!spatialArena){spatialArena=createWasmTensorArena({budget,maximumTensorBytes:2**32});ownsSpatialArena=true;}const handoff=spatialRetirements.createHandoff(options?.onRetirementOwner);const output=await runD2prlSpatialConvolution(input,{budget,arena:spatialArena,reuseWindows:narrowPhone&&inputSide===448,run:(value,hooks)=>engine.run(value,hooks),limits:engine.limits,inputSide,arithmetic},{...options,onRetirementOwner:handoff.adopt});handoff.publish(output);return output;}finally{spatialLifetime.leave();}},dispose(){return spatialLifetime.closeSync(()=>{if(!ackPolicy){try{return engine.dispose();}finally{if(ownsSpatialArena)spatialArena.dispose();}}let failed=false,primary;for(const close of[()=>spatialRetirements.drainSync(),()=>engine.dispose()])try{close();}catch(error){if(!failed){failed=true;primary=error;}}if(failed)throw primary;if(ownsSpatialArena)spatialArena.dispose();});},disposeAsync(){return spatialLifetime.closeAsync(async()=>{let failed=false,primary;for(const close of[()=>spatialRetirements.drain(),()=>engine.disposeAsync()])try{await close();}catch(error){if(!failed){failed=true;primary=error;}}if(failed)throw primary;if(ownsSpatialArena)spatialArena.dispose();});}};
 }

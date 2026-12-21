@@ -1,4 +1,4 @@
-"""List or stage the verified SHERLOQ Web 0.35 assets for a fixed CPU role."""
+"""List or stage the verified SHERLOQ Web 0.36 assets for a fixed CPU role."""
 from __future__ import annotations
 
 import argparse
@@ -62,8 +62,8 @@ def selection(shard, profile=SMOKE):
     jobs, _ = plan.shard(*shard)
     trace = receipt()
     build = plan.header["build"]
-    need(build["version"] == "0.35" and trace["build"] == build["sha256"],
-         "Expected the approved 0.35 catalogue")
+    need(build["version"] == "0.36" and trace["build"] == build["sha256"],
+         "Expected the approved 0.36 catalogue")
     names = observed_names(trace, jobs, plan.profile["target"])
     need(names and all(not job.blocked() for job in jobs), "No matching resource trace")
     for name in names:
@@ -106,7 +106,7 @@ def expected_assets(root, selected):
     build = selected.build
     for name in ("dependency-config.json", "dependency-manifest-" + build["dependency"] + ".json",
                  "integrated-config.json", "app.html"):
-        need(name in selected.names and source(root, WEB + "/" + name), "Missing 0.35 source " + name)
+        need(name in selected.names and source(root, WEB + "/" + name), "Missing 0.36 source " + name)
     assets = Assets((root / WEB,))
     cfg = assets.metadata("integrated-config.json")
     need(assets.build == build and cfg["engineVersion"] == build["engineVersion"] and

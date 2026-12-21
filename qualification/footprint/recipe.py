@@ -33,7 +33,7 @@ def _read(directory):
 def _contracts(record, assets):
     """Bind the unabridged identities and ordered blocks once, across all fractions."""
     trace = record["trace"]
-    need(assets.build["version"] == "0.35" and trace["build"] == assets.build["sha256"]
+    need(assets.build["version"] == "0.36" and trace["build"] == assets.build["sha256"]
          and compact_index(trace, assets) == record["index"], "Different engine or sizes")
     cfg = assets.metadata("integrated-config.json")
     need((cfg["engineVersion"], cfg["engineCommit"], cfg["runtimeSourceIncrementSha256"]) ==

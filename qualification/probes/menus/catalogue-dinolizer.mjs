@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const read=file=>readFileSync(new URL(file,import.meta.url));
-const pin='30169138ab642f34298ee24739f8302426630e7cea0e4e9644431c0fe502ef49';
+const pin='638fddaada7d0209d5a6abebf02b850b361e2550e9a3cedced54a048e4e6c351';
 function check(ok){if(!ok)throw Error('Unregistered edition');}
 export function panelCatalogue(){
   const raw=read('catalog-dinolizer.json'),dependency=process.env.SQ_DINOLIZER_EDITION;

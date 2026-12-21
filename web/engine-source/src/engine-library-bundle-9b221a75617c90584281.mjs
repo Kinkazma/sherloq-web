@@ -75369,11 +75369,20 @@ async function researchGraph(owner2, supplied, identity9, signal) {
   if (key7) owner2.budget.put(key7, { value: data, byteLength: data.byteLength });
   return data;
 }
+async function researchGraphStage(owner2, supplied, identity9, signal) {
+  if (owner2.profile.workingSet?.form !== "phone" || owner2.profile.workingSet.narrow !== true || supplied.data || owner2.profile.batchGraphPrefix) {
+    return { model: await researchGraph(owner2, supplied, identity9, signal), transfer: [] };
+  }
+  const model = await fetchM3Asset(new URL(supplied.url, globalThis.location.href), identity9, signal);
+  checkAbort270(signal);
+  return { model, transfer: [model.buffer] };
+}
 var init_m3_asset = __esm({
   "src/m3-asset.js"() {
     __name(verifyM3Bytes, "verifyM3Bytes");
     __name(fetchM3Asset, "fetchM3Asset");
     __name(researchGraph, "researchGraph");
+    __name(researchGraphStage, "researchGraphStage");
   }
 });
 
@@ -128916,18 +128925,38 @@ var init_safire = __esm({
             }
           } else {
             if (this.image.readRows) prepared = await prepareResearchRows(this.image, { method: "safire", budget: this.budget, signal, onProgress: /* @__PURE__ */ __name((e) => onProgress?.({ ...e, fraction: 0 }), "onProgress") });
-            const freeModels = admit2(Object.values(SAFIRE_MODEL.graphs).reduce((n, g) => n + g.bytes * 2, 0)), runtimeModel = {};
-            for (const [name, g] of Object.entries(SAFIRE_MODEL.graphs)) {
-              const supplied = model.graphs[name];
-              runtimeModel[name] = await researchGraph(this, supplied, g, signal);
+            const compact = this.profile.workingSet?.form === "phone" && this.profile.workingSet.narrow === true && !this.profile.batchGraphPrefix && Object.values(model.graphs).every((g) => !g.data && typeof g.url === "string") && backend2 !== "cpu" && !!globalThis.navigator?.gpu;
+            const runtimeModel = {};
+            const originalBytes = Object.values(SAFIRE_MODEL.graphs).reduce((n, g) => n + g.bytes * 2, 0);
+            const plain = /* @__PURE__ */ __name(async () => {
+              for (const [name, g] of Object.entries(SAFIRE_MODEL.graphs))
+                runtimeModel[name] = await researchGraph(this, model.graphs[name], g, signal);
+              checkAbort516(signal);
+            }, "plain");
+            let freeModels;
+            if (compact) {
+              freeModels = admit2(Math.max(SAFIRE_MODEL.graphs.decoder.bytes * 2, 57 * MiB79) + 48 * MiB79);
+              for (const [name, g] of Object.entries(SAFIRE_MODEL.graphs)) {
+                runtimeModel[name] = { ...g, url: new URL(model.graphs[name].url, globalThis.location.href).href };
+              }
+            } else {
+              freeModels = admit2(originalBytes);
+              await plain();
             }
-            checkAbort516(signal);
             const count2 = params.side ** 2, prepareHeapBytes = prepared ? 0 : Math.ceil((this.image.data.byteLength + 32 * MiB79) / 65536) * 65536, postHeapBytes2 = 32 * MiB79;
-            let maximumHeapBytes = 1536 * MiB79, promptBatch = 16, provider = backend2 === "cpu" ? "wasm" : backend2 === "webgpu" || typeof navigator.gpu !== "undefined" ? "webgpu" : "wasm";
+            let maximumHeapBytes = (compact ? 512 : 1536) * MiB79, promptBatch = compact ? 4 : 16, provider = backend2 === "cpu" ? "wasm" : backend2 === "webgpu" || typeof navigator.gpu !== "undefined" ? "webgpu" : "wasm";
             const failures5 = [];
             let attempts = 0;
             for (; ; ) {
               checkAbort516(signal);
+              const staged = compact && provider === "webgpu";
+              if (compact && !staged && runtimeModel.encoder.url) {
+                freeModels();
+                freeModels = admit2(originalBytes);
+                maximumHeapBytes = 1536 * MiB79;
+                promptBatch = 16;
+                await plain();
+              }
               const gpuBytes = provider === "webgpu" ? 1024 * MiB79 : 0, overhead2 = (prepared ? prepared.tensor.byteLength * 2 : this.image.data.byteLength * 2) + count2 * (65536 * 8 + 256 * 12 + 64) + 128 * MiB79;
               let freeWorker;
               try {
@@ -128942,9 +128971,12 @@ var init_safire = __esm({
               }
               try {
                 this.counts.proposals++;
-                proposals = await this.rpc({ task: "proposals", ...prepared ? { prepared: prepared.tensor } : { image: this.image }, side: params.side, model: runtimeModel, provider, maximumHeapBytes, prepareHeapBytes, postHeapBytes: postHeapBytes2, promptBatch, threads: Math.min(8, this.profile.maxWorkers) }, (e) => onProgress?.({ ...e, fraction: e.fraction * 0.9 }));
+                proposals = await this.rpc({ task: "proposals", staged, gpuBytes, ...prepared ? { prepared: prepared.tensor } : { image: this.image }, side: params.side, model: runtimeModel, provider, maximumHeapBytes, prepareHeapBytes, postHeapBytes: postHeapBytes2, promptBatch, threads: Math.min(8, this.profile.maxWorkers) }, (e) => onProgress?.({ ...e, fraction: e.fraction * 0.9 }));
                 checkAbort516(signal);
-                proposalReservation = admit2(bytesOf7(proposals));
+                if (staged) {
+                  proposalReservation = freeWorker.split(bytesOf7(proposals));
+                  releases.push(proposalReservation);
+                } else proposalReservation = admit2(bytesOf7(proposals));
                 proposals.metadata = { ...proposals.metadata, failures: failures5, gpuEstimatedBytes: gpuBytes, attempts: attempts + 1 };
                 break;
               } catch (error2) {
@@ -133626,7 +133658,7 @@ var init_focal = __esm({
         this.stop();
         this.budget.clearPrefix(this.prefix);
       }
-      rpc(job) {
+      rpc(job, transfer2 = []) {
         return new Promise((resolve, reject) => {
           if (this.reject) {
             reject(new EngineError427("BUSY", "FOCAL worker already has a pending request."));
@@ -133676,6 +133708,14 @@ var init_focal = __esm({
             } else {
               const m = data.metadata;
               if (!m || m.stage !== job.stage || !["wasm", "webgpu"].includes(m.provider) || !Number.isSafeInteger(m.heapBytes) || m.heapBytes < 1 || !Number.isSafeInteger(m.threads) || m.threads < 1) bad("invalid-stage-metadata");
+              if (job.branch) {
+                const x = data.branch;
+                if (!x || !(x.source instanceof Float32Array) || x.source.length !== 3 * 1024 * 1024 || !(x.values instanceof Float32Array) || x.values.length !== 32 * 256 * 256 || x.source.buffer === x.values.buffer) bad("invalid-focal-branch");
+              } else if (data.branch !== void 0) bad("unexpected-focal-branch");
+              if (job.handoff) {
+                const x = data.relay;
+                if (!x || !(x.tokens instanceof Float32Array) || x.tokens.length !== 4096 * 1024 || !Array.isArray(x.dims) || x.dims.length < 2 || x.dims.length > 5 || !x.dims.every((n) => Number.isSafeInteger(n) && n >= 1) || x.dims.reduce((a, b) => a * b, 1) !== x.tokens.length || x.stage !== job.stage) bad("invalid-focal-relay");
+              } else if (data.relay !== void 0) bad("unexpected-focal-relay");
               if ((job.stage === "cluster" || data.features !== void 0) && (!(data.features instanceof Float32Array) || data.features.length !== 4096 * 288)) bad("invalid-feature-geometry");
               if (job.stage === "cluster" && (!(data.map instanceof Float32Array) || data.map.length !== 4096)) bad("invalid-map-geometry");
             }
@@ -133684,7 +133724,7 @@ var init_focal = __esm({
           workerError = lifetime.fail;
           worker.onerror = workerError;
           try {
-            protocol.post(job);
+            protocol.post(job, transfer2);
           } catch (error2) {
             fail12(error2);
           }
@@ -133712,7 +133752,8 @@ var init_focal = __esm({
             const failures5 = [];
             let attempts = 0;
             for (; ; ) {
-              const prepareHeapBytes = prepared ? 0 : Math.ceil((this.image.data.byteLength + 32 * MiB92) / 65536) * 65536, maxGraph = Math.max(...Object.values(FOCAL_MODEL.graphs).map((g) => g.bytes)), supplied = Object.values(model.graphs).reduce((n, g) => n + (g.data?.byteLength ?? 0), 0), gpuBytes = provider === "webgpu" ? 768 * MiB92 : 0, admitted2 = maximumHeapBytes + prepareHeapBytes + (prepared ? prepared.tensor.byteLength * 2 : this.image.data.byteLength * 2) + maxGraph * 3 + supplied + gpuBytes + 160 * MiB92;
+              const compact = provider === "webgpu" && this.profile.workingSet?.form === "phone" && this.profile.workingSet.narrow === true;
+              const prepareHeapBytes = prepared ? 0 : Math.ceil((this.image.data.byteLength + 32 * MiB92) / 65536) * 65536, maxGraph = Math.max(...Object.values(FOCAL_MODEL.graphs).map((g) => g.bytes)), supplied = Object.values(model.graphs).reduce((n, g) => n + (g.data?.byteLength ?? 0), 0), gpuBytes = provider === "webgpu" ? 768 * MiB92 : 0, admitted2 = maximumHeapBytes + prepareHeapBytes + (prepared ? prepared.tensor.byteLength * 2 : this.image.data.byteLength * 2) + maxGraph * 3 + supplied + gpuBytes + 160 * MiB92 + (compact ? 44 * MiB92 : 0);
               let freeWorker;
               try {
                 freeWorker = this.budget.reserve(admitted2);
@@ -133727,12 +133768,13 @@ var init_focal = __esm({
               try {
                 checkAbort573(signal);
                 this.worker = new Worker(new URL("./focal-worker.js", __sherloqOriginalModuleURL77), { type: "module" });
-                await this.rpc({ task: "init", ...prepared ? { prepared: prepared.tensor } : { image: this.image }, provider, maximumHeapBytes, prepareHeapBytes, threads: Math.min(8, this.profile.maxWorkers) });
+                await this.rpc({ task: "init", graphCache: compact, ...prepared ? { prepared: prepared.tensor } : { image: this.image }, provider, maximumHeapBytes, prepareHeapBytes, threads: Math.min(8, this.profile.maxWorkers) });
                 const runs = [];
-                let final;
+                let final, savedBranch;
+                const order4 = compact ? ["hrnet", ...stages.filter((s) => s !== "hrnet")] : stages;
                 for (let i = 0; i < stages.length; i++) {
                   checkAbort573(signal);
-                  const stage5 = stages[i];
+                  const stage5 = order4[i];
                   if (stage5 === "cluster" && provider === "webgpu") {
                     const features2 = final.features;
                     this.stop();
@@ -133742,11 +133784,46 @@ var init_focal = __esm({
                   const supplied2 = model.graphs[stage5], identity9 = FOCAL_MODEL.graphs[stage5];
                   onProgress?.({ phase: "focal-" + stage5, fraction: i / stages.length });
                   checkAbort573(signal);
-                  const bytes12 = await researchGraph(this, supplied2, identity9, signal);
+                  const block2 = await researchGraphStage(this, supplied2, identity9, signal);
                   checkAbort573(signal);
-                  final = await this.rpc({ task: "stage", stage: stage5, model: bytes12 });
+                  const drainGpu = this.profile.workingSet?.form === "phone" && this.profile.workingSet.narrow === true;
+                  const branch = compact && stage5 === "hrnet";
+                  const handoff = compact && ["block-05", "block-11", "block-17"].includes(stage5);
+                  const parked = compact && stage5 === "fusion" ? savedBranch : null;
+                  if (compact && stage5 === "fusion" && !parked) throw Error("Missing HRNet output");
+                  if (parked) block2.transfer.push(parked.buffer);
+                  if (drainGpu && provider === "webgpu" && stage5 !== "cluster" && stage5 !== "fusion") {
+                    onProgress?.({ phase: "focal-" + stage5, provider, stage: "gpu-wait", fraction: i / stages.length });
+                    checkAbort573(signal);
+                  }
+                  final = await this.rpc({ task: "stage", stage: stage5, model: block2.model, drainGpu, handoff, branch, parked }, block2.transfer);
+                  if (parked) savedBranch = null;
                   if (final.metadata.heapBytes > maximumHeapBytes) throw new EngineError427("MEMORY_LIMIT", "FOCAL runtime exceeded admitted heap.");
                   runs.push(final.metadata);
+                  if (branch) {
+                    const { source, values } = final.branch;
+                    savedBranch = values;
+                    this.stop();
+                    checkAbort573(signal);
+                    this.worker = new Worker(new URL("./focal-worker.js", __sherloqOriginalModuleURL77), { type: "module" });
+                    await this.rpc(
+                      { task: "init", provider, prepared: source, maximumHeapBytes, threads: Math.min(8, this.profile.maxWorkers) },
+                      [source.buffer]
+                    );
+                    checkAbort573(signal);
+                  }
+                  if (handoff) {
+                    const { relay } = final;
+                    this.stop();
+                    checkAbort573(signal);
+                    this.worker = new Worker(new URL("./focal-worker.js", __sherloqOriginalModuleURL77), { type: "module" });
+                    await this.rpc(
+                      { task: "init", provider, relay, maximumHeapBytes, threads: Math.min(8, this.profile.maxWorkers) },
+                      [relay.tokens.buffer]
+                    );
+                    checkAbort573(signal);
+                    onProgress?.({ phase: "focal-handoff", completed: i - 1, total: 24, fraction: (i + 1) / stages.length });
+                  }
                 }
                 checkAbort573(signal);
                 output = { map: final.map, features: final.features, metadata: { image_shape: [this.image.height, this.image.width], analysis_shape: [1024, 1024], native_shape: [64, 64], seed: 123, clusters: 2, smallest_region_is_candidate: true, unused_checkpoint_heads: ["fc.weight", "fc.bias"], provider, runs, failures: failures5, attempts: attempts + 1, maximumHeapBytes, gpuEstimatedBytes: gpuBytes, workerAdmittedBytes: admitted2, preflightExecutions: 0, qualification: "native-floating-arithmetic-differences-measured" } };
@@ -133846,7 +133923,7 @@ var init_adaifl = __esm({
         this.stop();
         this.budget.clearPrefix(this.prefix);
       }
-      rpc(job) {
+      rpc(job, transfer2 = []) {
         return new Promise((resolve, reject) => {
           if (this.reject) {
             reject(new EngineError428("BUSY", "ADAIFL worker already has a pending request."));
@@ -133903,7 +133980,7 @@ var init_adaifl = __esm({
           workerError = lifetime.fail;
           worker.onerror = workerError;
           try {
-            protocol.post(job);
+            protocol.post(job, transfer2);
           } catch (error2) {
             fail12(error2);
           }
@@ -133946,7 +134023,7 @@ var init_adaifl = __esm({
               try {
                 checkAbort574(signal);
                 this.worker = new Worker(new URL("./adaifl-worker.js", __sherloqOriginalModuleURL78), { type: "module" });
-                await this.rpc({ task: "init", ...prepared ? { prepared: prepared.tensor } : { image: this.image }, provider, maximumHeapBytes, prepareHeapBytes, threads: Math.min(8, this.profile.maxWorkers) });
+                await this.rpc({ task: "init", graphCache: provider === "webgpu" && this.profile.workingSet?.form === "phone" && this.profile.workingSet.narrow === true, ...prepared ? { prepared: prepared.tensor } : { image: this.image }, provider, maximumHeapBytes, prepareHeapBytes, threads: Math.min(8, this.profile.maxWorkers) });
                 const runs = [];
                 let final;
                 for (let i = 0; i < stages2.length; i++) {
@@ -133955,9 +134032,14 @@ var init_adaifl = __esm({
                   const supplied2 = model.graphs[stage5], identity9 = ADAIFL_MODEL.graphs[stage5];
                   onProgress?.({ phase: "adaifl-" + stage5, fraction: i / stages2.length });
                   checkAbort574(signal);
-                  const bytes12 = await researchGraph(this, supplied2, identity9, signal);
+                  const block2 = await researchGraphStage(this, supplied2, identity9, signal);
                   checkAbort574(signal);
-                  final = await this.rpc({ task: "stage", stage: stage5, model: bytes12 });
+                  const drainGpu = this.profile.workingSet?.form === "phone" && this.profile.workingSet.narrow === true;
+                  if (drainGpu && provider === "webgpu" && stage5 !== "cluster" && stage5 !== "fusion") {
+                    onProgress?.({ phase: "adaifl-" + stage5, provider, stage: "gpu-wait", fraction: i / stages2.length });
+                    checkAbort574(signal);
+                  }
+                  final = await this.rpc({ task: "stage", stage: stage5, model: block2.model, drainGpu }, block2.transfer);
                   if (final.metadata.heapBytes > maximumHeapBytes) throw new EngineError428("MEMORY_LIMIT", "ADAIFL runtime exceeded admitted heap.");
                   runs.push(final.metadata);
                 }
@@ -136438,7 +136520,7 @@ function displayFilters(input, plan3) {
 function keyFor(id, f50) {
   return JSON.stringify(id === "d2prl" ? [f50.d2Minimum] : id === "ela" ? [f50.elaThreshold, f50.elaMinimum, f50.energyThresholds] : [f50.low, f50.high, f50.maximumOverlap]);
 }
-function createAutomaticAnalysisSession({ plan: plan3, providers, budget, maxConcurrent = 5 }) {
+function createAutomaticAnalysisSession({ plan: plan3, providers, budget, maxConcurrent = 5, beforeGroup }) {
   requireValue713(plan3?.version === 2 && Array.isArray(plan3.jobs) && new Set(plan3.jobs.map((j) => j.id)).size === plan3.jobs.length && plan3.jobs.every((j) => ["patchmatch", "sift", "forgeryscope", "d2prl", "ela"].includes(j.id)) && providers && typeof budget?.reserve === "function" && Number.isInteger(maxConcurrent) && maxConcurrent >= 1 && maxConcurrent <= 5, "Automatic plan, real providers and shared budget required.");
   const controlRelease = budget.reserve(8192 + scientificJsonBound(plan3) * 8);
   try {
@@ -136517,6 +136599,10 @@ function createAutomaticAnalysisSession({ plan: plan3, providers, budget, maxCon
         checkAbort665(joined);
         const provider = providerMap[job.id];
         if (typeof provider?.run !== "function") throw new EngineError491("ENGINE_UNAVAILABLE", "Real automatic provider unavailable: " + job.id);
+        if (beforeGroup && concurrency === 1) {
+          await beforeGroup(job.id, { signal: joined, onProgress: /* @__PURE__ */ __name((event) => notify(onProgress, event), "onProgress") });
+          checkAbort665(joined);
+        }
         output = await provider.run(structuredClone(job), { plan: structuredClone(plan3), budget, signal: joined, concurrency, attempt: attempts[job.id], checkpointKey: checkpointKeys[job.id], onProgress: /* @__PURE__ */ __name((progress2) => {
           if (joined.aborted) return;
           if (progress2.phase === "resource-draining") {
@@ -139013,7 +139099,7 @@ async function createAutomaticAnalyzer({ image, imageId, selection, budget, engi
       elaProvider = engines.ela ?? createAutomaticElaProvider({ ...ela, image: elaImage, budget, wasmBinary: entryWasmBinary });
       providers.ela = elaProvider;
     }
-    session = createAutomaticAnalysisSession({ plan: plan3, providers, budget, maxConcurrent });
+    session = createAutomaticAnalysisSession({ plan: plan3, providers, budget, maxConcurrent, beforeGroup: engines.beforeGroup });
     const open2 = /* @__PURE__ */ __name(() => {
       if (closed) throw new EngineError495("DISPOSED", "Automatic analyzer disposed.");
     }, "open");
@@ -150021,7 +150107,7 @@ function d2prlFundedSpatialConvolutionTileShape(options, { availableBytes, weigh
   }
   throw new EngineError520("MEMORY_LIMIT", "One complete native convolution tile exceeds the remaining memory budget.", { details: { availableBytes, maximumWindowBytes: maximum4, weightBytes, biasBytes } });
 }
-async function runD2prlSpatialConvolution(input, { budget, arena, run, limits, inputSide, arithmetic: arithmetic3 = "cpu" }, { signal, onSubmitted, onRetirementOwner, onGpuStep } = {}) {
+async function runD2prlSpatialConvolution(input, { budget, arena, reuseWindows = false, run, limits, inputSide, arithmetic: arithmetic3 = "cpu" }, { signal, onSubmitted, onRetirementOwner, onGpuStep } = {}) {
   const { channels: channels2, height, width, outChannels, kernel, padding = 0, stride = 1, groups = 1, hasBias = true } = input;
   requireValue778([448, 896, 1344, 1792].includes(inputSide) && (input.input instanceof Float32Array || isPagedD2prlTensor(input.input) && input.input.dtype === "float32") && input.weights instanceof Float32Array && input.bias instanceof Float32Array, "An explicit experimental D2PRL spatial configuration is required");
   requireValue778([channels2, height, width, outChannels, kernel, padding, stride, groups].every(Number.isSafeInteger) && channels2 > 0 && channels2 <= 4096 && outChannels > 0 && outChannels <= 4096 && height > 0 && width > 0 && height <= 8192 && width <= 8192 && kernel >= 1 && kernel <= 13 && padding >= 0 && padding <= 6 && [1, 2].includes(stride) && groups > 0 && channels2 % groups === 0 && outChannels % groups === 0, "Experimental convolution geometry differs");
@@ -150035,6 +150121,7 @@ async function runD2prlSpatialConvolution(input, { budget, arena, run, limits, i
   requireValue778(!nativeF2 || channelBlock === outChannels, "Native CNN3 complete output channels exceed the GPU parameter window");
   const paged = typeof input.pagedOutputFactory === "function";
   requireValue778(!paged || typeof onRetirementOwner === "function", "Paged convolution output must be adopted before asynchronous storage");
+  const reusable = !!(reuseWindows && inputSide === 448 && arena);
   let output, localArena, complete2 = false, failed = false, primary, tiles = 0, stamp = performance.now();
   try {
     if (paged) {
@@ -150042,7 +150129,7 @@ async function runD2prlSpatialConvolution(input, { budget, arena, run, limits, i
       requireValue778(isPagedD2prlTensor(output), "Synchronous owned Native paged tensor required");
       onRetirementOwner(output);
       await output.initialize({ signal });
-    } else if (inputSide === 1792) {
+    } else if (inputSide === 1792 || reusable) {
       const destination2 = arena ?? (localArena = createWasmTensorArena({ budget, maximumTensorBytes: 2 ** 32 }));
       output = destination2.allocate(Float32Array, outChannels * oh * ow, { signal, zero: false, label: "experimental-spatial-convolution-output" });
     } else output = allocateOwnedTypedArray70(Float32Array, outChannels * oh * ow, { budget, owner: "d2prl", label: "experimental-spatial-convolution-output" });
@@ -150056,7 +150143,7 @@ async function runD2prlSpatialConvolution(input, { budget, arena, run, limits, i
       for (let top = 0; top < oh; top += tileH) for (let left = 0; left < ow; left += tileW) {
         checkAbort721(signal);
         const h = Math.min(tileH, oh - top), w = Math.min(tileW, ow - left), ih = (h - 1) * stride + kernel, iw = (w - 1) * stride + kernel, originX = left * stride - padding, originY = top * stride - padding;
-        const owned4 = allocateOwnedTypedArray70(Float32Array, localChannels * ih * iw, { budget, owner: "d2prl", label: "experimental-spatial-convolution-halo" });
+        const owned4 = reusable ? arena.allocate(Float32Array, localChannels * ih * iw, { signal, zero: false, label: "d2prl:halo" }) : allocateOwnedTypedArray70(Float32Array, localChannels * ih * iw, { budget, owner: "d2prl", label: "experimental-spatial-convolution-halo" });
         let result2, tileFailed = false, tilePrimary;
         try {
           owned4.data.fill(0);
@@ -150229,7 +150316,7 @@ function ownMappedOutputLegacy(buffer2, data, free, onReleased, backings) {
     }
   } };
 }
-async function createConvolutionGeneralGpu({ budget, arena, operation: operation2 = /* @__PURE__ */ __name((_label, work) => work(), "operation"), inputSide = 448, arithmetic: arithmetic3 = "cpu", retirementPolicy = "legacy" } = {}) {
+async function createConvolutionGeneralGpu({ budget, arena, narrowPhone = false, operation: operation2 = /* @__PURE__ */ __name((_label, work) => work(), "operation"), inputSide = 448, arithmetic: arithmetic3 = "cpu", retirementPolicy = "legacy" } = {}) {
   requireValue779([448, 896, 1344, 1792].includes(inputSide) && ["cpu", "mps"].includes(arithmetic3), "Explicit D2PRL spatial side and arithmetic required");
   requireValue779(["legacy", "ack"].includes(retirementPolicy), "Explicit convolution retirement policy");
   const ackPolicy = retirementPolicy === "ack";
@@ -150653,8 +150740,15 @@ async function createConvolutionGeneralGpu({ budget, arena, operation: operation
       });
     }
   };
-  if (inputSide === 448 && !(ackPolicy && arithmetic3 === "mps" && budget.limit <= 2 * 1024 ** 3)) return engine;
+  if (inputSide === 448 && !(ackPolicy && arithmetic3 === "mps" && (narrowPhone || budget.limit <= 2 * 1024 ** 3))) return engine;
   function compact(input) {
+    if (narrowPhone) {
+      const { height, width, outChannels, kernel, padding = 0, stride = 1 } = input;
+      const oh = Math.floor((height + 2 * padding - kernel) / stride) + 1;
+      const ow = Math.floor((width + 2 * padding - kernel) / stride) + 1;
+      const bytes12 = Float32Array.BYTES_PER_ELEMENT * oh * ow * outChannels;
+      if (bytes12 > Math.min(16 * 1024 ** 2, Math.floor(budget.limit / 128))) return true;
+    }
     if (input.channels !== 64 || input.outChannels !== 32 || input.kernel !== 3 || input.padding !== 1 || (input.stride ?? 1) !== 1 || (input.groups ?? 1) !== 1 || input.width !== 448 || input.height !== 448) return false;
     const cost = 2 * (input.input.byteLength + input.weights.byteLength + input.bias.byteLength) + 3 * input.outChannels * input.width * input.height * 4 + 2048 + 2 * 1024 ** 2;
     return cost > budget.limit / 16 || cost + budget.total() > Math.floor(budget.limit * 0.95);
@@ -150673,7 +150767,7 @@ async function createConvolutionGeneralGpu({ budget, arena, operation: operation
         ownsSpatialArena = true;
       }
       const handoff = spatialRetirements.createHandoff(options?.onRetirementOwner);
-      const output = await runD2prlSpatialConvolution(input, { budget, arena: spatialArena, run: /* @__PURE__ */ __name((value, hooks) => engine.run(value, hooks), "run"), limits: engine.limits, inputSide, arithmetic: arithmetic3 }, { ...options, onRetirementOwner: handoff.adopt });
+      const output = await runD2prlSpatialConvolution(input, { budget, arena: spatialArena, reuseWindows: narrowPhone && inputSide === 448, run: /* @__PURE__ */ __name((value, hooks) => engine.run(value, hooks), "run"), limits: engine.limits, inputSide, arithmetic: arithmetic3 }, { ...options, onRetirementOwner: handoff.adopt });
       handoff.publish(output);
       return output;
     } finally {
@@ -155248,7 +155342,7 @@ async function readVerifiedModelAsset(url, spec, { signal, operation: operation2
 function createD2prlModel(options) {
   return withD2prlActivity(options.budget, "d2prl:model-initialization", "io", () => createModel(options));
 }
-async function createModel({ budget, model, assetBaseUrl, runtime: runtime3, backend: backend2, maxWorkers, inputSide = 448, arithmetic: arithmetic3 = runtime3?.featureArithmetic ?? "cpu" }) {
+async function createModel({ budget, narrowPhone = false, model, assetBaseUrl, runtime: runtime3, backend: backend2, maxWorkers, inputSide = 448, arithmetic: arithmetic3 = runtime3?.featureArithmetic ?? "cpu" }) {
   requireValue807(model?.schema === 1 && model.side === 448 && model.iterations === 40 && model.seed === 22 && model.referenceThreads === 8 && model.checkpointSha256 === "2749c7436169ce689deaeb197ce5dae3d1a4533999833928168ec0b0d703df36", "Pinned native D2PRL model");
   const spatial2 = d2prlSpatialConfig(inputSide), side2 = spatial2.inputSide;
   requireValue807(["cpu", "mps"].includes(arithmetic3), "Explicit D2PRL arithmetic required");
@@ -155302,7 +155396,7 @@ async function createModel({ budget, model, assetBaseUrl, runtime: runtime3, bac
     }
   }, "featureParameters");
   try {
-    const convolution = guarded(backend2 === "cpu" ? createConvolutionCpu({ budget, arena, moduleUrl: runtime3.convolutionCpuUrl, maxWorkers, operation: operation2 }) : await createConvolutionGeneralGpu({ budget, arena, operation: operation2, inputSide: side2, arithmetic: arithmetic3, retirementPolicy: "ack" }), "convolution");
+    const convolution = guarded(backend2 === "cpu" ? createConvolutionCpu({ budget, arena, moduleUrl: runtime3.convolutionCpuUrl, maxWorkers, operation: operation2 }) : await createConvolutionGeneralGpu({ budget, arena, narrowPhone, operation: operation2, inputSide: side2, arithmetic: arithmetic3, retirementPolicy: "ack" }), "convolution");
     const preparation = guarded(await createPreparation(runtime3.preparationFactory, { budget, arena, operation: operation2, inputSide: side2 }), "preparation", ["run", "runRows"], 1), featureMath = guarded(await createFeatureMath(runtime3.featureMathFactory, { budget, arena, operation: operation2, inputSide: side2, arithmetic: arithmetic3 }), "feature-math", void 0, 2), math = guarded(await createNeuralMath(runtime3.neuralMathFactory, { budget, arena, operation: operation2, inputSide: side2, arithmetic: arithmetic3 }), "neural-math", void 0, 3), dlf = guarded(backend2 === "gpu" ? await ownGpu(createDlfGpu({ budget, operation: operation2, inputSide: side2 })) : await createDlf(runtime3.dlfFactory, { budget, arena, operation: operation2, inputSide: side2 }), "dlf", void 0, 1);
     const roles3 = guarded(createBoundedRoles({ budget, model: model.roles, modelUrl: new URL(model.roles.modelFile, assetBaseUrl).href, ortUrl: runtime3.ortUrl, wasmPath: runtime3.ortWasmPath, runtime: runtime3.rolesRuntime, runtimeFactoryUrl: runtime3.rolesFactoryUrl, inputSide: side2 }), "roles");
     const descriptorOptions = {
@@ -176501,7 +176595,7 @@ function createD2prlAdapter({ budget, profile, version, publishResult }) {
         if (!state) {
           const runtime3 = await withD2prlActivity(budget, "d2prl:runtime-import", "io", () => d2prlRuntime({ inputSide, arithmetic: backend2 === "gpu" ? "mps" : "cpu" }));
           checkAbort874(signal);
-          const pipeline = await createD2prlModel({ inputSide, budget, model: manifest6, assetBaseUrl, runtime: runtime3, backend: backend2, maxWorkers: Math.min(64, profile.maxWorkers) });
+          const pipeline = await createD2prlModel({ inputSide, budget, narrowPhone: profile.workingSet?.form === "phone" && profile.workingSet.narrow === true, model: manifest6, assetBaseUrl, runtime: runtime3, backend: backend2, maxWorkers: Math.min(64, profile.maxWorkers) });
           let postprocess, spatial2;
           try {
             postprocess = createPostprocess({ inputSide, budget, moduleUrl: runtime3.postprocessUrl });
@@ -176713,6 +176807,7 @@ function automaticConcurrency(requested, image, profile, budget, cpu) {
   const limit = requested === void 0 ? 5 : requested;
   const form = profile?.workingSet?.form;
   if (cpu || form !== "tablet" && form !== "phone" || !Number.isInteger(limit) || limit < 2 || limit > 5) return requested;
+  if (form === "phone" && profile.workingSet.narrow) return 1;
   const { width, height } = image?.surface?.descriptor ?? image?.pixels ?? image ?? {};
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) return requested;
   const free = Math.max(0, budget.limit - budget.total());
@@ -178198,10 +178293,34 @@ function createAutomaticRuntime({ budget, profile, version, getD2prl, getLanguag
           return r.sparse.analyze(params, { ...options, cloneWindowMode, language, storageContext: sparseStorage });
         } };
         const concurrency = automaticConcurrency(p.maxConcurrent, image, profile, budget, task.backend === "cpu");
+        const serialPhone = profile.workingSet?.form === "phone" && profile.workingSet.narrow === true && concurrency === 1 && task.backend !== "cpu";
+        let previousFamily;
+        async function beforeGroup(group, { signal, onProgress }) {
+          if (previousFamily === group) return;
+          checkAbort886(signal);
+          if (previousFamily) {
+            const before = budget.total();
+            if (previousFamily === "forgeryscope") await forge?.releaseIdleGpu?.();
+            checkAbort886(signal);
+            const released = await budget.reclaim(budget.limit, { signal, owner: "automatic-" + group });
+            checkAbort886(signal);
+            onProgress?.({
+              phase: "automatic-handoff",
+              group,
+              previous: previousFamily,
+              beforeBytes: before,
+              releasedBytes: released,
+              afterBytes: budget.total()
+            });
+          }
+          previousFamily = group;
+        }
+        __name(beforeGroup, "beforeGroup");
+        const elaWorkers = serialPhone ? 1 : profile.maxWorkers;
         const d2prl = { releaseCheckpoint(key8) {
           return getD2prl()?.releaseCheckpoint?.(key8);
         }, async runOwned(request, source, options) {
-          if (concurrency === 1 && task.backend !== "cpu" && request.retainedD2Preview !== true && ["tablet", "phone"].includes(profile.workingSet?.form)) await forge?.releaseIdleGpu?.();
+          if (!serialPhone && concurrency === 1 && task.backend !== "cpu" && request.retainedD2Preview !== true && ["tablet", "phone"].includes(profile.workingSet?.form)) await forge?.releaseIdleGpu?.();
           const adapter = getD2prl();
           if (!adapter?.configured()) throw new EngineError609("MODEL_UNAVAILABLE", "Load the pinned D2PRL manifest through loadD2prlModel.");
           let nativeRequest;
@@ -178256,8 +178375,8 @@ function createAutomaticRuntime({ budget, profile, version, getD2prl, getLanguag
           if (result2.metadata?.strict_native_contexts) r.strictGroups = { ...r.strictGroups, forgeryscope: result2.cloneWindowMode === "independent" ? "independent-native-window-decisions" : "explicit-global-native-window-context-union" };
           return result2;
         } };
-        const completeEla = task.operation === "analysis.complete" && preparedMode ? createAutomaticCompleteElaProvider({ ...p.ela, image, budget, getContext: strictContext, maxWorkers: profile.maxWorkers, onTemporarySession }) : void 0;
-        r.analyzer = await createAutomaticAnalyzer({ image, imageId: task.imageId, selection: r.selection, budget, engines: { dense, sparse, geometry: geometry8, d2prl, forgeryscope, ...completeEla ? { ela: completeEla } : {} }, complete: task.operation === "analysis.complete", cpu: task.backend === "cpu", d2Minimum: p.d2Minimum, excludedFeatures: p.excludedFeatures, scientificScope, cloneWindowMode, maxConcurrent: concurrency, ela: { ...p.ela, maxWorkers: profile.maxWorkers, onTemporarySession } });
+        const completeEla = task.operation === "analysis.complete" && preparedMode ? createAutomaticCompleteElaProvider({ ...p.ela, image, budget, getContext: strictContext, maxWorkers: elaWorkers, onTemporarySession }) : void 0;
+        r.analyzer = await createAutomaticAnalyzer({ image, imageId: task.imageId, selection: r.selection, budget, engines: { dense, sparse, geometry: geometry8, d2prl, forgeryscope, beforeGroup: serialPhone ? beforeGroup : void 0, ...completeEla ? { ela: completeEla } : {} }, complete: task.operation === "analysis.complete", cpu: task.backend === "cpu", d2Minimum: p.d2Minimum, excludedFeatures: p.excludedFeatures, scientificScope, cloneWindowMode, maxConcurrent: concurrency, ela: { ...p.ela, maxWorkers: elaWorkers, onTemporarySession } });
         r.usefulCpuOnly = task.backend === "cpu";
         await r.analyzer.run({ ...hooks, onState: /* @__PURE__ */ __name((state) => hooks.onProgress?.({ phase: "automatic-state", state }), "onState") });
         checkAbort886(hooks.signal);

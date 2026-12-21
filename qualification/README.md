@@ -54,7 +54,9 @@ gh workflow run qualification.yml --repo Kinkazma/sherloq-web --ref main -f orde
 gh run list --repo Kinkazma/sherloq-web --workflow qualification.yml --event workflow_dispatch
 ```
 
-This manual workflow accepts only the first half of the CPU smoke profile. It runs on standard Linux x64 with Chromium. It checks disk admission, restores the exact files, collects one request, continues in the same folder and verifies the closed receipt. A new dispatch creates a fresh run. The workflow never cancels an active run.
+This manual workflow accepts only the first half of the CPU smoke profile. The default order uses Chromium on a standard Ubuntu 24.04 x64 runner. For a paired check, select `smoke-pair-1-of-2` instead. It schedules two independent jobs for the same revision, one on x64 and one on arm64. Both use the same synthetic inputs and seed. Each runner checks its architecture, verifies disk admission, restores the selected files, collects one request, continues in the same folder and verifies the closed receipt. A new dispatch creates a fresh run. The workflow never cancels an active run.
+
+The paired run produces one artifact per architecture. Check the revision, architecture, run and attempt in each summary. The station identifiers must differ. Match entries by method, fixture, seed and parameters. Check the input hashes before interpreting any difference in the outputs.
 
 For a specific run, use its numeric ID and a new destination.
 

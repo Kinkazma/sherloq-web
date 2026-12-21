@@ -162,7 +162,7 @@ export async function examine({row,sample,requested,width,height,hardware,chart:
     import('./browser/backend.mjs'),import('./browser/lifecycle.mjs'),
     import('./science/oracles.mjs'),import('./science/scientific.mjs'),
     import(root+'batch-import.js'),import(root+'batch-runner.js'),
-    import(root+'batch-catalog.js?v=0.35'),import(root+'tool-client.js?v=0.33.3-51cef0bd'),
+    import(root+'batch-catalog.js?v=0.36'),import(root+'tool-client.js?v=0.33.3-51cef0bd'),
     ...(photo?[]:[import('./chart.mjs')])
   ]));
   const timing={scope:'batch-with-source-readback',importMs:null,batchMs:null,readbackMs:null,

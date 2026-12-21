@@ -87,7 +87,7 @@ function tabletAssets(assets,profile,createPool){
  const encoder=assets[spaiKey];
  if(!tabletEncoder(encoder,profile,createPool))return null;
  const gpuWorkspaceBytes=320*1024**2;
- return {...assets,[spaiKey]:{...encoder,compactSpai:true,workspaceByBatch:{1:gpuWorkspaceBytes},
+ return {...assets,[spaiKey]:{...encoder,compactSpai:true,phoneStages:profile.workingSet?.form==='phone'&&profile.workingSet.narrow===true,workspaceByBatch:{1:gpuWorkspaceBytes},
   gpuWorkspaceBytes,effectiveBatchSize:1,webgpuOrtURL:'runtime/spai-stream.mjs'}};
 }
 
@@ -121,10 +121,36 @@ function spaiRoute(compact,method,backend,limit,gpuAvailable,estimate){
   requestedBytes:gpuBytes,budgetBytes:limit,plannedBytes:estimate('cpu')};
 }
 
+// Same calculation used for admission and the enforced worker grant.
+function fixedPhoneGraph(asset) {
+  if(asset?.phoneStages!==true)return;
+  if(asset.method==='bfree'&&asset.bytes===346253355&&
+      asset.sha256==='aafa23f59e64ec4257a6ba3ad29955db5ff517baab0a257062d728fce0d3e3ee'){
+    return {path:'models/bfree/encoder.onnx',peak:90918960,transfer:16};
+  }
+  if(asset.method==='doctamper'&&asset.bytes===268570166&&
+      asset.sha256==='a8c8ab115523350f03f42005f0b724ed8fee828acd283b47b3cf44678dfc4f73'){
+    return {path:'models/doctamper/doctamper.onnx',peak:75970493,transfer:64};
+  }
+}
+function phoneGraphBudget(asset){
+  const graph=fixedPhoneGraph(asset);
+  if(!graph||!Number.isSafeInteger(asset.gpuWasmWorkspaceBytes)||asset.gpuWasmWorkspaceBytes<0)return;
+  const unit=1024**2;
+  const heap=Math.ceil((64*unit+2*graph.peak+asset.gpuWasmWorkspaceBytes)/(16*unit))*16*unit;
+  // DTD has 51.3 MB of early weights during opening and less than 16 MB of
+  // shared feature maps at inference. These two lifetimes do not overlap.
+  return {heap,host:graph.transfer*unit,path:graph.path};
+}
+
 function modelResident(asset,backend){
+ const staged=phoneGraphBudget(asset);
+ if(staged&&(backend==='webgpu'||backend==='auto'&&globalThis.navigator?.gpu)){
+   return staged.heap+staged.host+asset.bytes+asset.gpuWorkspaceBytes+4*MiB;
+ }
  if(asset.compactSpai===true&&asset.bytes===453096948&&asset.sha256==='fcff9d05d2d1d2adff6288303206160e3b94bb28d6391c00bab9f34085558cdc'){
   const gpu=backend==='webgpu'||backend==='auto'&&Boolean(globalThis.navigator?.gpu);
-  return (gpu?1024*MiB+asset.bytes+asset.gpuWorkspaceBytes:1280*MiB+asset.bytes)+16*MiB+4*MiB;
+  return (gpu?1024*MiB+asset.bytes+asset.gpuWorkspaceBytes:1280*MiB+asset.bytes)+(gpu&&asset.phoneStages?48:16)*MiB+4*MiB;
  }
  const gpu=backend==='webgpu'||backend==='auto'&&Boolean(globalThis.navigator?.gpu),workspace=(gpu?asset.gpuWorkspaceBytes:undefined)??asset.workspaceBytes??0;
  const heap=Math.ceil((64*MiB+asset.bytes*2+(gpu?(asset.gpuWasmWorkspaceBytes??workspace):workspace))/(16*MiB))*16*MiB;
@@ -167,6 +193,15 @@ export async function createExtensionEngine({budget,scheduler,profile=resolveCom
  const core=new URL('../unified-engine/',import.meta.url),absolute=p=>new URL(p,baseURL).href;
  runtimes??={wasm:{factoryUrl:absolute('runtime/cpu-factory.mjs'),ortUrl:new URL('vendor/m3-ort/ort.wasm.min.mjs',core).href,wasmUrl:new URL('vendor/d2prl/ort-wasm-simd-threaded.wasm',core).href},webgpu:{factoryUrl:absolute('runtime/gpu-factory.mjs'),ortUrl:new URL('vendor/segmentation/ort.all.min.mjs',core).href,wasmUrl:new URL('vendor/segmentation/ort-wasm-simd-threaded.jsep.wasm',core).href}};
  const assets=Object.fromEntries(Object.entries(manifest.assets).map(([k,a])=>[k,{...a,url:absolute(a.url)}])),pools=new Map(),memo=new SharedMemo(budget),modules=new Map();
+ if(!createPool&&profile.workingSet?.form==='phone'&&profile.workingSet.narrow===true){
+  for(const key of ['models/bfree/encoder.onnx','models/doctamper/doctamper.onnx']){
+    const candidate={...assets[key],phoneStages:true};
+    if(phoneGraphBudget(candidate)?.path===key){
+      assets[key]={...candidate,webgpuOrtURL:'runtime/spai-stream.mjs',
+        gpuWorkspaceBytes:Math.min(candidate.gpuWorkspaceBytes,1024*MiB)};
+    }
+  }
+ }
  const doctamperCategories=createDocTamperCategoryCache({budget});
  const spaiEncoder=assets['models/spai/encoder.onnx'];const standard=assets,small=tabletAssets(assets,profile,createPool);
  if(spaiEncoder)spaiEncoder.compactSpai=false;

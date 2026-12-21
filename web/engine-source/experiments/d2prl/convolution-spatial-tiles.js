@@ -83,7 +83,7 @@ export function d2prlFundedSpatialConvolutionTileShape(options,{availableBytes,w
 /** Transport decomposition of one convolution, retaining every input channel,
  * kernel tap, stride, padding value and output pixel. No neural context is split:
  * global operations above the convolution still consume the complete tensor. */
-export async function runD2prlSpatialConvolution(input,{budget,arena,run,limits,inputSide,arithmetic='cpu'},{signal,onSubmitted,onRetirementOwner,onGpuStep}={}){
+export async function runD2prlSpatialConvolution(input,{budget,arena,reuseWindows=false,run,limits,inputSide,arithmetic='cpu'},{signal,onSubmitted,onRetirementOwner,onGpuStep}={}){
  const {channels,height,width,outChannels,kernel,padding=0,stride=1,groups=1,hasBias=true}=input;
  requireValue([448,896,1344,1792].includes(inputSide)&&(input.input instanceof Float32Array||isPagedD2prlTensor(input.input)&&input.input.dtype==='float32')&&input.weights instanceof Float32Array&&input.bias instanceof Float32Array,'An explicit experimental D2PRL spatial configuration is required');
  requireValue([channels,height,width,outChannels,kernel,padding,stride,groups].every(Number.isSafeInteger)&&channels>0&&channels<=4096&&outChannels>0&&outChannels<=4096&&height>0&&width>0&&height<=8192&&width<=8192&&kernel>=1&&kernel<=13&&padding>=0&&padding<=6&&[1,2].includes(stride)&&groups>0&&channels%groups===0&&outChannels%groups===0,'Experimental convolution geometry differs');
@@ -96,6 +96,7 @@ export async function runD2prlSpatialConvolution(input,{budget,arena,run,limits,
  requireValue(channelBlock>0,'A convolution group exceeds the GPU parameter binding');
  requireValue(!nativeF2||channelBlock===outChannels,'Native CNN3 complete output channels exceed the GPU parameter window');
  const paged=typeof input.pagedOutputFactory==='function';requireValue(!paged||typeof onRetirementOwner==='function','Paged convolution output must be adopted before asynchronous storage');
+ const reusable=!!(reuseWindows&&inputSide===448&&arena);
  let output,localArena,complete=false,failed=false,primary,tiles=0,stamp=performance.now();
  try{
   // N=4 contains complete activations over2GiB. The data-only Wasm page
@@ -103,7 +104,7 @@ export async function runD2prlSpatialConvolution(input,{budget,arena,run,limits,
   // mathematical tensor or changing any of its values. Its owner stays live
   // until the returned result is released.
   if(paged){output=input.pagedOutputFactory([1,outChannels,oh,ow],'float32');requireValue(isPagedD2prlTensor(output),'Synchronous owned Native paged tensor required');onRetirementOwner(output);await output.initialize({signal});}
-  else if(inputSide===1792){const destination=arena??(localArena=createWasmTensorArena({budget,maximumTensorBytes:2**32}));output=destination.allocate(Float32Array,outChannels*oh*ow,{signal,zero:false,label:'experimental-spatial-convolution-output'});}
+  else if(inputSide===1792||reusable){const destination=arena??(localArena=createWasmTensorArena({budget,maximumTensorBytes:2**32}));output=destination.allocate(Float32Array,outChannels*oh*ow,{signal,zero:false,label:'experimental-spatial-convolution-output'});}
   else output=allocateOwnedTypedArray(Float32Array,outChannels*oh*ow,{budget,owner:'d2prl',label:'experimental-spatial-convolution-output'});
   for(let first=0;first<outChannels;first+=channelBlock){
    checkAbort(signal);const count=Math.min(channelBlock,outChannels-first),firstGroup=groups>1?first/groupOut:0,localGroups=groups>1?count/groupOut:1,localChannels=groups>1?localGroups*groupIn:channels;
@@ -115,7 +116,9 @@ export async function runD2prlSpatialConvolution(input,{budget,arena,run,limits,
    requireValue(inputW<=1024&&(tileH-1)*stride+kernel<=1024&&localChannels*inputW*((tileH-1)*stride+kernel)*4<=binding&&count*tileW*tileH*4<=binding,'A native convolution window exceeds the device binding');
    for(let top=0;top<oh;top+=tileH)for(let left=0;left<ow;left+=tileW){
     checkAbort(signal);const h=Math.min(tileH,oh-top),w=Math.min(tileW,ow-left),ih=(h-1)*stride+kernel,iw=(w-1)*stride+kernel,originX=left*stride-padding,originY=top*stride-padding;
-    const owned=allocateOwnedTypedArray(Float32Array,localChannels*ih*iw,{budget,owner:'d2prl',label:'experimental-spatial-convolution-halo'});let result,tileFailed=false,tilePrimary;
+    const owned=reusable
+     ?arena.allocate(Float32Array,localChannels*ih*iw,{signal,zero:false,label:'d2prl:halo'})
+     :allocateOwnedTypedArray(Float32Array,localChannels*ih*iw,{budget,owner:'d2prl',label:'experimental-spatial-convolution-halo'});let result,tileFailed=false,tilePrimary;
     try{
      // Fresh zeroed halo retains the original constant padding. Every in-domain
      // source value is copied exactly; no image rescaling or approximate halo.

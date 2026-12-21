@@ -53,7 +53,7 @@ export async function readVerifiedModelAsset(url, spec, {signal,operation=(_labe
 export function createD2prlModel(options) {
   return withD2prlActivity(options.budget,'d2prl:model-initialization','io',()=>createModel(options));
 }
-async function createModel({budget, model, assetBaseUrl, runtime, backend, maxWorkers,inputSide=448,arithmetic=runtime?.featureArithmetic??'cpu'}) {
+async function createModel({budget,narrowPhone=false, model, assetBaseUrl, runtime, backend, maxWorkers,inputSide=448,arithmetic=runtime?.featureArithmetic??'cpu'}) {
   requireValue(model?.schema === 1 && model.side === 448 && model.iterations === 40 && model.seed === 22 && model.referenceThreads === 8 && model.checkpointSha256 === '2749c7436169ce689deaeb197ce5dae3d1a4533999833928168ec0b0d703df36', 'Pinned native D2PRL model');
   const spatial=d2prlSpatialConfig(inputSide),side=spatial.inputSide;requireValue(['cpu','mps'].includes(arithmetic),'Explicit D2PRL arithmetic required');requireValue(runtime?.featureArithmetic===undefined||runtime.featureArithmetic===arithmetic,'D2PRL feature runtime and model arithmetic differ');
   requireValue(['cpu', 'gpu'].includes(backend) && Number.isInteger(maxWorkers) && maxWorkers >= 1 && maxWorkers <= 64, 'Explicit backend and useful worker ceiling');
@@ -90,7 +90,7 @@ async function createModel({budget, model, assetBaseUrl, runtime, backend, maxWo
     const owned=[];try{for(const spec of specs)owned.push(await read(spec,{signal}));return{values:owned.map(value=>value.data),release(){for(const value of owned)value.release();}};}catch(error){for(const value of owned)value.release();throw error;}
   };
   try {
-    const convolution = guarded(backend === 'cpu' ? createConvolutionCpu({budget,arena, moduleUrl: runtime.convolutionCpuUrl, maxWorkers,operation}) : await createConvolutionGeneralGpu({budget,arena,operation,inputSide:side,arithmetic,retirementPolicy:'ack'}),'convolution');
+    const convolution = guarded(backend === 'cpu' ? createConvolutionCpu({budget,arena, moduleUrl: runtime.convolutionCpuUrl, maxWorkers,operation}) : await createConvolutionGeneralGpu({budget,arena,narrowPhone,operation,inputSide:side,arithmetic,retirementPolicy:'ack'}),'convolution');
     const preparation = guarded(await createPreparation(runtime.preparationFactory, {budget,arena,operation,inputSide:side}),'preparation',['run','runRows'],1), featureMath = guarded(await createFeatureMath(runtime.featureMathFactory, {budget,arena,operation,inputSide:side,arithmetic}),'feature-math',undefined,2), math = guarded(await createNeuralMath(runtime.neuralMathFactory, {budget,arena,operation,inputSide:side,arithmetic}),'neural-math',undefined,3), dlf = guarded(backend==='gpu'?await ownGpu(createDlfGpu({budget,operation,inputSide:side})):await createDlf(runtime.dlfFactory, {budget,arena,operation,inputSide:side}),'dlf',undefined,1);
     const roles = guarded(createBoundedRoles({budget, model: model.roles, modelUrl: new URL(model.roles.modelFile, assetBaseUrl).href, ortUrl: runtime.ortUrl, wasmPath: runtime.ortWasmPath, runtime: runtime.rolesRuntime, runtimeFactoryUrl: runtime.rolesFactoryUrl,inputSide:side}),'roles');
     const descriptorOptions={arena,inputSide:side,convolution,math:featureMath,budget,operation,

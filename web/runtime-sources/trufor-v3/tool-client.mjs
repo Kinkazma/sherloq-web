@@ -10,7 +10,9 @@ export async function createTruforV3ToolClient(options={}) {
   const {modelURL,...clientOptions}=options;
   const configuration=await truforV3Configuration({modelURL});
   let worker,route,credit;
-  const select=routing(surface=>demandV3(surface,configuration.v3),requestNativeWebGpuAdapter);
+  const phone=resolveComputeProfile(clientOptions.computeProfile,clientOptions.resourceHints).workingSet;
+  const paged=phone?.form==='phone' && phone.uncertain;
+  const select=paged ? async ()=>'stream' : routing(surface=>demandV3(surface,configuration.v3),requestNativeWebGpuAdapter);
   const client=await createToolClient({...clientOptions,truforWebGPUOperation:OPERATION,
     m2Projection:surface=>demandV3(surface,configuration.v3),
     usefulWorkCodeIdentity:configuration.v3.codeIdentity,
@@ -22,7 +24,7 @@ export async function createTruforV3ToolClient(options={}) {
       const {workingSet}=resolveComputeProfile(computeProfile,clientOptions.resourceHints);
       const mobile=['phone','tablet'].includes(workingSet?.form);
       worker=await createM2WorkerClient({memoryBudgetBytes,computeProfile,
-        ...(mobile?{resourceHints:{...clientOptions.resourceHints,form:workingSet.form}}:{}),methods:{trufor:{...configuration,v3Route:route,batchModelReuse:clientOptions.batchModelReuse===true}}}, {
+        ...(mobile?{resourceHints:{...clientOptions.resourceHints,form:workingSet.form}}:{}),methods:{trufor:{...configuration,v3Route:route,v3Windowed:paged,batchModelReuse:clientOptions.batchModelReuse===true}}}, {
         workerFactory:()=>new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'}),
       });
       return route==='stream'?protectSession(worker):worker;

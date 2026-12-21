@@ -168,9 +168,9 @@ class AdmissionTests(unittest.TestCase):
         assets = Assets(roots())
         result = audit(assets, self.trace, self.plan.jobs, 'chromium')
         self.assertEqual(result['exitCode'], 0)
-        self.assertEqual(result['byState'], {'verified': 998})
-        self.assertEqual(result['verifiedBytes'], 87729246)
-        self.assertEqual(result['origins'], {'manifest': 868, 'outside-manifest': 130})
+        self.assertEqual(result['byState'], {'verified': 1346})
+        self.assertEqual(result['verifiedBytes'], 91526098)
+        self.assertEqual(result['origins'], {'manifest': 1153, 'outside-manifest': 193})
         self.assertEqual(result['entries'], [])
 
     @unittest.skipUnless(os.environ.get('SHERLOQ_ASSETS'), 'Set SHERLOQ_ASSETS for declaration checks')
@@ -180,14 +180,14 @@ class AdmissionTests(unittest.TestCase):
             self.skipTest('Only the observed subset was restored')
         from plans.catalog import cases
         smoke = declared(assets, [j.row for j in self.plan.jobs])[2]
-        self.assertEqual(smoke['manifestBytes'], 558068969)
-        self.assertEqual(len(smoke['missingManifestEntries']), 2)
-        self.assertEqual(len(smoke['unlistedManifestEntries']), 2)
+        self.assertEqual(smoke['manifestBytes'], 558646340)
+        self.assertEqual(len(smoke['missingManifestEntries']), 0)
+        self.assertEqual(len(smoke['unlistedManifestEntries']), 0)
         batch = compile_plan(read_profile('batch'), source='test')
         scenario = declared(assets, [j.row for j in batch.jobs])[2]
         self.assertEqual(scenario['features'], ['core', 'file.digest', 'file.hex'])
         all_cases = declared(assets, [r for r in cases() if r['runnable']])[2]
-        self.assertEqual(all_cases['manifestBytes'], 11145018697)
+        self.assertEqual(all_cases['manifestBytes'], 11748341749)
         self.assertEqual(all_cases['unmatched'], [])
         self.assertEqual(sorted(all_cases['standalone']), ['m2.trufor-mini2p', 'm2.trufor-v3'])
 

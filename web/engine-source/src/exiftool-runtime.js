@@ -19,7 +19,9 @@ export async function executeExiftool(blob,mode,{pack,wasm,onProgress,captureSou
  const stdout=[],stderr=[];let outputBytes=0,errorBytes=0,perl;
  const collect=(chunks,limit,error=false)=>chunk=>{const bytes=typeof chunk==='string'?new TextEncoder().encode(chunk):chunk;const n=error?(errorBytes+=bytes.byteLength):(outputBytes+=bytes.byteLength);if(n>limit)throw new EngineError('MEMORY_LIMIT','ExifTool output exceeds its bounded report size.');chunks.push(bytes.slice());};
  try{
-  perl=await ZeroPerl.create({fileSystem:fs,env:{PERL5LIB:'/lib',TZ:'UTC'},stdout:collect(stdout,EXIFTOOL_OUTPUT_LIMIT),stderr:collect(stderr,65536,true),fetch:async()=>new Response(wasm)});
+  perl=await ZeroPerl.create({fileSystem:fs,env:{PERL5LIB:'/lib',TZ:'UTC'},stdout:collect(stdout,EXIFTOOL_OUTPUT_LIMIT),stderr:collect(stderr,65536,true),fetch:async()=>({arrayBuffer:async()=>
+   wasm.buffer instanceof ArrayBuffer&&wasm.byteOffset===0&&wasm.byteLength===wasm.buffer.byteLength
+    ?wasm.buffer:new Uint8Array(wasm).buffer})});
   onProgress?.(.35);
   let result;try{result=await perl.runFile('/exiftool',['-config','',...EXIFTOOL_MODES[mode],'/input/source']);perl.flush();}catch(cause){throw sourceFailure??cause;}
   if(sourceFailure)throw sourceFailure;

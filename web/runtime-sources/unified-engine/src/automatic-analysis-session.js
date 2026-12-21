@@ -23,7 +23,7 @@ function keyFor(id,f){return JSON.stringify(id==='d2prl'?[f.d2Minimum]:id==='ela
 /** Lifecycle for real, injected M1–M5 providers sharing the same Budget.
  * run(job,hooks) -> owned raw value; prepare(value,filters,hooks) -> owned
  * {entries,...scientific}. No algorithm is implemented or substituted here. */
-export function createAutomaticAnalysisSession({plan,providers,budget,maxConcurrent=5}) {
+export function createAutomaticAnalysisSession({plan,providers,budget,maxConcurrent=5,beforeGroup}) {
  requireValue(plan?.version===2&&Array.isArray(plan.jobs)&&new Set(plan.jobs.map(j=>j.id)).size===plan.jobs.length&&plan.jobs.every(j=>['patchmatch','sift','forgeryscope','d2prl','ela'].includes(j.id))&&providers&&typeof budget?.reserve==='function'&&Number.isInteger(maxConcurrent)&&maxConcurrent>=1&&maxConcurrent<=5,'Automatic plan, real providers and shared budget required.');
  const controlRelease=budget.reserve(8192+scientificJsonBound(plan)*8);try{plan=structuredClone(plan);}catch(error){controlRelease();throw error;}
  const providerMap=Object.fromEntries(plan.jobs.map(j=>[j.id,providers[j.id]])),controller=new AbortController(),raw=new Map(),cache=new Map(),states=Object.fromEntries(plan.jobs.map(j=>[j.id,j.enabled?'pending':j.state])),errors={},attempts={},pendingErrors={};
@@ -52,6 +52,10 @@ export function createAutomaticAnalysisSession({plan,providers,budget,maxConcurr
    delete pendingErrors[job.id];states[job.id]='running';attempts[job.id]=(attempts[job.id]??0)+1;notify(onState,snapshot());let output;const producer=budget.beginResourceProducer?.(job.id);
    try {
     checkAbort(joined);const provider=providerMap[job.id];if(typeof provider?.run!=='function')throw new EngineError('ENGINE_UNAVAILABLE','Real automatic provider unavailable: '+job.id);
+    if(beforeGroup&&concurrency===1){
+      await beforeGroup(job.id,{signal:joined,onProgress:event=>notify(onProgress,event)});
+      checkAbort(joined);
+    }
     output=await provider.run(structuredClone(job),{plan:structuredClone(plan),budget,signal:joined,concurrency,attempt:attempts[job.id],checkpointKey:checkpointKeys[job.id],onProgress:progress=>{if(joined.aborted)return;if(progress.phase==='resource-draining'){pendingErrors[job.id]={error:progress.error,activeFields:progress.activeFields,completedFields:progress.completedFields};notify(onState,snapshot());}progressFor(job,progress,producer);notify(onProgress,{...progress,group:job.id,attempt:progress.attempt??attempts[job.id],groupAttempt:attempts[job.id]});checkAbort(joined);}});
     checkAbort(joined);markColdStoredResults(output.value);const owned=shared(output);raw.set(job.id,owned);output=null;delete pendingErrors[job.id];states[job.id]='done';recoveryFor(job.id).success();
    } catch(caught) {

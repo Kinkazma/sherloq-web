@@ -149,7 +149,7 @@ export function verifyWpFrame(doc){
         queryVersion:reference.extension,ready:true,requestedHeight:height,stylesheet:dedicated?true:null,
         transport:'local-lab',width});
       const {version,sharedMemory}=doc.rows[index].facts;
-      if(!['0.35','0.35.0'].includes(version)||typeof sharedMemory!=='boolean')return false;
+      if(!['0.36','0.36.0'].includes(version)||typeof sharedMemory!=='boolean')return false;
       for(const phase of ['initial','changed','returned']){
         const language=phase==='changed'?(lang==='fr'?'en':'fr'):lang;
         expect(label+'-'+phase,{framed:true,width,height:measuredHeight,version,lang:language,
