@@ -10,7 +10,7 @@ ip link set lo up
 phase loopback
 mount -t tmpfs -o mode=755,size=16M,nodev,nosuid tmpfs /tmp
 cd /tmp
-mkdir -p usr dev dev/shm tmp run proc app/bin app/qualification app/modules app/browser app/assets etc
+mkdir -p usr dev dev/shm tmp run proc app/bin app/qualification app/node_modules app/browser app/assets etc
 for d in bin lib lib64 sbin; do
     if [ -e "/usr/$d" ]; then ln -s "usr/$d" "$d"; fi
 done
@@ -48,12 +48,13 @@ touch app/bin/node
 phase mounts
 bind_ro "$3" app/bin/node
 bind_ro "$4" app/qualification
-bind_ro "$5" app/modules
+# Node resolves Playwright's sibling dependencies under a node_modules ancestor.
+bind_ro "$5" app/node_modules
 bind_ro "$6" app/browser
 bind_ro "$7" app/assets
 phase dependencies
 exec /usr/sbin/chroot /tmp /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
   --inh-caps=-all --ambient-caps=-all --bounding-set=-all \
   /usr/bin/env -i PATH=/app/bin:/usr/bin:/bin SHERLOQ_ASSETS=/app/assets \
-  PLAYWRIGHT_BROWSERS_PATH=/app/browser SHERLOQ_PLAYWRIGHT=/app/modules/playwright/index.mjs \
+  PLAYWRIGHT_BROWSERS_PATH=/app/browser SHERLOQ_PLAYWRIGHT=/app/node_modules/playwright/index.mjs \
   /usr/bin/python3 -IB /app/qualification/ci/photo_measure.py "$8"

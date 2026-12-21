@@ -10,7 +10,7 @@ from ci.photo_link import require,CONTROL,unpack
 from ci.photo_inputs import STEPS
 
 # The privileged setup has fixed arguments. No value becomes shell source.
-ISOLATOR="aa18d593af4ddf50d5d6b88b0181020320443600ce855b0df651b783f18fa123"
+ISOLATOR="268bb73ac8ffc13f2afa795289d0507e99d87738648e70354eedde510d7bffd6"
 CHECKS=("namespace","loopback","system","devices","mounts","dependencies","interpreter",
         "identity","network","capabilities","readonly","temporary","driver","browser")
 

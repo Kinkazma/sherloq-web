@@ -72,7 +72,7 @@ def confined():
     require(not any(k.startswith(("GITHUB_","ACTIONS_","RUNNER_")) for k in os.environ))
     check("capabilities")
     require(not any(Path(p).exists() for p in ("/home","/root","/opt","/var","/.git")))
-    for location in ("/app/assets","/app/bin/node","/app/qualification","/app/modules","/app/browser"):
+    for location in ("/app/assets","/app/bin/node","/app/qualification","/app/node_modules","/app/browser"):
         require(os.statvfs(location).f_flag & os.ST_RDONLY)
     check("readonly")
     for target in ("/dev/shm","/tmp","/run"):
