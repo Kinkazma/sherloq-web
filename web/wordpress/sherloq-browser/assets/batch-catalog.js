@@ -1,4 +1,4 @@
-import {defaultBackend} from './backend-mode-preferences.js?v=0.33.2';
+import {defaultBackend} from './backend-mode-preferences.js?v=0.35';
 import {isBatchSherloq,normalizeBatchSherloqRecipe} from './batch-sherloq-settings.js?v=0.33.2';
 import {localFeaturePolicy} from './feature-policy.js?v=0.33.2';
 import {toolCatalog,toolFields} from './tool-catalog.js?v=0.33.2';
@@ -7,12 +7,14 @@ import {sparseParameters,sparseViewDefaults,CLASSIC_SIFT,PANELS_SIFT} from './sp
 import defaults from './tool-defaults.js?v=0.33.2';
 import {defaults as classicDefaults} from './settings.js?v=0.33.2';
 import {NEURAL_METHODS} from './neural-clone-ui.js?v=0.33.2';
-import {clipPolygon} from './batch-scope-geometry.js?v=0.33.2';
+import {batchPairRegions,batchPairSelection} from './batch-scope-geometry.js?v=0.33.2';
+export {batchPairRegions,batchPairSelection};
 
 import {isTruForWebGPU} from './trufor-webgpu.js?v=0.34';
 
 const copy=value=>structuredClone(value);
-export const isBatchWholeOriginal=recipe=>isBatchSherloq(recipe)||isTruForWebGPU(recipe?.operation);
+export const isBatchDino=recipe=>recipe?.operation==='m2.dinolizer'||recipe?.operation==='m2.dinolizer-mini';
+export const isBatchWholeOriginal=recipe=>isBatchSherloq(recipe)||isTruForWebGPU(recipe?.operation)||isBatchDino(recipe);
 const groups={recommended:['Adaptés au traitement par lot','Suited to batch processing'],complement:['Analyses complémentaires','Additional analyses'],less:['Moins adaptés — inspection humaine','Less suited — human inspection'],required:['Entrée supplémentaire nécessaire','Additional input required']};
 export const batchGroups=groups;
 // Batch matching separation and displayed group length are distinct controls.
@@ -60,6 +62,10 @@ function describe(id,item){
   inputScope:'whole-image',description:[batchRawInspectionNotice(id,'fr'),batchRawInspectionNotice(id,'en')],
   signal:{},fields:[],
  };
+ if(isBatchDino({operation:id}))return {
+  id,operation:id,...item,backend:'auto',params:{},kind:'view',group:'less',inputScope:'whole-image',
+  description:[batchRawInspectionNotice(id,'fr'),batchRawInspectionNotice(id,'en')],signal:{},fields:[],
+ };
  let kind='view',group='less';
  if(id.startsWith('analysis.')){kind='automatic';group='recommended';}
  else if(id.startsWith('ai.clones.')||id.startsWith('tampering.copyMove.')||id==='m2.forgeryscope'){kind='clones';group='recommended';}
@@ -93,6 +99,8 @@ export function batchTask(recipe,{id,imageId,regions=[],scientificScope}={}){
  recipe=normalizeBatchSherloqRecipe(recipe);localFeaturePolicy.assertTaskAvailable(recipe);
  // Standalone SHERLOQ is explicitly a whole-Original inspection. This does
  // not broaden SHERLOQ equalization inside any other scientific operation.
+ if(isBatchDino(recipe)&&(scientificScope||regions.length))
+  throw Object.assign(Error('DinoLizer analyse uniquement l’image entière.'),{code:'SOURCE_SCOPE_UNSUPPORTED'});
  if(isTruForWebGPU(recipe.operation)){
   if(scientificScope||regions.length)throw Object.assign(Error('TruFor WebGPU analyse uniquement l’image entière.'),{code:'SOURCE_SCOPE_UNSUPPORTED'});
   return {id,imageId,operation:recipe.operation,params:{},backend:'webgpu'};
@@ -287,6 +295,9 @@ export function batchRitaFullFrameScope(scope){
  });
 }
 export function batchRawInspectionNotice(operation,language='fr'){
+ if(isBatchDino({operation}))return language==='fr'
+  ?'Image originale entière, sans vote automatique. Les sélections partielles ne sont pas prises en charge.'
+  :'Whole original image, without automatic voting. Partial selections are not supported.';
  if(isTruForWebGPU(operation))return language==='fr'
   ?'WebGPU sur l’image originale entière. Les zones et les exclusions ne s’appliquent pas à cette sortie, qui ne compte pas dans le tri automatique.'
   :'WebGPU on the whole original image. Regions and exclusions do not apply to this output, which does not count towards automatic flagging.';
@@ -313,26 +324,6 @@ export function batchScopeSupport(recipe,scope,output,validationOptions){
 export const recipeKey=recipe=>{recipe=normalizeBatchSherloqRecipe(recipe);return JSON.stringify([recipe.operation,recipe.params,recipe.backend??defaultBackend(recipe.operation,recipe.params),batchRecipeView(recipe)??null]);};
 export const catalogRecipe=id=>{const entry=batchCatalog.find(x=>x.id===id);if(!entry)throw Error('Unknown batch tool');return normalizeBatchSherloqRecipe({...entry,params:copy(entry.params),signal:copy(entry.signal),...(entry.view?{view:copy(entry.view)}:{})});};
 
-export function batchPairRegions(regions,{width,height,scientificScope}={}){
- const invalid=message=>{throw Object.assign(Error(message),{code:'BATCH_PAIR_REQUIRED',details:{requiredRegions:2,width,height}});};
- if(!Array.isArray(regions)||regions.length!==2)invalid('EfficientLoFTR nécessite exactement deux rectangles distincts. Préparez la paire dans Images.');
- const pair=regions.map(r=>{
-  if(!r||r.envelope||![r.x0,r.y0,r.x1,r.y1].every(Number.isSafeInteger)||r.x0<0||r.y0<0||r.x1-r.x0<8||r.y1-r.y0<8||width!==undefined&&r.x1>width||height!==undefined&&r.y1>height)invalid('Paire EfficientLoFTR invalide : deux rectangles réels de 8 pixels minimum, à l’intérieur de l’image, sans enveloppe.');
-  return {x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1};
- });
- if(JSON.stringify(pair[0])===JSON.stringify(pair[1]))invalid('Les deux rectangles EfficientLoFTR doivent être distincts.');
- if(scientificScope){
-  const intersection=(poly,r)=>{const clipped=clipPolygon(poly.map(([x,y])=>[x-r.x0,y-r.y0]),r.x1-r.x0,r.y1-r.y0);return clipped.length>0;};
-  const polygon=r=>r.polygon??[[r.x0,r.y0],[r.x1,r.y0],[r.x1,r.y1],[r.x0,r.y1]];
-  const graphs=(scientificScope.panels?.panels??[]).filter(p=>p.policyHint==='non-acquisition'||['Graphs','Flow Cytometry'].includes(p.label)).map(p=>polygon({x0:p.rectangle[0],y0:p.rectangle[1],x1:p.rectangle[2],y1:p.rectangle[3]}));
-  for(const r of pair){if(!scientificScope.regions.some(acquisition=>intersection(polygon(acquisition),r)))invalid('Chaque rectangle EfficientLoFTR doit couvrir une acquisition réelle préparée.');if(graphs.some(graph=>intersection(graph,r)))invalid('Une paire EfficientLoFTR ne peut pas inclure un panneau de graphique ou de schéma.');}
- }
- return pair;
-}
-export function batchPairSelection(image,regions,source='manual'){
- if(!['manual','detected','selected-panels'].includes(source)||typeof image.hash!=='string')throw Object.assign(Error('Identité de paire invalide.'),{code:'BATCH_PAIR_REQUIRED'});
- return {pixelHash:image.hash,width:image.width,height:image.height,source,regions:batchPairRegions(regions,{width:image.width,height:image.height,scientificScope:image.preparation})};
-}
 export function restoredBatchPair(image){
  if(image.pairCleared)return null;
  const value=image.pairSelection??image.restored?.configuration?.pairSelections?.[image.hash];
@@ -345,7 +336,7 @@ export function imageScore(runs){
  const successful=runs.filter(x=>x.status==='done'||x.status==='partial');
  const clones=Math.max(0,...successful.map(x=>x.cloneMaximum??0));
  const additional=new Set([...successful.filter(x=>x.kind!=='clones'&&x.kind!=='automatic'&&x.positive).map(x=>x.operation==='ela.biomes'?'ela.biomes':x.methodKey??x.toolId),...successful.flatMap(x=>x.additionalMethods??[])]).size;
- return {clones,additional,total:clones+additional,incomplete:runs.some(x=>['error','cancelled','partial'].includes(x.status))};
+ return {clones,additional,total:clones+additional,incomplete:runs.some(x=>['error','cancelled','partial','skipped'].includes(x.status))};
 }
 export function studyScores(studies,images,{threshold=1,basis='clones'}={}){
  if(!Number.isInteger(threshold)||threshold<1||!['clones','total'].includes(basis))throw Error('Invalid batch threshold');

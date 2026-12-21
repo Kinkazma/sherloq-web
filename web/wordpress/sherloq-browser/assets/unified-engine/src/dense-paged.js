@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {acknowledgeDenseRetirement,onceDenseRetirement,retireDenseOwners,countedDenseOwner,denseConstructionOwner,cleanupDenseOwners} from './dense-owner-retirement.js';
 import {wasmRange,byteView,closeMemoryRanges} from './memory-range.js';
 // Native global traversal with bounded caches and externally stored planes.
@@ -13,7 +13,7 @@ import {serializeDenseError} from './dense-memory-error.js';
 import {denseWriteBatchBytes} from './dense-write-batch.js';
 export async function runPagedDenseField({first,second=first,mask,width,height,dimensions=12,axes=null}, {
  budget,temporarySession,getTemporarySession,storage='auto',pageBytes=4096,cachePages,
- residentPool,residentSiftBounds,pagedSiftBounds,initialBatchPixels,workspaceBytes,parallelism=1,maxParallelism=parallelism,acquireCpu,recoverMemory,releaseWorkspace,fieldWorkerFactory,distanceBatch,reserveGpuStaging,reuseGpuTransport=false,readCache,inputBarrier,inputReaders,reverseWindowPixels,minimum=5,radius=600,iterations=8,compare=false,seed=729,gap=[0,0],signal,onProgress,onRetirementOwner
+ brokerSift=false,residentPool,residentSiftBounds,pagedSiftBounds,initialBatchPixels,workspaceBytes,parallelism=1,maxParallelism=parallelism,acquireCpu,recoverMemory,releaseWorkspace,fieldWorkerFactory,distanceBatch,reserveGpuStaging,reuseGpuTransport=false,readCache,inputBarrier,inputReaders,reverseWindowPixels,minimum=5,radius=600,iterations=8,compare=false,seed=729,gap=[0,0],signal,onProgress,onRetirementOwner
 }={}){
  const n=width*height,compact=first?.kind==='compact-sift';if(compact)dimensions=128;
  requireValue(Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>0&&height>0&&n<=0x7fffffff&&[12,128].includes(dimensions),'Invalid paged dense shape.');
@@ -48,9 +48,14 @@ export async function runPagedDenseField({first,second=first,mask,width,height,d
  // This capacity belongs to the kernel envelope, alongside its Wasm heap.
  const transportBytesPerKernel=parallel?lengths.reduce((sum,length)=>sum+Math.min(64*1024,length)*3,0):0;
  const writeBatchBytes=parallel?denseWriteBatchBytes(pageBytes):0;
- const minimumKernelBytes=baseMinimumKernelBytes+gpuNativeBytes+transportBytesPerKernel+writeBatchBytes,initialWorkers=parallel?Math.max(1,Math.min(maxParallelism,Math.floor((totalAllowance-poolBytes)/minimumKernelBytes))):1;
+ const minimumKernelBytes=baseMinimumKernelBytes+gpuNativeBytes+transportBytesPerKernel+writeBatchBytes;
+ const siftPlan=parallel&&compact&&brokerSift&&cachePages===undefined&&initialBatchPixels===undefined
+   ?siftTargetPlan(second,totalAllowance-poolBytes,minimumKernelBytes,parallelism,maxParallelism,
+     {lengths,pageBytes,n,poolBytes,overhead:bootstrapStaging+gpuNativeBytes+transportBytesPerKernel+writeBatchBytes}):undefined;
+ if(siftPlan)maxParallelism=siftPlan.count;
+ const initialWorkers=parallel?Math.max(1,Math.min(maxParallelism,Math.floor((totalAllowance-poolBytes)/minimumKernelBytes))):1;
  const kernelBytes=parallel?Math.min(DENSE_PAGED_WORKSPACE_BYTES,Math.floor((totalAllowance-poolBytes)/initialWorkers)):0;
- const availableBytes=parallel?kernelBytes-bootstrapStaging-gpuNativeBytes-transportBytesPerKernel-writeBatchBytes:totalAllowance;
+ const availableBytes=parallel?kernelBytes-bootstrapStaging-gpuNativeBytes-transportBytesPerKernel-writeBatchBytes-(siftPlan?.bytes??0):totalAllowance;
  residentSiftBounds??=!!boundBytes&&boundBytes<=Math.min(512*1024**2,(Math.min(DENSE_PAGED_WORKSPACE_BYTES,availableBytes)-16*1024**2-residentPoolBytes)*.45);
  requireValue(typeof residentSiftBounds==='boolean'&&(!residentSiftBounds||boundBytes>0),'Invalid resident SIFT bounds.');
  const residentSiftBoundsBytes=residentSiftBounds?boundBytes:0;
@@ -59,7 +64,7 @@ export async function runPagedDenseField({first,second=first,mask,width,height,d
  if(automaticBounds&&pagedSiftBounds&&second.hist.byteLength<=memory.cachePages*pageBytes){pagedSiftBounds=false;lengths[16]=0;memory=plan();}
  ({cachePages,initialBatchPixels}=memory);const {cacheBytes,initialCachePages,initialCacheBytes,batchBytes,workspaceBytes:workspace}=memory;
  checkAbort(signal);const reservationBytes=parallel?kernelBytes*initialWorkers+poolBytes:workspace,owned=[];let m,heap,errorPointer,countPointer,metadataPointer,weightsPointer,metadata,weights,parallelMetrics,parallelCleanup,parallelReservationOwned=false,success=false,failed=false,primary;const owner=denseConstructionOwner(owned,{onRetirementOwner},async()=>{await acknowledgeDenseRetirement(()=>parallelCleanup?.dispose());await retireDenseOwners(owned);}),release=budget.reserve(reservationBytes);
- const metrics={workspaceBytes:workspace,initialBatchPixels,batchBytes,residentPool,residentPoolBytes,residentSiftBoundsBytes,pagedSiftBounds,cacheBytes,pageBytes,cachePages,initialCachePages,initialCacheBytes,cachePolicy:'reuse-after-initialization',reads:0,writes:0,readBytes:0,writeBytes:0,heapBytes:0};
+ const metrics={siftReservationBytes:siftPlan?.bytes??0,workspaceBytes:workspace,initialBatchPixels,batchBytes,residentPool,residentPoolBytes,residentSiftBoundsBytes,pagedSiftBounds,cacheBytes,pageBytes,cachePages,initialCachePages,initialCacheBytes,cachePolicy:'reuse-after-initialization',reads:0,writes:0,readBytes:0,writeBytes:0,heapBytes:0};
  const allocate=async bytes=>{const s=await createSegmentedBytes(bytes,{budget,temporarySession,getTemporarySession,storage,shared:true,signal,owner:'patchmatch',label:'dense-field-plane'});owned.push(s);return s;};
  try{
   const targets=await allocate(n*4),distancesSquared=await allocate(n*4),pool0=await allocate(residentPool?0:n*4),pool1=await allocate(residentPool?0:n*4);
@@ -75,7 +80,7 @@ export async function runPagedDenseField({first,second=first,mask,width,height,d
    if(compact){metadata=new Int32Array([first,second].flatMap(f=>[f.width,f.height,f.patch,f.offset,f.viewWidth,+f.mirror,+f.quarter,1]));metadata[15]=1+(residentSiftBounds?2:0)+(pagedSiftBounds?4:0);weights=new Float32Array([...first.weights,...second.weights]);}
    const values=[width,height,dimensions,+compare,minimum,radius,iterations,seed,...gap,+!!axes,pageBytes,initialCachePages,0,0,0,0,+residentPool,initialBatchPixels,cachePages,1,reverseCapacity,+symmetric];
    const {runParallelDenseField}=await import('./dense-field-parallel.js');
-   parallelMetrics=await runParallelDenseField({values,stores,metadata,weights,distanceBatch,reserveGpuStaging,reuseGpuTransport,gpuBatchPixels,transportBytesPerKernel,bootstrapStaging,budget,kernelBytes,initialWorkers,maximum:maxParallelism,acquireCpu,recoverMemory,releaseWorkspace,releaseInitialWorkspace:bytes=>release.split(bytes)(),signal,onProgress,workerFactory:fieldWorkerFactory,readCache,inputBarrier,inputReaders,cachePages,validateCachePages:pages=>planDensePageMemory({lengths,pageBytes,availableBytes:kernelBytes-bootstrapStaging-gpuNativeBytes-transportBytesPerKernel,residentBytes:poolBytes,n,dimensions,cachePages:pages,initialBatchPixels:0}),bootBytes:poolBytes,onRetirementOwner:cleanup=>{parallelCleanup=cleanup;cleanup.adoptReservation(release);parallelReservationOwned=true;return()=>{if(parallelCleanup===cleanup)parallelCleanup=null;};}});
+   parallelMetrics=await runParallelDenseField({siftPlan,values,stores,metadata,weights,distanceBatch,reserveGpuStaging,reuseGpuTransport,gpuBatchPixels,transportBytesPerKernel,bootstrapStaging,budget,kernelBytes,initialWorkers,maximum:maxParallelism,acquireCpu,recoverMemory,releaseWorkspace,releaseInitialWorkspace:bytes=>release.split(bytes)(),signal,onProgress,workerFactory:fieldWorkerFactory,readCache,inputBarrier,inputReaders,cachePages,validateCachePages:pages=>planDensePageMemory({lengths,pageBytes,availableBytes,residentBytes:poolBytes,n,dimensions,cachePages:pages,initialBatchPixels:0}),bootBytes:poolBytes,onRetirementOwner:cleanup=>{parallelCleanup=cleanup;cleanup.adoptReservation(release);parallelReservationOwned=true;return()=>{if(parallelCleanup===cleanup)parallelCleanup=null;};}});
   }else{
   const {default:create}=await import('../vendor/dense-paged/dense-paged.js');
   heap=createDensePagedHeap(budget,parallel?kernelBytes:workspace);m=await create({wasmMemory:heap.memory});m.distanceBatch=typeof distanceBatch==='function'?job=>{const ranges=['queryDescriptors','candidateDescriptors','best'].map(key=>wasmRange(m,job[key].byteOffset,job[key].byteLength)),{pairCount,dimensions,distanceDimensions}=job;return Promise.resolve().then(()=>{const [queryDescriptors,candidateDescriptors,best]=ranges.map(range=>{const bytes=byteView(range);return new Float32Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/4);});return distanceBatch({pairCount,dimensions,distanceDimensions,queryDescriptors,candidateDescriptors,best});});}:undefined;let lastYield=performance.now();
@@ -131,4 +136,26 @@ export async function runPagedDenseField({first,second=first,mask,width,height,d
   if(m){closeMemoryRanges(m);if(errorPointer)m._free(errorPointer);if(countPointer)m._free(countPointer);if(metadataPointer)m._free(metadataPointer);if(weightsPointer)m._free(weightsPointer);m.pageIO=null;m.checkpoint=null;}
   try{if(!success)await cleanupDenseOwners(()=>owner.dispose(),{failed,primary});}finally{heap?.dispose();if(!parallelReservationOwned)release();}
  }
+}
+
+// Reuse part of the existing workspace only when descriptor reads go through
+// asynchronous message ports. Keep CPU grants and WASM caches unchanged for
+// shared buffers, synchronous files, explicit cache sizes and large fields.
+function siftTargetPlan(second,available,minimum,parallelism,maxParallelism,layout){
+ const sizes={1:second.hist.byteLength,10:second.norms.byteLength};
+ if(second.quarter)sizes[12]=second.turns.byteLength;
+ const ids=Object.keys(sizes).map(Number);
+ const bytes=ids.reduce((sum,id)=>sum+sizes[id]+Math.ceil(sizes[id]/65536),0);
+ if(bytes>64*1024**2||minimum+bytes>DENSE_PAGED_WORKSPACE_BYTES)return;
+ const count=Math.min(maxParallelism,Math.floor(available/(minimum+bytes)));
+ if(count<parallelism)return;
+ // A compact field already resident in both native phases has no repeated
+ // random message reads to remove. Preserve the original grant and growth.
+ const original=Math.min(maxParallelism,Math.floor(available/minimum));
+ const {lengths,pageBytes,n,poolBytes,overhead}=layout;
+ const native=planDensePageMemory({lengths,pageBytes,n,dimensions:128,residentBytes:poolBytes,
+  availableBytes:Math.min(DENSE_PAGED_WORKSPACE_BYTES,Math.floor(available/original))-overhead});
+ const pages=Math.min(native.cachePages,native.initialCachePages);
+ if(ids.every(id=>sizes[id]<=pageBytes*(id===1?pages:Math.ceil(pages/8))))return;
+ return {ids,sizes,bytes,count:count===original?maxParallelism:count};
 }

@@ -1,4 +1,93 @@
-import {defaultBackend} from './backend-mode-preferences.js?v=0.33.2';
+import {independentPhoneWorker} from './unified-engine/src/phone-page.js';
+import {createWorkerEngine} from './unified-engine/src/worker-client.js';
+import {resolveComputeProfile,workerAllowance} from './unified-engine/src/profiles.js';
+import {createBatchDiagnostics, batchFailureLimit} from './batch-errors.js?v=0.35';
+import {readBootstrapBytes} from './bootstrap-metadata.js?v=0.33.2';
+
+// A newer worker can still serve the old inventory to this specific window.
+// The worker URL alone identifies the default, not the mounted client's edition.
+function batchClientManifest(worker){
+ return new Promise(resolve=>{
+  const {port1,port2}=new MessageChannel();
+  const finish=value=>{clearTimeout(timer);port1.close();resolve(value);};
+  const timer=setTimeout(()=>finish(null),5000);
+  port1.onmessage=event=>finish(event.data?.manifest);
+  port1.onmessageerror=()=>finish(null);
+  try{worker.postMessage({type:'dependency-identity'},[port2]);}
+  catch{port2.close();finish(null);}
+ });
+}
+
+// Never adopt a different edition in an already mounted module. A missing
+// receipt still allows fresh work, but cannot certify any archived results.
+let mountedBatchManifest,verifiedBatchEdition,checkingBatchEdition;
+function batchController(){
+ try{return globalThis.navigator?.serviceWorker?.controller??null;}
+ catch{return undefined;}
+}
+function currentBatchManifest(receipt){
+ return receipt&&receipt.controller===batchController()?receipt.manifest:null;
+}
+function sameBatchEdition(engine){
+ const current=currentBatchManifest(verifiedBatchEdition);
+ return !!current&&engine?.dependencyManifest===current;
+}
+async function batchEditionAt(controller){
+ try{
+  if(controller===undefined)return null;
+  const url=new URL('./dependency-config.json?v=0.33.2',import.meta.url);
+  const bytes=await readBootstrapBytes(url,{maxBytes:65536,timeoutMs:5000});
+  const config=JSON.parse(new TextDecoder().decode(bytes)),manifest=config?.manifest;
+  if(config?.schema!=='sherloq.dependency-config/1'||typeof manifest!=='string'||
+     !/^[a-f0-9]{64}$/.test(manifest)||mountedBatchManifest&&mountedBatchManifest!==manifest)return null;
+  let pinned=false;
+  if(controller){
+   const script=new URL(controller.scriptURL);
+   if(script.origin!==url.origin)return null;
+   if(script.pathname===new URL('./dependency-sw.js',url).pathname){
+    if(await batchClientManifest(controller)!==manifest)return null;
+    pinned=true;
+   }else if(!config.offline||!script.pathname.endsWith('/offline-browser-sw.js'))return null;
+  }
+  if(batchController()!==controller)return null;
+  mountedBatchManifest??=manifest;
+  return {controller,manifest,pinned};
+ }catch{return null;}
+}
+
+// Warm up only when creating a runner. Share an in-flight lookup and keep
+// a successful worker binding for its lifetime. A bare host has no worker
+// pinning resources to a client, so recheck its metadata on the next run.
+function readBatchEdition(){
+ const controller=batchController();
+ if(verifiedBatchEdition?.pinned&&verifiedBatchEdition.controller===controller)return verifiedBatchEdition;
+ if(checkingBatchEdition)return checkingBatchEdition;
+ checkingBatchEdition=batchEditionAt(controller).then(receipt=>{
+  verifiedBatchEdition=receipt;
+  return receipt;
+ }).finally(()=>{checkingBatchEdition=null;});
+ return checkingBatchEdition;
+}
+
+const batchEngine=options=>createWorkerEngine({...options,batchModelReuse:true});
+// Only SPAI has two consecutive graph pools that displace each other in
+// the default budget. Charge the second pool against the selected profile.
+const passBudget=4*1024**3,spaiAggregatorBytes=1815029294;
+export function batchCompositeOptions(computeProfile,evidence,hints){
+ const plan=resolveComputeProfile(computeProfile,hints);
+ const used=evidence?.total?.()??0;
+ const memoryBudgetBytes=Math.min(passBudget,workerAllowance(plan))-used;
+ if(!Number.isSafeInteger(used)||used<0||memoryBudgetBytes<=0)
+  throw Object.assign(Error('Crédit du lot indisponible pour Composite.'),{code:'MEMORY_LIMIT'});
+ return {computeProfile,memoryBudgetBytes,resourceHints:plan.hints};
+}
+export function batchModelBudget(operation,profile,hints){
+ const plan=resolveComputeProfile(profile,hints);
+ if(plan.workingSet?.form==='phone')return workerAllowance(plan,passBudget);
+ if(operation!=='ai.generation.spai')return passBudget;
+ return Math.min(passBudget+spaiAggregatorBytes,Math.max(passBudget,plan.memoryBudgetBytes));
+}
+import {defaultBackend} from './backend-mode-preferences.js?v=0.35';
 import {isBatchSherloq,normalizeBatchSherloqRecipe} from './batch-sherloq-settings.js?v=0.33.2';
 import {legacyBatchPixelDomain,LEGACY_BATCH_PIXEL_DOMAIN_VERSION} from './legacy-batch-pixel-domain.js?v=0.33.2';
 import {originalBatchTaskDomain} from './original-source-regions-batch.js?v=0.33.2';
@@ -8,16 +97,16 @@ import {createToolClient} from './tool-client.js?v=0.33.2';
 import {isTruForWebGPU,createTruForWorkspaceClient} from './trufor-webgpu.js?v=0.34';
 import {createAutomaticClient} from './automatic-client.js?v=0.33.2';
 import {createCompositeClient} from './composite-client.js?v=0.33.2';
-import {batchTask,batchRecipeView,recipeKey,imageScore,studyScores,catalogRecipe,batchCatalog,batchPairSelection,restoredBatchPair,assertBatchScientificScope,batchScopeSupport,isBatchWholeOriginal} from './batch-catalog.js?v=0.34';
+import {batchTask,batchRecipeView,recipeKey,imageScore,studyScores,catalogRecipe,batchCatalog,batchPairSelection,restoredBatchPair,assertBatchScientificScope,batchScopeSupport,isBatchWholeOriginal,isBatchDino} from './batch-catalog.js?v=0.35';
 import {serializeEngineError,createCooperator} from './unified-engine/src/errors.js';
-import {evidenceContext,cloneEvidence,mapEvidence,regionEvidence,compactEvidence} from './batch-evidence.js?v=0.33.2';
-import {nextFrame,safeName} from './batch-import.js?v=0.33.2';
+import {evidenceContext,cloneEvidence,mapEvidence,regionEvidence,compactEvidence} from './batch-evidence.js?v=0.35';
+import {nextFrame,safeName} from './batch-import.js?v=0.35';
 import {detectedRectangles} from './sparse-controls.js?v=0.33.2';
 import {neuralDisplays} from './neural-clone-ui.js?v=0.33.2';
 import {rectangleComplement,offsetPolygons,rectanglePolygon} from './batch-scope-geometry.js?v=0.33.2';
 import {renderBatchCorroboration} from './batch-corroboration-export.js?v=0.33.2';
 import {archiveBatchAttempt} from './batch-restoration.js?v=0.33.2';
-import {BATCH_RESUME_SCHEMA,BATCH_RESUME_PLAN_SCHEMA,batchResumeKey,batchResumeImageCompatible,batchPlannedIdentity,batchResumePlan,batchResumePlanCompatible,batchScientificSignature,resumableBatchRun,batchBlobSha256,saveBatchRunEvidence,restoreBatchRunEvidence} from './batch-run-resume.js?v=0.33.2';
+import {currentBatchImages,BATCH_RESUME_SCHEMA,BATCH_RESUME_PLAN_SCHEMA,batchResumeKey,batchResumeImageCompatible,batchPlannedIdentity,batchResumePlan,batchResumePlanCompatible,batchScientificSignature,resumableBatchRun,batchBlobSha256,saveBatchRunEvidence,restoreBatchRunEvidence} from './batch-run-resume.js?v=0.33.2';
 
 const check=signal=>signal?.throwIfAborted();
 // Every retained evidence owner must acknowledge retirement before its context closes.
@@ -29,6 +118,8 @@ async function retireEvidence(owners,failure,hasFailure=failure!==undefined){
 }
 export const BATCH_DISPLAY_POLICY=Object.freeze({schema:'sherloq.batch-final-display/1',version:1,singleCloneMethod:'biomes',multipleCloneMethods:'corroboration',minimumMethods:2,biomesOnly:true});
 const polygon=r=>[[r.x0,r.y0],[r.x1-1,r.y0],[r.x1-1,r.y1-1],[r.x0,r.y1-1]];
+const singleBatchNpz=recipe=>['clones','map','ela','regions'].includes(recipe.kind)&&recipe.operation!=='tampering.copyMove.brisk'&&recipe.operation!=='tampering.copyMove.akaze'&&recipe.operation!=='tampering.copyMove.orb';
+const incompleteOutput=output=>output.status==='partial'||!!output.partial;
 const dataBlob=value=>new Blob([JSON.stringify(value,null,2)],{type:'application/json'});
 const wholeOriginalOnly=recipes=>recipes.length>0&&recipes.every(isBatchWholeOriginal);
 // The ignored selection may change while this inspection runs. The encoded
@@ -51,8 +142,9 @@ export async function displayBlob(client,descriptor,signal){
  try{for(let y=0;y<descriptor.height;y+=32){check(signal);const rows=Math.min(32,descriptor.height-y),pixels=await client.readWindow(descriptor,{x:0,y,width:descriptor.width,height:rows});check(signal);const rgba=ctx.createImageData(pixels.width,pixels.height);for(let i=0;i<pixels.width*pixels.height;i++){rgba.data[i*4]=pixels.data[i*3];rgba.data[i*4+1]=pixels.data[i*3+1];rgba.data[i*4+2]=pixels.data[i*3+2];rgba.data[i*4+3]=255;}ctx.putImageData(rgba,0,y);await cooperate();check(signal);}const output=await canvas.convertToBlob({type:'image/png'});check(signal);return output;}finally{canvas.width=canvas.height=1;}
 }
 export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},toolFactory=createToolClient,truforFactory=createTruForWorkspaceClient,automaticFactory=createAutomaticClient,scientificFiltering=true,corroborationRenderer=renderBatchCorroboration,evidenceFactory=evidenceContext,evidenceSaver=saveBatchRunEvidence,evidenceRestorer=restoreBatchRunEvidence}={}){
+ void readBatchEdition();
  let tool,toolOperation,automatic,composite,controller,pairController,context,automaticSourceBlob,runCompletion,pairCompletion,preparedInput,toolSourceBlob,toolMedianBlob,ownerRetirement;
- async function put(artifacts,path,output){try{await artifacts.set(path,output.blob??output);return path;}finally{await output.cleanup?.();}}
+ async function put(artifacts,path,output,committed){try{await artifacts.set(path,output.blob??output);committed?.();return path;}finally{await output.cleanup?.();}}
  function event(value){onProgress(value);}
  const profile=()=>typeof computeProfile==='function'?computeProfile():computeProfile;
  async function retireTool(owner){
@@ -64,18 +156,18 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
   const candidate=isTruForWebGPU(operation)?operation:undefined;
   if(tool&&toolOperation!==candidate)await retireTool(tool);
   if(!tool){
-   const options={computeProfile:profile(),memoryBudgetBytes:4*1024**3,m2MemoryBudgetBytes:2*1024**3,onProgress:e=>event({phase:'kernel',detail:e}),onInvalidated:()=>{toolSourceBlob=toolMedianBlob=null;}};
+   const options={engineFactory:batchEngine,batchModelReuse:true,computeProfile:profile(),memoryBudgetBytes:batchModelBudget(operation,profile()),m2MemoryBudgetBytes:2*1024**3,onProgress:e=>event({phase:'kernel',detail:e}),onInvalidated:()=>{toolSourceBlob=toolMedianBlob=null;}};
    tool=await (candidate?truforFactory(candidate,options):toolFactory(options));
    toolOperation=candidate;
   }
   return tool;
  }
- async function getAutomatic(){return automatic??=await automaticFactory({computeProfile:profile(),memoryBudgetBytes:4*1024**3,retainMasks:true,onProgress:e=>event({phase:'kernel',detail:e})});}
+ async function getAutomatic(){return automatic??=await automaticFactory({engineFactory:batchEngine,computeProfile:profile(),memoryBudgetBytes:batchModelBudget(null,profile()),retainMasks:true,onProgress:e=>event({phase:'kernel',detail:e})});}
  // Keep the existing owners strongly reachable until their disposal ACK.
  // A rejected retirement can be retried by clear() or before a subsequent run.
- async function retireOwners(){
+ async function retireOwners(keepContext=false){
   if(ownerRetirement)return ownerRetirement;
-  const owners=[['context',context],['tool',tool],['automatic',automatic],['composite',composite]];
+  const owners=[['context',keepContext?null:context],['tool',tool],['automatic',automatic],['composite',composite]];
   const task=(async()=>{const results=await Promise.all(owners.map(([kind,owner])=>Promise.resolve().then(async()=>{if(!owner)return {failed:false};try{if(kind==='tool'){await retireTool(owner);return {failed:false};}const ack=await owner.dispose();if(ack===0||ack===false)throw Object.assign(Error('Le propriétaire du lot refuse son retrait.'),{code:'BATCH_RETIREMENT_NACK',details:{owner:kind}});if(kind==='context'&&context===owner)context=null;else if(kind==='automatic'&&automatic===owner){automatic=null;automaticSourceBlob=null;}else if(kind==='composite'&&composite===owner)composite=null;return {failed:false};}catch(error){return {failed:true,error};}})));const failure=results.find(result=>result.failed);if(failure)throw failure.error;})();
   ownerRetirement=task.finally(()=>{ownerRetirement=null;});return ownerRetirement;
  }
@@ -96,18 +188,46 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
   if(!selection&&candidates.length===2){selection=image.pairSelection=batchPairSelection(image,candidates,'detected');image.pairCleared=false;}
   return {candidates,selection};
  }
- async function execute(image,recipe,artifacts,options,signal){
-  check(signal);localFeaturePolicy.assertTaskAvailable(recipe);const wholeImage=isBatchWholeOriginal(recipe),path='resultats/'+image.id+'/'+safeName(recipe.id),run={toolId:recipe.id,title:recipe.fr,operation:recipe.operation,kind:recipe.kind,methodKey:recipeKey(recipe),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),params:structuredClone(recipe.params),signal:structuredClone(recipe.signal),...(recipe.view!==undefined?{view:structuredClone(recipe.view)}:{}),status:'running',files:[]};image.runs.push(run);event({phase:'tool',image,recipe,run});let owner,entries;
+ // Explicit user selections and imported source ceilings must survive a whole-image request.
+ // Resolve once per image, before any completed run can be reused.
+ async function checkDinoScope(image,recipe,signal){
+  const scope=image.preparation;
+  if(scope?.sourceRegionDomain||image.originalSourceRegions||scope?.originalSourceRegions){
+   await originalBatchTaskDomain(image,recipe.operation);
+  }else if(scope?.manual||scope?.text?.review?.actor==='human'||scope?.sourceRegionCeiling||image.sourceRegionCeiling){
+   const descriptor=await compileBatchPreparedInputDomain(image,{signal});
+   await admitBatchPreparedInputDomain(descriptor,recipe.operation,{signal});
+  }
+ }
+ async function execute(image,recipe,artifacts,options,signal,dinoScopeError){
+  check(signal);const wholeImage=isBatchWholeOriginal(recipe),path='resultats/'+image.id+'/'+safeName(recipe.id),run={toolId:recipe.id,title:recipe.fr,operation:recipe.operation,kind:recipe.kind,methodKey:recipeKey(recipe),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),params:structuredClone(recipe.params),signal:structuredClone(recipe.signal),...(recipe.view!==undefined?{view:structuredClone(recipe.view)}:{}),status:'running',files:[]};image.runs.push(run);event({phase:'tool',image,recipe,run});let owner,entries;
+  let pendingJson=false;
+  async function restoreJson(){
+   // A committed export remains valid even when releasing its loan fails.
+   const file=path+'.json';
+   try{
+    if(!signal.aborted)await put(artifacts,file,await owner.export('json'),()=>{pendingJson=false;});
+   }finally{
+    if(pendingJson){
+     pendingJson=false;
+     run.files.splice(run.files.indexOf(file),1);
+     try{await artifacts.delete(file);}
+     catch(cleanup){run.jsonRemovalError=serializeEngineError(cleanup,'BATCH_CLEANUP_ERROR');}
+    }
+   }
+  }
   try{
+   localFeaturePolicy.assertTaskAvailable(recipe);
+   if(dinoScopeError&&isBatchDino(recipe))throw dinoScopeError;
    const scope=scientificFiltering&&!wholeImage?assertBatchScientificScope(image):undefined,current=wholeImage?captureBatchWholeOriginal(image,{signal}):captureBatchPreparedInput(image,{signal}),signalImage=wholeImage?wholeOriginalEvidenceImage(image):scope?image:{...image,preparation:undefined};
    let domainCapabilities,sourceRegionDomain=null,legacyInput=false;
    if(wholeImage){
     run.inputScope='whole-image';run.sourceRegionInputOrigin='whole-original-image';run.requestedSelectionNotApplied=!!(image.preparation||image.originalSourceRegions||image.sourceRegionCeiling);
     run.scopeSupport={...batchScopeSupport(recipe),requestedSelectionNotApplied:run.requestedSelectionNotApplied};
    }else{
-    if(['detail.wavelets','noise.blocking'].includes(recipe.operation)||image.preparation?.sourceRegionDomain&&recipe.operation!=='composite'){owner=recipe.kind==='automatic'?await getAutomatic():await getTool();domainCapabilities=(await owner.capabilities()).sourceRegions;check(signal);}
+    if(['detail.wavelets','noise.blocking'].includes(recipe.operation)||image.preparation?.sourceRegionDomain&&recipe.operation!=='composite'){owner=recipe.kind==='automatic'?await getAutomatic():await getTool(recipe.operation);domainCapabilities=(await owner.capabilities()).sourceRegions;check(signal);}
     sourceRegionDomain=await originalBatchTaskDomain(image,recipe.operation,{capabilities:domainCapabilities,params:recipe.params});legacyInput=!!scope&&!sourceRegionDomain;
-    if(legacyInput){sourceRegionDomain=await legacyPreparedDomain(image,scope,signal);if(recipe.operation!=='composite'){owner=recipe.kind==='automatic'?await getAutomatic():await getTool();domainCapabilities=(await owner.capabilities()).sourceRegions;check(signal);}run.sourceRegionInputOrigin='prepared-batch-scope';}
+    if(legacyInput){sourceRegionDomain=await legacyPreparedDomain(image,scope,signal);if(recipe.operation!=='composite'){owner=recipe.kind==='automatic'?await getAutomatic():await getTool(recipe.operation);domainCapabilities=(await owner.capabilities()).sourceRegions;check(signal);}run.sourceRegionInputOrigin='prepared-batch-scope';}
     run.scopeSupport=batchScopeSupport(recipe,scope);if(sourceRegionDomain)run.sourceRegionDomain=structuredClone(sourceRegionDomain);
    }
    if(scope)run.preparation={schema:scope.schema,version:scope.version,fingerprint:scope.fingerprint,sourceSha256:scope.sourceSha256,coordinates:scope.coordinates,models:structuredClone(scope.models)};
@@ -118,9 +238,10 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
     check(signal);const task={id:'batch-'+crypto.randomUUID(),imageId:image.id,operation:recipe.operation,params,backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),...(sourceRegionDomain?{sourceRegionDomain}:{} )};if(legacyInput){sourceRegionDomain=await admittedLegacyDomain(sourceRegionDomain,task,{capabilities:domainCapabilities,signal});if(!sourceRegionDomain){delete task.sourceRegionDomain;delete run.sourceRegionDomain;run.sourceRegionInputOrigin='legacy-preparation';}}current();output=await owner.run(task);current();
     const chunks=[];await owner.exportTo({async write(bytes){chunks.push(new Blob([bytes]));}});run.files.push(await put(artifacts,path+'.npz',new Blob(chunks,{type:'application/zip'})));
     const display=await owner.display('corroboration',{overlay:true});run.files.push(await put(artifacts,path+'.png',await displayBlob(owner,display,signal)));
-    if(Object.values(output.data?.state?.states??{}).some(state=>['failed','paused','cancelled','unavailable'].includes(state)))run.partial=true;
+    const states=Object.values(output.data?.state?.states??{}),unusable=s=>['failed','paused','cancelled','unavailable'].includes(s);
+    if(states.some(unusable)){run.partial=true;run.noResult=states.every(unusable);}
    }else if(recipe.operation==='composite'){
-    if(legacyInput){sourceRegionDomain=await admittedLegacyDomain(sourceRegionDomain,{operation:'composite',params:recipe.params},{signal});if(!sourceRegionDomain){delete run.sourceRegionDomain;run.sourceRegionInputOrigin='legacy-preparation';}}composite??=await createCompositeClient({computeProfile:profile(),memoryBudgetBytes:1024**3});current();const value=await composite.analyze(image.blob,recipe.params,{signal,expectedSourceSha256:image.sourceSha256,onProgress:e=>event({phase:'kernel',detail:e}),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),...(sourceRegionDomain?{sourceRegionDomain}:{} )});output={data:value.metadata,provenance:value.metadata.provenance};let exportFailure,exportFailed=false;
+    if(legacyInput){sourceRegionDomain=await admittedLegacyDomain(sourceRegionDomain,{operation:'composite',params:recipe.params},{signal});if(!sourceRegionDomain){delete run.sourceRegionDomain;run.sourceRegionInputOrigin='legacy-preparation';}}composite??=await independentPhoneWorker(createCompositeClient,batchCompositeOptions(profile(),context.budget),resolveComputeProfile);current();const value=await composite.analyze(image.blob,recipe.params,{signal,expectedSourceSha256:image.sourceSha256,onProgress:e=>event({phase:'kernel',detail:e}),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),...(sourceRegionDomain?{sourceRegionDomain}:{} )});output={data:value.metadata,provenance:value.metadata.provenance,metrics:value.metadata.metrics};let exportFailure,exportFailed=false;
     try{current();if(value.result.fields.map){const reader={async readWindow(display,rect){const frame=await composite.renderWindow(value.result.id,'map',rect);try{const data=new Uint8Array(frame.bytes);for(let at=0;at<data.length;at+=composite.ready.windowBytes)data.set(await composite.readExport(frame.id,at,Math.min(composite.ready.windowBytes,data.length-at)),at);return {width:frame.width,height:frame.height,data};}finally{await composite.releaseExport(frame.id);}}};run.files.push(await put(artifacts,path+'.png',await displayBlob(reader,value.result,signal)));}
     const chunks=[];await composite.exportTo(value.result.id,new WritableStream({write(bytes){chunks.push(new Blob([bytes]));}}),{signal});run.files.push(await put(artifacts,path+'.npz',new Blob(chunks)));}catch(error){exportFailed=true;exportFailure=error;throw error;}finally{await retireEvidence([{release:()=>composite.release(value.result.id)}],exportFailure,exportFailed);}
    }else{
@@ -137,15 +258,46 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
     if(recipe.requires==='median'&&options.median&&toolMedianBlob!==options.median){await owner.loadModel('median',options.median);toolMedianBlob=options.median;}check(signal);
     const task=batchTask(recipe,{id:'batch-'+crypto.randomUUID(),imageId:image.id,regions,scientificScope:scope});if(scope&&!sourceRegionDomain&&['detail.wavelets','noise.blocking'].includes(recipe.operation)){sourceRegionDomain=await legacyBatchPixelDomain(image,recipe.operation,{signal,loadedSource:owner.source,task,capabilities:domainCapabilities,admit:true});check(signal);run.sourceRegionDomain=structuredClone(sourceRegionDomain);run.sourceRegionInputOrigin='legacy-batch-preparation';}const extras={file:image.blob,reference:options.reference,database:options.database,...(sourceRegionDomain?{sourceRegionDomain}:{} )};if(sourceRegionDomain)task.sourceRegionDomain=structuredClone(sourceRegionDomain);run.effectiveParams=structuredClone(task.params);if(task.view!==undefined)run.effectiveView=structuredClone(task.view);
     check(signal);if(legacyInput){sourceRegionDomain=await admittedLegacyDomain(sourceRegionDomain,task,{capabilities:domainCapabilities,signal});if(!sourceRegionDomain){delete task.sourceRegionDomain;delete extras.sourceRegionDomain;delete run.sourceRegionDomain;run.sourceRegionInputOrigin='legacy-preparation';}}current();output=await owner.run(task,extras);current();
-    run.files.push(await put(artifacts,path+'.json',await owner.export('json')));
+    // Both the ZIP and the receipt follow insertion order. Reserve only the
+    // slot, never a loan. Partial and multi-window exports need the full JSON.
+    if(singleBatchNpz(recipe)&&!wholeImage&&!output.m2Result&&!output.parameterViews&&
+       recipe.operation!=='ai.clones.segmentation'&&!incompleteOutput(output)&&
+       typeof artifacts.delete==='function'){
+     run.files.push(await put(artifacts,path+'.json',dataBlob({schema:'sherloq.batch-incomplete/1'})));
+     pendingJson=true;check(signal);
+    }else run.files.push(await put(artifacts,path+'.json',await owner.export('json')));
     const neural=neuralDisplays(output,'fr'),overlay=neural?.find(v=>v.display.cloneView==='overlay');
     if(overlay){run.files.push(await put(artifacts,path+'.png',await displayBlob(owner,overlay.display,signal)));const mask=output.maskSurfaces?.mask;if(mask)run.files.push(await put(artifacts,path+'-mask.png',await owner.export('png',mask)));}
     else if(output.surface){run.files.push(await put(artifacts,path+'.png',await owner.export('png',output.surface)));}
-    if(output.m2Result){run.files.push(await put(artifacts,path+'.npz',await owner.export('npz')));const display=output.views?.[0];if(display&&!overlay)run.files.push(await put(artifacts,path+'.png',await displayBlob(owner,display,signal)));}
-    else if(['clones','map','ela','regions'].includes(recipe.kind)&&recipe.operation!=='tampering.copyMove.brisk'&&recipe.operation!=='tampering.copyMove.akaze'&&recipe.operation!=='tampering.copyMove.orb'){
+    if(output.m2Result){
+     // DinoLizer exposes a JSON result and its overlay, not an M2 NPZ stream.
+     // Keep the full JSON written above. An absent overlay is an export failure.
+     const dino=isBatchDino(recipe);
+     if(!dino)run.files.push(await put(artifacts,path+'.npz',await owner.export('npz')));
+     const display=dino?output.views?.find(v=>v.view==='overlay'):output.views?.[0];
+     if(dino&&(!display||output.m2Result.method!==recipe.operation.slice(3)||
+       display.m2Result!==output.m2Result.id))throw Error('Superposition DinoLizer indisponible.');
+     if(display&&!overlay)run.files.push(await put(artifacts,path+'.png',await displayBlob(owner,display,signal)));
+    }
+    else if(recipe.operation==='ai.clones.segmentation'&&Array.isArray(output.windowResults)){
+     // The container has no surface. Export each original native field with
+     // its verified placement, never a composite screen image as evidence.
+     run.scientificWindows=[];
+     for(const {display} of neural.filter(view=>view.display.cloneView==='map')){
+      check(signal);
+      const n=run.scientificWindows.length,file=path+(n?'-window-'+(n+1):'')+'.npz';
+      try{
+       run.files.push(await put(artifacts,file,await owner.export('npz',display)));
+       run.scientificWindows.push({file,...structuredClone(display.cloneWindowPlacement)});
+      }catch(error){check(signal);run.exportWarning=error.message;run.exportError=serializeEngineError(error,'BATCH_EXPORT_ERROR');}
+     }
+    }
+    else if(singleBatchNpz(recipe)){
+     check(signal);
      try{run.files.push(await put(artifacts,path+'.npz',await owner.export('npz',output.operation==='tampering.copyMove.sparse'?undefined:output.surface)));}catch(error){run.exportWarning=error.message;run.exportError=serializeEngineError(error,'BATCH_EXPORT_ERROR');}
     }
    }
+   if(recipe.operation==='ai.clones.segmentation'&&output.status==='partial')run.partial=true;
    check(signal);if(scope&&recipe.operation==='ai.clones.segmentation')run.scopeSupport=await batchScopeSupport(recipe,scope,output,{budget:context.budget,signal});run.provenance=compactEvidence(output.provenance);run.metrics=compactEvidence(output.metrics);
    if(scope)run.scopeSupport=batchPreparedViewSupport(recipe,image,run.scopeSupport,output,sourceRegionDomain);
    if(wholeImage||scope&&['raw-only','native-input-diagnostic'].includes(run.scopeSupport.mode)){run.entries=[];run.cloneMaximum=0;run.positive=false;run.rawObservations=compactEvidence(output.data?.metadata??output.data?.state??null);}
@@ -153,11 +305,19 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
    else if(recipe.kind==='map')Object.assign(run,await mapEvidence(output,recipe,owner,signalImage,signal));
    else if(['regions','ela'].includes(recipe.kind))Object.assign(run,regionEvidence(output,recipe));
    else run.positive=false;
-   if(run.files.some(p=>p.endsWith('.npz'))&&run.files.some(p=>p.endsWith('.json')))await put(artifacts,path+'.json',dataBlob({schema:'sherloq.batch-evidence/1',operation:recipe.operation,params:recipe.params,effectiveParams:run.effectiveParams,view:run.view,effectiveView:run.effectiveView,preparation:run.preparation,scopeSupport:run.scopeSupport,evidencePreparation:run.evidencePreparation,derivedEntries:compactEvidence(run.entries),positive:run.positive,provenance:compactEvidence(output.provenance),metadata:compactEvidence(output.data),scientificArrays:path+'.npz'}));
+   if(!run.partial&&!run.exportError&&!incompleteOutput(output)&&
+      run.files.some(p=>p.endsWith('.npz'))&&run.files.some(p=>p.endsWith('.json'))){
+    check(signal);
+    await put(artifacts,path+'.json',dataBlob({schema:'sherloq.batch-evidence/1',operation:recipe.operation,params:recipe.params,effectiveParams:run.effectiveParams,view:run.view,effectiveView:run.effectiveView,preparation:run.preparation,scopeSupport:run.scopeSupport,evidencePreparation:run.evidencePreparation,derivedEntries:compactEvidence(run.entries),positive:run.positive,provenance:compactEvidence(output.provenance),metadata:compactEvidence(output.data),scientificArrays:path+'.npz',...(run.scientificWindows?{scientificWindows:run.scientificWindows}:{})}));
+    pendingJson=false;
+   }else if(pendingJson)await restoreJson();
    if(wholeImage)run.files.push(await put(artifacts,path+'-input-scope.json',dataBlob({schema:'sherloq.batch-input-scope/1',operation:recipe.operation,imageId:image.id,sourceSha256:image.sourceSha256,width:image.width,height:image.height,inputScope:run.inputScope,requestedSelectionNotApplied:run.requestedSelectionNotApplied,scopeSupport:run.scopeSupport})));
-   current();if(!run.partial)await evidenceSaver(wholeImage?signalImage:image,run,entries?.entries??run.entries??[],artifacts,path+'-reprise',{signal});
+   current();await evidenceSaver(wholeImage?signalImage:image,run,entries?.entries??run.entries??[],artifacts,path+'-reprise',{signal});
    current();run.status=run.partial?'partial':'done';if(run.partial)run.error={code:'PARTIAL_ANALYSIS',message:'Certains détecteurs n’ont pas terminé. Les signaux des autres sont conservés.',groups:compactEvidence(output.data?.state)};
-  }catch(error){run.status=signal.aborted?'cancelled':'error';run.error=serializeEngineError(error,'BATCH_TOOL_ERROR');run.inputRequired=error?.code==='BATCH_PAIR_REQUIRED';if(!signal.aborted)try{run.files.push(await put(artifacts,path+'-error.json',dataBlob({schema:'sherloq.batch-error/1',imageId:image.id,toolId:recipe.id,error:run.error,params:run.params,view:run.view,effectiveView:run.effectiveView,pairSelection:run.pairSelection,...(wholeImage?{inputScope:run.inputScope,requestedSelectionNotApplied:run.requestedSelectionNotApplied,scopeSupport:run.scopeSupport}:{})})));}catch(exportError){run.errorReportError=serializeEngineError(exportError,'BATCH_EXPORT_ERROR');}if(signal.aborted){await retireEvidence([entries],error,true);if(run.entries)run.entries=compactEvidence(run.entries);}check(signal);}
+  }catch(error){
+   if(pendingJson)try{await restoreJson();}
+   catch(fallback){run.jsonExportError=serializeEngineError(fallback,'BATCH_EXPORT_ERROR');}
+   run.status=signal.aborted?'cancelled':'error';run.error=serializeEngineError(error,'BATCH_TOOL_ERROR');run.inputRequired=error?.code==='BATCH_PAIR_REQUIRED';if(!signal.aborted)try{run.files.push(await put(artifacts,path+'-error.json',dataBlob({schema:'sherloq.batch-error/1',imageId:image.id,toolId:recipe.id,error:run.error,params:run.params,view:run.view,effectiveView:run.effectiveView,pairSelection:run.pairSelection,...(wholeImage?{inputScope:run.inputScope,requestedSelectionNotApplied:run.requestedSelectionNotApplied,scopeSupport:run.scopeSupport}:{})})));}catch(exportError){run.errorReportError=serializeEngineError(exportError,'BATCH_EXPORT_ERROR');}if(signal.aborted){await retireEvidence([entries],error,true);if(run.entries)run.entries=compactEvidence(run.entries);}check(signal);}
   return {run,release:entries?.release??(()=>{})};
  }
  function recipesSnapshot(recipes){return [...new Map(recipes.filter(recipe=>localFeaturePolicy.isTaskAvailable(recipe)).map(normalizeBatchSherloqRecipe).map(r=>[recipeKey(r),r])).values()].map(recipe=>{const snapshot=structuredClone(recipe),view=batchRecipeView(snapshot);if(view!==undefined)snapshot.view=view;return snapshot;});}
@@ -167,7 +327,7 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
   return {...(localFeaturePolicy.local?{featurePolicy:localFeaturePolicy.snapshot()}:{}),options:{threshold:options.threshold??1,basis:options.basis??'clones',compare:!wholeOnly&&!!options.compare,thresholdMode:options.thresholdMode??'manual',panels:scoped?true:wholeOnly?false:!!options.panels,scientificFiltering:scoped},pairSelections,resumePolicy:{schema:BATCH_RESUME_SCHEMA,computeProfile:profile(),externalInputs,runtimePins,...(unique.some(isBatchSherloq)?{standaloneSherloqInput:'whole-original-raw-only/1'}:{}),...(unique.some(r=>isTruForWebGPU(r.operation))?{truforInput:'whole-original-raw-only/1'}:{}),...(scoped&&unique.some(r=>['detail.wavelets','noise.blocking'].includes(r.operation))?{legacyNativePixelDomains:Object.fromEntries(selected.filter(image=>!image.originalSourceRegions&&!image.preparation?.originalSourceRegions&&!image.preparation?.sourceRegionDomain&&!image.preparation?.sourceRegionCeiling).map(image=>[image.id,LEGACY_BATCH_PIXEL_DOMAIN_VERSION]))}:{}),...(localFeaturePolicy.local?{featurePolicy:localFeaturePolicy.snapshot()}:{})},...(scoped?{displayPolicy:{...BATCH_DISPLAY_POLICY},scientificPreparations:Object.fromEntries(selected.map(image=>{const p=image.preparation;return [image.id,{fingerprint:p?.fingerprint,sourceSha256:p?.sourceSha256,schema:p?.schema,version:p?.version,coordinates:p?.coordinates,models:structuredClone(p?.models),remainder:p?.remainder,unknown:p?.unknown,maxTextAcquisitionFraction:p?.maxTextAcquisitionFraction}];}))}:{}),recipes:unique.map(r=>({id:r.id,operation:r.operation,params:structuredClone(r.params),signal:structuredClone(r.signal),backend:r.backend??defaultBackend(r.operation,r.params),...(r.view!==undefined?{view:structuredClone(r.view)}:{})}))};
  }
  function canResume(model,recipes,options={}){
-  if(controller||pairController)return false;
+  if(controller||pairController||!sameBatchEdition(model.engine))return false;
   const selected=model.images.filter(i=>i.selected),unique=recipesSnapshot(recipes),configuration=configurationFor(selected,unique,options,model.configuration?.resumePolicy?.externalInputs??{},model.configuration?.resumePolicy?.runtimePins??{}),plan=batchResumePlan(model,selected);
   return selected.length>0&&batchResumePlanCompatible(plan,selected,configuration,model.engine)&&selected.every(image=>{const unit=plan.units.find(unit=>unit.imageId===image.id);return !unit.started||batchResumeImageCompatible(image,configuration,model.engine)&&(!image.resumeState.planId||image.resumeState.planId===plan.runId)&&unique.every(recipe=>{const prior=image.runs.find(r=>r.toolId===recipe.id&&r.status==='done');return !prior||resumableBatchRun(prior,recipe,model.artifacts);});});
  }
@@ -197,21 +357,26 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
    let failure,failed=false;try{await retireOwners();return await detectedPair(image,scientificFiltering?null:await getTool(),pairController.signal);}catch(error){failed=true;failure=error;throw error;}finally{try{await retireOwners();}catch(error){if(failed)retainCleanupPrimary(failure,error);else throw error;}finally{pairController=null;pairCompletion=null;finishPair();}}
   },
   async run(model,recipes,options={}){
-   if(controller||pairController)throw Error('Lot déjà en cours.');controller=new AbortController();const signal=controller.signal;let failure,failed=false,finishRun;runCompletion=new Promise(resolve=>finishRun=resolve);
+   if(controller||pairController)throw Error('Lot déjà en cours.');controller=new AbortController();const signal=controller.signal;let failure,failed=false,finishRun;
+   const diagnostics=createBatchDiagnostics(),active=new Map();
+   model.batchErrorReport=null;
+   runCompletion=new Promise(resolve=>finishRun=resolve);
    try{
    await retireOwners();check(signal);context=evidenceFactory();const excluded=recipes.filter(recipe=>!localFeaturePolicy.isTaskAvailable(recipe)),selected=model.images.filter(i=>i.selected),unique=recipesSnapshot(recipes),wholeOnly=wholeOriginalOnly(unique),scoped=scientificFiltering&&!wholeOnly;
    if(!unique.length&&excluded.length)throw Object.assign(Error('Toutes les fonctions du lot ont été désinstallées.'),{code:'FEATURE_UNINSTALLED',details:{scientificResult:false}});
    const excludedFeatures=excluded.map(recipe=>({id:recipe.id,title:recipe.fr,operation:recipe.operation,state:'feature-uninstalled',scientificResult:false}));
    if(unique.some(recipe=>recipe.kind==='automatic'))for(const id of localFeaturePolicy.automaticExcludedFeatures())excludedFeatures.push({id,title:localFeaturePolicy.catalog.features.find(feature=>feature.id===id)?.fr??id,operation:id,state:'feature-uninstalled',context:'automatic',scientificResult:false});
    if(scoped)for(const image of selected)assertBatchScientificScope(image);
-   const deployment=await fetch(new URL('./integrated-config.json?v=0.33.2',import.meta.url)).then(response=>{if(!response.ok)throw Error('Configuration du moteur indisponible.');return response.json();}),engine={version:deployment.engineVersion,commit:deployment.engineCommit,increment:deployment.runtimeSourceIncrementSha256,...(deployment.scientificRegionsRuntimeIncrementSha256?{scientificRegionsIncrement:deployment.scientificRegionsRuntimeIncrementSha256}:{}),batch:scientificFiltering?'0.3.0-preparation.1':'0.2.0',memoryBudgetBytes:4*1024**3,m2MemoryBudgetBytes:2*1024**3},externalInputs={};
+   const [deployment,batchReceipt]=await Promise.all([fetch(new URL('./integrated-config.json?v=0.33.2',import.meta.url)).then(response=>{if(!response.ok)throw Error('Configuration du moteur indisponible.');return response.json();}),readBatchEdition()]);check(signal);
+   const batchManifest=currentBatchManifest(batchReceipt);
+   const engine={...(batchManifest?{dependencyManifest:batchManifest}:{}),version:deployment.engineVersion,commit:deployment.engineCommit,increment:deployment.runtimeSourceIncrementSha256,...(deployment.scientificRegionsRuntimeIncrementSha256?{scientificRegionsIncrement:deployment.scientificRegionsRuntimeIncrementSha256}:{}),batch:scientificFiltering?'0.3.0-preparation.1':'0.2.0',memoryBudgetBytes:batchModelBudget(null,profile()),m2MemoryBudgetBytes:2*1024**3,...(unique.some(r=>r.operation==='ai.generation.spai')?{spaiMemoryBudgetBytes:batchModelBudget('ai.generation.spai',profile())}:{})},externalInputs={};
    if(deployment.scientificRegionsRuntimeIncrementSha256!==undefined&&!/^[a-f0-9]{64}$/.test(deployment.scientificRegionsRuntimeIncrementSha256))throw Object.assign(Error('Empreinte de l’incrément scientifique invalide.'),{code:'BATCH_ENGINE_IDENTITY_INVALID'});
    for(const key of ['median','reference','database'])if(options[key])externalInputs[key]=options[key] instanceof Blob?{sha256:await batchBlobSha256(options[key],{signal})}:compactEvidence(options[key]);
    const runtimePins=Object.fromEntries(Object.entries(deployment).filter(([key,value])=>/Sha256$/.test(key)&&typeof value==='string'&&/^[a-f0-9]{64}$/.test(value))),configuration=configurationFor(selected,unique,options,externalInputs,runtimePins);
    let plan;
    if(options.resume){
     plan=batchResumePlan(model,selected);
-    if(!batchResumePlanCompatible(plan,selected,configuration,engine))throw Object.assign(Error('Les sources, réglages, modèles ou exclusions du plan ont changé. Démarrez un nouveau traitement.'),{code:'BATCH_RESUME_MISMATCH'});
+    if(!batchManifest||!sameBatchEdition(model.engine)||!batchResumePlanCompatible(plan,selected,configuration,engine))throw Object.assign(Error('Les sources, réglages, modèles ou exclusions du plan ont changé. Démarrez un nouveau traitement.'),{code:'BATCH_RESUME_MISMATCH'});
     for(const image of selected){
      const unit=plan.units.find(unit=>unit.imageId===image.id);
      if(await batchBlobSha256(image.blob,{signal})!==unit.sourceSha256)throw Object.assign(Error('Les octets de la source ont changé depuis le lancement.'),{code:'BATCH_RESUME_SOURCE_CHANGED',details:{imageId:image.id}});
@@ -230,30 +395,67 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
    options={...options,compare:configuration.options.compare,panels:configuration.options.panels,pairSelections:configuration.pairSelections};model.configuration=configuration;model.resumePlan=plan;
    for(const unit of plan.units)if(unit.started){const image=selected.find(image=>image.id===unit.imageId);image.resumeState.planId=plan.runId;}
    if(options.resume){(model.resumeEvents??=[]).push({at:new Date().toISOString(),previousFinishedAt:model.finishedAt,interruptedNativeMethod:'restarts-from-method-beginning-without-a-durable-native-checkpoint'});}else model.startedAt=new Date().toISOString();model.cancelled=false;
-    for(const [index,image]of selected.entries()){
-     check(signal);event({phase:'image-start',image,index,total:selected.length});
+    const units=new Map(plan.units.map(unit=>[unit.imageId,unit]));
+    const dinoRecipe=unique.find(isBatchDino),dinoScopeErrors=new WeakMap();
+    const inputs=new Map(selected.map(image=>[image,wholeOnly&&!dinoRecipe?captureBatchWholeOriginal(image,{signal}):captureBatchPreparedInput(image,{signal})]));
+    const rank=new Map(unique.map((recipe,i)=>[recipe.id,i]));
+    const deferred=scoped&&unique.length>1&&unique.some(recipe=>['automatic','clones'].includes(recipe.kind));
+    const slots=selected.length*(unique.length+Number(deferred));let progress=0;
+    diagnostics.start(unique,selected.length,engine);
+    function tick(){event({phase:'pass-progress',completed:++progress,total:slots});}
+    async function withEvidence(image,action){
+     const owned=[];let failure,failed=false;
+     try{
+      async function restore(run){
+       const recipe=unique[rank.get(run.toolId)];
+       const retained=await evidenceRestorer(isBatchWholeOriginal(recipe)?wholeOriginalEvidenceImage(image):image,run,model.artifacts,{budget:context.budget,signal});
+       owned.push({run,release:()=>retained.release()});run.entries=retained.entries;
+      }
+      return await action(owned,restore);
+     }catch(error){failure=error;failed=true;throw error;}
+     finally{
+      try{for(const held of owned)if(held.run?.entries)held.run.entries=compactEvidence(held.run.entries);}
+      finally{await retireEvidence(owned,failure,failed);}
+     }
+    }
+    const reusable=new Set(batchManifest&&options.reuse?selected.filter(image=>{
      const signature=c=>{const pair=c?.pairSelections?.[image.hash];return JSON.stringify([(c?.recipes??[]).map(r=>[r.operation,r.params,r.signal,r.backend??defaultBackend(r.operation,r.params),r.view??null]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),c?.options?.panels,pair?[pair.pixelHash,pair.width,pair.height,pair.regions]:null,c?.options?.scientificFiltering??false,c?.scientificPreparations?.[image.id]??null,c?.displayPolicy??null,c?.featurePolicy??null,c?.resumePolicy?.legacyNativePixelDomains?.[image.id]??null,c?.resumePolicy?.standaloneSherloqInput??null,...(c?.resumePolicy?.truforInput?[c.resumePolicy.truforInput]:[])]);};
-     const planned=plan.units.find(unit=>unit.imageId===image.id),resuming=!!options.resume&&planned.started;
-     if((!options.resume||resuming)&&options.reuse&&image.state==='done'&&!image.score?.incomplete&&image.restored&&JSON.stringify(image.restored.engine)===JSON.stringify(model.engine)&&signature(image.restored.configuration)===signature(model.configuration)){planned.started=true;image.resumeState={schema:BATCH_RESUME_SCHEMA,planId:plan.runId,...batchPlannedIdentity(image,configuration)};image.restored={configuration:structuredClone(configuration),engine:{...engine}};image.reused=true;event({phase:'image-done',image,index:index+1,total:selected.length,reused:true});continue;}
-     const completed=resuming?(image.runs??[]).filter(run=>run.status==='done'):[];
-     if(resuming&&image.state==='done'&&!image.score?.incomplete&&completed.length===unique.length&&!image.finalDisplay?.error){image.reused=true;event({phase:'image-done',image,index:index+1,total:selected.length,reused:true});continue;}
-     const priorRuns=resuming?(image.runs??[]).filter(run=>run.status!=='done'):(image.runs??[]);
+     const planned=units.get(image.id),resuming=!!options.resume&&planned.started;
+     return (!options.resume||resuming)&&options.reuse&&image.state==='done'&&!image.score?.incomplete&&image.restored&&JSON.stringify(image.restored.engine)===JSON.stringify(model.engine)&&signature(image.restored.configuration)===signature(model.configuration);
+    }):[]);
+    async function begin(image,index){
+     const planned=units.get(image.id),resuming=!!options.resume&&planned.started;
+     if(dinoRecipe)try{await checkDinoScope(image,dinoRecipe,signal);}
+     catch(error){check(signal);reusable.delete(image);dinoScopeErrors.set(image,error);}
+     const keep=run=>run.status==='done'&&!(dinoScopeErrors.has(image)&&isBatchDino(run));
+     if(reusable.has(image)){planned.started=true;image.resumeState={schema:BATCH_RESUME_SCHEMA,planId:plan.runId,...batchPlannedIdentity(image,configuration)};image.restored={configuration:structuredClone(configuration),engine:{...engine}};image.reused=true;event({phase:'image-done',image,index:index+1,total:selected.length,reused:true});return false;}
+     const completed=resuming?(image.runs??[]).filter(keep):[];
+     if(resuming&&image.state==='done'&&!image.score?.incomplete&&completed.length===unique.length&&!image.finalDisplay?.error){image.reused=true;event({phase:'image-done',image,index:index+1,total:selected.length,reused:true});return false;}
+     const priorRuns=resuming?(image.runs??[]).filter(run=>!keep(run)):(image.runs??[]);
      if(priorRuns.length||image.finalDisplay){const previous={at:new Date().toISOString(),engine:image.restored?.engine,configuration:structuredClone(image.restored?.configuration??null),...(image.importedContextId?{importedContextId:image.importedContextId}:{}),runs:compactEvidence(priorRuns),score:structuredClone(image.score??null),...(resuming?{completedMethodsRetained:completed.map(r=>({toolId:r.toolId,methodKey:r.methodKey}))}:{}),...(image.finalDisplay?{finalDisplay:structuredClone(image.finalDisplay)}:{}),...(image.resultDisplay?{resultDisplay:structuredClone(image.resultDisplay)}:{}),...(image.displayPreferences?{displayPreferences:structuredClone(image.displayPreferences)}:{})},prefix='historique/'+crypto.randomUUID()+'/';(image.history??=[]).push(await archiveBatchAttempt(previous,model.artifacts,prefix,{signal}));}
      const retainedFiles=new Set(completed.flatMap(run=>run.files??[]));for(const path of [...model.artifacts.keys()])if(path.startsWith('resultats/'+image.id+'/')&&!retainedFiles.has(path))await model.artifacts.delete(path);
      image.sourceSha256??=image.preparation?.sourceSha256??await batchBlobSha256(image.blob,{signal});
      planned.started=true;image.resumeState={schema:BATCH_RESUME_SCHEMA,planId:plan.runId,pixelHash:image.hash,width:image.width,height:image.height,sourceSha256:image.sourceSha256,scientificSignature:batchScientificSignature(image,configuration)};image.restored={configuration:structuredClone(configuration),engine:{...engine}};
-     image.reused=false;image.runs=[];image.finalDisplay=null;image.resultDisplay=null;image.state='running';const owned=[];let imageFailure,imageFailed=false;
-     try{for(const recipe of unique){check(signal);const previous=completed.find(r=>r.toolId===recipe.id);
-       if(previous){const restored=await evidenceRestorer(isBatchWholeOriginal(recipe)?wholeOriginalEvidenceImage(image):image,previous,model.artifacts,{budget:context.budget,signal});image.runs.push({...previous,reused:true,entries:restored.entries});owned.push(restored);event({phase:'tool-reused',image,recipe,run:image.runs.at(-1)});}
-       else owned.push(await execute(image,recipe,model.artifacts,options,signal));await nextFrame();}
+     image.reused=false;image.runs=completed.map(run=>({...run,reused:true}));
+     image.finalDisplay=null;image.resultDisplay=null;image.score=undefined;image.state='running';
+     active.set(image,index);
+     if(completed.length)await withEvidence(image,async(_,restore)=>{
+      for(const run of image.runs)await restore(run);
+     });
+     return true;
+    }
+    async function finish(image,index,restore,live){
+     inputs.get(image)();
+     image.runs.sort((a,b)=>rank.get(a.toolId)-rank.get(b.toolId));
+     for(const run of image.runs)if(run!==live&&['done','partial'].includes(run.status)&&run.resumeEvidence?.files?.scientific)await restore(run);
       const entries=image.runs.flatMap(r=>['done','partial'].includes(r.status)?r.entries??[]:[]),scope=scoped?image.preparation:undefined,algorithmsConfigured=[...new Set(unique.filter(r=>!isBatchSherloq(r)&&(r.kind==='clones'||r.kind==='automatic')).map(r=>r.params.algorithm??r.params.variant??(r.operation==='m2.forgeryscope'?'Forgeryscope Auto':r.operation)))],activeMethods=[...new Set(entries.map(e=>e.methodKey??e.source))];let maximum;
       if(scope)context.validateScope(scope,{width:image.width,height:image.height,sourceSha256:image.sourceSha256});
       const multi=scoped&&(algorithmsConfigured.length>=BATCH_DISPLAY_POLICY.minimumMethods||activeMethods.length>=BATCH_DISPLAY_POLICY.minimumMethods);
       if(wholeOnly){maximum=0;image.finalDisplay=null;}
       else if(multi){
-       const client=await getTool();await ensureToolSource(client,image,signal);context.validateScope(scope,{width:image.width,height:image.height,sourceSha256:client.source.sha256});event({phase:'corroboration',image});
+       try{const client=await getTool();await ensureToolSource(client,image,signal);context.validateScope(scope,{width:image.width,height:image.height,sourceSha256:client.source.sha256});event({phase:'corroboration',image});
        const methods=[...new Set([...activeMethods,...algorithmsConfigured])];
-       try{const rendered=await corroborationRenderer({image,entries,context,client,artifacts:model.artifacts,path:'resultats/'+image.id+'/corroboration',signal,methods});maximum=rendered.maximum;image.finalDisplay={...rendered,kind:'corroboration',policy:{...BATCH_DISPLAY_POLICY},algorithmsConfigured,pendingRendering:false};}
+       const rendered=await corroborationRenderer({image,entries,context,client,artifacts:model.artifacts,path:'resultats/'+image.id+'/corroboration',signal,methods});maximum=rendered.maximum;image.finalDisplay={...rendered,kind:'corroboration',policy:{...BATCH_DISPLAY_POLICY},algorithmsConfigured,pendingRendering:false};}
        catch(error){check(signal);maximum=await context.maximum(entries,image.width,image.height,signal,scope);image.finalDisplay={kind:'corroboration',policy:{...BATCH_DISPLAY_POLICY},algorithmsConfigured,scopeFingerprint:scope.fingerprint,files:[],pendingRendering:false,status:'error',error:serializeEngineError(error,'BATCH_CORROBORATION_EXPORT')};}
       }else{
        maximum=await context.maximum(entries,image.width,image.height,signal,scope);
@@ -261,17 +463,70 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
       }
       image.score=imageScore(image.runs);image.score.clones=maximum;image.score.total=maximum+image.score.additional;
       if(image.finalDisplay?.error)image.score.incomplete=true;
-      for(const run of image.runs)if(run.entries)run.entries=compactEvidence(run.entries);image.state='done';image.restored={configuration:structuredClone(model.configuration),engine:{...model.engine}};
-     }catch(error){imageFailed=true;imageFailure=error;throw error;}finally{for(const retained of completed)if(!image.runs.some(r=>r.toolId===retained.toolId))image.runs.push(retained);image.runs.sort((a,b)=>unique.findIndex(r=>r.id===a.toolId)-unique.findIndex(r=>r.id===b.toolId));for(const run of image.runs)if(run.entries)run.entries=compactEvidence(run.entries);try{await retireEvidence(owned,imageFailure,imageFailed);}finally{if(image.state==='running'){image.state='incomplete';image.score={...imageScore(image.runs),incomplete:true};}}}
+      image.state='done';image.restored={configuration:structuredClone(model.configuration),engine:{...model.engine}};
+     active.delete(image);
+     if(image.finalDisplay?.error)diagnostics.issue('display',image.finalDisplay.error,index);
      event({phase:'image-done',image,index:index+1,total:selected.length});
     }
-    if(options.compare)await comparisons(model,options,signal);
-   }catch(error){failed=true;failure=error;if(signal.aborted)model.cancelled=true;else throw error;}
+    for(const [toolIndex,recipe] of unique.entries()){
+     check(signal);
+     const pass=diagnostics.passes[toolIndex];
+     // A valid success anywhere in this same resumed plan overrides the cutoff.
+     let usable=reusable.size>0||options.resume&&selected.some(image=>units.get(image.id).started&&image.runs?.some(run=>run.toolId===recipe.id&&run.status==='done'));
+     for(const [index,image] of selected.entries()){
+      check(signal);inputs.get(image)();
+      const last=toolIndex===unique.length-1;
+      if(toolIndex===0||active.has(image))event({phase:'image-start',image,index,total:selected.length,recipe,toolIndex,toolTotal:unique.length});
+      if(toolIndex===0)await begin(image,index);
+      if(!active.has(image)){pass.reused++;usable=true;tick();continue;}
+      await withEvidence(image,async(owned,restore)=>{
+       check(signal);
+       let run=image.runs.find(r=>r.toolId===recipe.id&&r.status==='done'),live;
+       if(run){
+        pass.reused++;usable=true;event({phase:'tool-reused',image,recipe,run});
+       }else if(!usable&&pass.failed>=batchFailureLimit){
+        run={toolId:recipe.id,title:recipe.fr,operation:recipe.operation,kind:recipe.kind,methodKey:recipeKey(recipe),
+         params:structuredClone(recipe.params),signal:structuredClone(recipe.signal),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),
+         ...(recipe.view!==undefined?{view:structuredClone(recipe.view)}:{}),status:'skipped',files:[],
+         error:{code:'BATCH_TOOL_SKIPPED',message:'Outil arrêté après 12 échecs sans aucun résultat.'}};
+        image.runs.push(run);pass.skipped++;event({phase:'tool-skipped',image,recipe,run});
+       }else{
+        const result=await execute(image,recipe,model.artifacts,options,signal,dinoScopeErrors.get(image));owned.push(result);
+        live=run=result.run;
+        diagnostics.record(pass,run,index,image);
+        if(run.status==='done'||(run.status==='partial'&&!run.noResult))usable=true;
+        await nextFrame();
+       }
+       if(last&&!deferred)await finish(image,index,restore,live);
+      });
+      tick();
+     }
+     const next=unique[toolIndex+1];
+     if(recipe.kind!=='automatic'||next?.kind!=='automatic')await retireOwners(true);
+     preparedInput=null;
+    }
+    if(deferred){
+     for(const [index,image] of selected.entries()){
+      check(signal);
+      if(active.has(image)){
+       event({phase:'finalizing',index,total:selected.length,image});
+       await withEvidence(image,(_,restore)=>finish(image,index,restore));
+      }
+      tick();
+     }
+    }
+    if(options.compare){
+     await comparisons(model,options,signal);
+     for(const pair of model.comparisons)if(pair.status==='error')diagnostics.issue('comparison',pair.error);
+    }
+   }catch(error){failed=true;failure=error;if(signal.aborted)model.cancelled=true;
+    else{diagnostics.issue('run',error);throw error;}}
    finally{try{
+    for(const image of active.keys()){image.state='incomplete';image.score={...imageScore(image.runs),incomplete:true};}
     model.finishedAt=new Date().toISOString();
-    try{await retireOwners();}catch(cleanup){if(failed)retainCleanupPrimary(failure,cleanup);else throw cleanup;}finally{preparedInput=null;controller=null;}
-   }finally{runCompletion=null;finishRun();}}
-   if(signal.aborted)model.cancelled=true;model.results=studyScores(model.studies,model.images,options);event({phase:'finished',model});return model;
+    try{await retireOwners();}catch(cleanup){diagnostics.issue('cleanup',cleanup);if(failed)retainCleanupPrimary(failure,cleanup);else throw cleanup;}finally{preparedInput=null;controller=null;}
+   }finally{runCompletion=null;finishRun();model.batchErrorReport=diagnostics.report(signal.aborted);}}
+   if(signal.aborted)model.cancelled=true;model.results=studyScores(model.studies,currentBatchImages(model),options);event({phase:'finished',model});return model;
   },
   async clear(){this.cancel();await Promise.all([runCompletion,pairCompletion]);await retireOwners();}
  };

@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "properties",
+  "steps": [
+    {"id":"core","profile":"analytical"},
+    {"id":"variants","profile":"analytical-plus"},
+    {"id":"medium","profile":"analytical-10"},
+    {"id":"large","profile":"analytical-30"},
+    {"id":"equalization","profile":"ela-scale"}
+  ]
+}

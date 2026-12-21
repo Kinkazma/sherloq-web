@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {WaveletStripPool} from './wavelet-strip-pool.js';
 import {needsBiomeFormation,biomeFormationSelectionCounts} from './sparse-biome-correspondence.js';
 import {biomeAreaMetadataBytes} from './sparse-biome-area.js';
@@ -25,7 +25,7 @@ export async function createSparseSurface(image,data,view,{budget,signal,onOwner
  const releases=[],reserveMemory=n=>{const f=budget.reserve(n);releases.push(f);return f;};let source,store,complete=false;
  try{
   source=image.pixels?{pixels:image.pixels,release(){}}:await image.surface.readWindow({}, {signal});
-  const {pixels,...style}=await renderSparseCopy(source.pixels,data,view,{signal,reserveMemory,tracePrefixCache,traceCommands,analysisImage:image});
+  const {pixels,...style}=await renderSparseCopy(source.pixels,data,view,{signal,reserveMemory,budget,tracePrefixCache,traceCommands,analysisImage:image});
   source.release();source=null;
   store=await createSegmentedBytes(pixels.data.byteLength,{budget,temporarySession:image.session,getTemporarySession:image.ensureTemporarySession,signal});
   for(let at=0;at<pixels.data.length;at+=4*1024**2){checkAbort(signal);await store.write(pixels.data.subarray(at,at+4*1024**2),at);}await store.flush();checkAbort(signal);
@@ -40,7 +40,7 @@ export async function createSparseSurface(image,data,view,{budget,signal,onOwner
   onOwner?.(owner);
   if(derivedAreas)areaFree=await reserveAreaMetadata();
   source=image.pixels?{pixels:image.pixels,release(){}}:await image.surface.readWindow({}, {signal});
-  const {pixels,...style}=await renderSparseCopy(source.pixels,data,view,{signal,reserveMemory,tracePrefixCache,traceCommands,analysisImage:image});
+  const {pixels,...style}=await renderSparseCopy(source.pixels,data,view,{signal,reserveMemory,budget,tracePrefixCache,traceCommands,analysisImage:image});
   await dropSource();
   store=await createSegmentedBytes(pixels.data.byteLength,{budget,temporarySession:image.session,getTemporarySession:image.ensureTemporarySession,signal});
   for(let at=0;at<pixels.data.length;at+=4*1024**2){checkAbort(signal);await store.write(pixels.data.subarray(at,at+4*1024**2),at);}await store.flush();checkAbort(signal);

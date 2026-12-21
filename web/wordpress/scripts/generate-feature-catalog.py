@@ -105,6 +105,7 @@ def generate(manifest, metadata_root, assets_root=None):
             'individual-assets/trufor-npp/native-manifest.json',
             'individual-assets/trufor-neuron333/manifest.json',
             'study-assets/trufor-webgpu.pdf',
+            'study-assets/trufor-webgpu-fr.pdf',
         ]
         add('resource.trufor-product', 'Client TruFor partagé', 'Shared TruFor client',
             resources=shared_paths, depends=['resource.neural-runtime', 'resource.cfa-operators'], internal=True)

@@ -6,7 +6,8 @@ import {createNeuralWindowClientLink} from './neural-window-client-link.js';
 import {createSourceSamplesControlClient} from './source-samples-control.js';
 import {engineWorkerURL} from './engine-worker-entry.js';
 import {removeTerminatedTemporarySession} from './temporary-storage.js';
-import {resolveComputeProfile} from './profiles.js';
+import {resolveComputeProfile,workerAllowance} from './profiles.js';
+import {phoneAccount} from './phone-page.js';
 import {readExtensionMemoryHints} from './browser-memory.js';
 import {EngineError,checkAbort,deserializeEngineError,serializeEngineError} from './errors.js';
 import {installWorkerMessageProtocol,workerMessageFailure} from './worker-message-protocol.js';
@@ -23,11 +24,19 @@ export function cooperativeColorWindows(task){
  const d=task?.sourceRegionDomain,s=d?.snapshot,p=task?.params,n=s?.width*s?.height;
  return task?.operation==='noise.separation'&&p?.mode===0&&Number.isInteger(p.radius)&&p.radius>=1&&p.radius<=10&&typeof p.grayscale==='boolean'&&['cpu','webgpu','auto'].includes(task.backend??'auto')&&d?.schema==='sherloq.source-region-domain/1'&&s?.schema==='sherloq.source-regions/1'&&typeof d.fingerprint==='string'&&/^[a-f0-9]{64}$/.test(d.fingerprint)&&typeof s.sourceSha256==='string'&&/^[a-f0-9]{64}$/.test(s.sourceSha256)&&Number.isSafeInteger(s.width)&&s.width>0&&Number.isSafeInteger(s.height)&&s.height>0&&Number.isSafeInteger(n)&&Number.isSafeInteger(d.countIncluded)&&d.countIncluded>0&&d.countIncluded<n&&Number.isSafeInteger(d.width)&&d.width>0&&Number.isSafeInteger(d.height)&&d.height>0&&d.width<=s.width&&d.height<=s.height&&d.countIncluded<d.width*d.height;
 }
-export function createWorkerEngine(options={}) {
+export const acceptsOpeningWorker=true;
+export function createWorkerEngine(options={},takeOpeningWorker) {
  const {memoryHintProvider,memoryExtensionId,provisionalDisplayOnly=false,...workerOptions}=options;options=workerOptions;
  const memoryReader=memoryHintProvider??(memoryExtensionId?()=>readExtensionMemoryHints(memoryExtensionId):null);
- const profile=resolveComputeProfile(options.computeProfile??'aggressive',options.resourceHints);
+ const profile=resolveComputeProfile(options.computeProfile??'aggressive',
+   options.resourceHints,options.memoryBudgetBytes);
  options={...options,resourceHints:profile.hints};
+ if(profile.workingSet&&options.memoryBudgetBytes!=null)
+   options.memoryBudgetBytes=workerAllowance(profile,options.memoryBudgetBytes);
+ const account=phoneAccount(profile,hints=>send('updateResourceHints',[hints]));
+ const funded=(method,args,hooks)=>account?
+   account.invoke(method,args,hooks?.signal,()=>send(method,args,hooks),
+     !!(hooks?.capturedTicket||hooks?.nativePresentationGroup)):send(method,args,hooks);
  let worker,serial=0,disposed=false,active=false,ready,cancellationTimer,cancellationError;
  let initialized=false,sentWork=false,initializationFlight,initializationRetryUsed=false,initializationDiagnostic,aiDetectorsOwned=false;
  let memoryTimer,memoryReading=false,memoryGeneration=0;
@@ -39,7 +48,7 @@ export function createWorkerEngine(options={}) {
   getBinding:(peer,id)=>worker===peer?capturedOriginals.get(id):null,
   execute:async(method,args,{peer,ticket,signal})=>{
    checkAbort(signal);if(active)throw new EngineError('BUSY','Another worker task is active.');active=true;
-   try{await cleanupPending;await drainTerminatedStorage();checkAbort(signal);if(worker!==peer||disposed||cancellationError)throw new EngineError('WORKER_RETIRED','Captured control cannot use a replacement peer.');return await send(method,args,{signal,capturedTicket:ticket});}finally{active=false;}
+   try{await cleanupPending;await drainTerminatedStorage();checkAbort(signal);if(worker!==peer||disposed||cancellationError)throw new EngineError('WORKER_RETIRED','Captured control cannot use a replacement peer.');return await funded(method,args,{signal,capturedTicket:ticket});}finally{active=false;}
   },
   requestPeerRetirement:peer=>{if(worker===peer)return reset(new EngineError('WORKER_MESSAGE_FAILED','Captured ownership reply requires retirement of its actual peer.'));const resume=capturedRetirements.get(peer);return resume?resume():Promise.reject(new EngineError('WORKER_RETIRED','Captured ownership has no retirement provider.'));}
  });
@@ -57,14 +66,14 @@ export function createWorkerEngine(options={}) {
    if(active)throw new EngineError('BUSY','Another worker task is active.');active=true;
    try{await cleanupPending;await drainTerminatedStorage();if(!captured){await ensure();captured=worker;}
     if(worker!==captured||disposed||cancellationError)throw new EngineError('WORKER_RETIRED','Native presentation admission cannot change its captured peer.');
-    onPeer(captured);const lease=await send('reserveExternalMemory',[request],{nativePresentationGroup:group});
+    onPeer(captured);const lease=await funded('reserveExternalMemory',[request],{nativePresentationGroup:group});
     if(!lease||typeof lease.id!=='string'||!lease.id||lease.bytes!==request.bytes){const failure=new EngineError('WORKER_MESSAGE_FAILED','Invalid captured external memory receipt.');reset(failure);throw failure;}return{lease};
    }finally{active=false;}
   },
   releaseCaptured:async(lease,captured,group)=>{
    if(worker!==captured||disposed||cancellationError)throw new EngineError('WORKER_RETIRED','The captured native presentation peer is unavailable.');
    if(active)throw new EngineError('BUSY','The useful task must settle before presentation retirement.');active=true;
-   try{return await send('releaseExternalMemory',[lease.id],{nativePresentationGroup:group});}finally{active=false;}
+   try{return await funded('releaseExternalMemory',[lease.id],{nativePresentationGroup:group});}finally{active=false;}
   }
  });
  let sourceSamplesLinks,sourceSamplesReceipts,sourceSamplesTerminations;
@@ -90,7 +99,7 @@ export function createWorkerEngine(options={}) {
   clearTimeout(cancellationTimer);cancellationError=null;
   const stopped=worker,row=stopped&&neuralWindowLinks.get(stopped),samples=sourceSamplesLinks?.get(stopped),nativeOwned=!!stopped&&nativePresentationRegistry?.hasPeer(stopped),capturedOwned=!!stopped&&capturedOwnership?.hasPeer(stopped),nativeTermination=nativeOwned||capturedOwned?capturedNativePreviewTermination(stopped):null;
   if(!samples){if(row){row.retiring=true;if(!nativeOwned&&!capturedOwned)cleanupPending=cleanupPending.catch(()=>{}).then(retireNeuralWindowLinks);}else if(!nativeOwned&&!capturedOwned)stopped?.terminate();}
-  worker=null;ready=null;aiDetectorsOwned=false;samples?.peerUnavailable();
+  const returnCaptured=account?.retire();worker=null;ready=null;aiDetectorsOwned=false;samples?.peerUnavailable();
   if(imagesCleared)capturedOriginals.clear();
   const external=[...externalCacheOwners.values()];externalCacheOwners.clear();
   const waiting=[...pending.values()],kept=preserveUnsentOwners?[...storageOwners].filter(([,record])=>!record.sent&&!record.backend):[],keptIds=new Set(kept.map(([id])=>id)),owners=[...storageOwners].filter(([id,record])=>!keptIds.has(id)&&(!storageClosed||record.loadBlobRetirement==='terminated-worker'));pending.clear();storageOwners.clear();for(const [id,record]of kept)storageOwners.set(id,record);if(!preserveActive)active=false;
@@ -122,7 +131,7 @@ export function createWorkerEngine(options={}) {
       if(exit&&typeof exit.then==='function'){await exit;kind='node-worker-exit';}
       certificate=Object.freeze({terminated:true,kind});
      }
-     if(nativeOwned||capturedOwned){resolveNativeCertificate(certificate);const drains=await Promise.allSettled([nativeDrain,capturedDrain]),failed=drains.find(value=>value.status==='rejected');if(failed)throw failed.reason;}
+     if(nativeOwned||capturedOwned){resolveNativeCertificate(certificate);const drains=await Promise.allSettled([nativeDrain,capturedDrain]),failed=drains.find(value=>value.status==='rejected');if(failed)throw failed.reason;returnCaptured?.();}
      if(!externalRetired){await Promise.allSettled(external.map(retire=>retire()));externalRetired=true;}
      await samples.peerTerminated(certificate);
      sourceSamplesLinks.delete(stopped);sourceSamplesTerminations.delete(samples);neuralWindowLinks.delete(stopped);
@@ -141,7 +150,7 @@ export function createWorkerEngine(options={}) {
    const resume=()=>{if(retiring)return retiring;const task=prior.then(async()=>{
     const certificateAttempt=(async()=>{if(row&&!neuralClosed){const reply=await row.link.close();if(reply===false||reply===0)throw reply;neuralClosed=true;}return nativeTermination();})();void certificateAttempt.catch(()=>{});if(capturedOwned)registerCapturedCertificate(()=>certificateAttempt);
     const nativeDrain=nativeOwned?nativePresentationRegistry.peerRetiring(stopped,{certificate:()=>certificateAttempt,resume}):null,capturedDrain=capturedOwned?capturedOwnership.peerRetiring(stopped,{certificate:()=>certificateAttempt,resume}):null;void nativeDrain?.catch(()=>{});void capturedDrain?.catch(()=>{});
-    try{await certificateAttempt;const drains=await Promise.allSettled([nativeDrain,capturedDrain]),failed=drains.find(value=>value.status==='rejected');if(failed)throw failed.reason;}catch(failure){await Promise.allSettled([nativeDrain,capturedDrain]);throw failure;}
+    try{await certificateAttempt;const drains=await Promise.allSettled([nativeDrain,capturedDrain]),failed=drains.find(value=>value.status==='rejected');if(failed)throw failed.reason;returnCaptured?.();}catch(failure){await Promise.allSettled([nativeDrain,capturedDrain]);throw failure;}
     neuralWindowLinks.delete(stopped);
     if(!externalRetired){await Promise.allSettled(external.map(retire=>retire()));externalRetired=true;}
     return cleanOwners(owners);
@@ -208,8 +217,11 @@ export function createWorkerEngine(options={}) {
  function startWorker() {
   if(disposed)throw new EngineError('DISPOSED','Engine disposed.');
   if(!worker){
-   const workerURL=engineWorkerURL(import.meta.url);try{worker=new Worker(workerURL,{type:'module'});}catch(cause){throw new EngineError('WORKER_FAILED',cause?.message||'Browser engine worker could not be created.',{cause,details:{phase:'worker-create',workerURL:workerURL.href}});}const created=worker;
-   const control=data=>{if(worker!==created)return true;if(sourceSamplesLinks?.get(created)?.accept(data))return true;if(data.neuralWindowRequest){let row=neuralWindowLinks.get(created);if(!row){const service=applicationNeuralWindowClientService({limitBytes:options.memoryBudgetBytes??profile.memoryBudgetBytes,onOwner:()=>{}});row={link:null,retiring:false};neuralWindowLinks.set(created,row);row.link=createNeuralWindowClientLink({worker:created,service,onOwner:owner=>{row.link=owner;},onFailure:error=>failed(error)});}return row.link.accept(data);}if(data.externalCacheReclaim){const request=data.externalCacheReclaim;if(!Number.isSafeInteger(request.ticket)||request.ticket<1||typeof request.id!=='string'||!request.id||!Number.isSafeInteger(request.bytes)||request.bytes<1)throw workerMessageFailure('engine-client','message','invalid-external-cache-reclaim');const retire=externalCacheOwners.get(request.id),reply=(error,hasFailure=false)=>{if(worker!==created)return;try{created.postMessage({method:'external-cache-retired',sequence:request.ticket,args:hasFailure?[{error:serializeEngineError(error)}]:[]});}catch(cause){failed(new EngineError('WORKER_MESSAGE_FAILED','External cache acknowledgement could not be sent.',{cause}));}};void Promise.resolve().then(()=>{if(!retire)throw new EngineError('EXTERNAL_CACHE_OWNER_MISSING','External cache owner is unavailable.');return retire();}).then(()=>{externalCacheOwners.delete(request.id);reply();},error=>reply(error,true));return true;}if(data.shutdownPhase){if(cancellationError)(cancellationError.cancellationPhases??=[]).push(data.shutdownPhase);return true;}if(typeof data.storageClosed==='boolean'){if(cancellationError){const error=cancellationError;error.cancellationMode=data.storageClosed?'storage-closed-before-worker-termination':'forced-after-storage-close-failure';reset(error,{storageClosed:data.storageClosed});}return true;}if(data.storageSession){let owner=storageOwners.get(data.storageSession.id);if(!owner){const parent=storageOwners.get(data.loadBlobStorageOwner);owner=parent?.loadBlob?{dynamic:true,loadBlob:true,imageId:parent.imageId,loadBlobOwner:data.loadBlobStorageOwner}:{dynamic:true};storageOwners.set(data.storageSession.id,owner);}owner.backend=data.storageSession.backend;return true;}return false;};
+   const workerURL=engineWorkerURL(import.meta.url);try{
+    const take=takeOpeningWorker;takeOpeningWorker=undefined;
+    worker=(typeof take==='function'?take(workerURL):null)??new Worker(workerURL,{type:'module'});
+   }catch(cause){throw new EngineError('WORKER_FAILED',cause?.message||'Browser engine worker could not be created.',{cause,details:{phase:'worker-create',workerURL:workerURL.href}});}const created=worker;
+   const control=data=>{if(worker!==created)return true;if(sourceSamplesLinks?.get(created)?.accept(data))return true;if(data.neuralWindowRequest){let row=neuralWindowLinks.get(created);if(!row){const service=applicationNeuralWindowClientService({limitBytes:profile.workingSet?profile.memoryBudgetBytes:(options.memoryBudgetBytes??profile.memoryBudgetBytes),onOwner:()=>{}});row={link:null,retiring:false};neuralWindowLinks.set(created,row);row.link=createNeuralWindowClientLink({worker:created,service,onOwner:owner=>{row.link=owner;},onFailure:error=>failed(error)});}return row.link.accept(data);}if(data.externalCacheReclaim){const request=data.externalCacheReclaim;if(!Number.isSafeInteger(request.ticket)||request.ticket<1||typeof request.id!=='string'||!request.id||!Number.isSafeInteger(request.bytes)||request.bytes<1)throw workerMessageFailure('engine-client','message','invalid-external-cache-reclaim');const retire=externalCacheOwners.get(request.id),reply=(error,hasFailure=false)=>{if(worker!==created)return;try{created.postMessage({method:'external-cache-retired',sequence:request.ticket,args:hasFailure?[{error:serializeEngineError(error)}]:[]});}catch(cause){failed(new EngineError('WORKER_MESSAGE_FAILED','External cache acknowledgement could not be sent.',{cause}));}};void Promise.resolve().then(()=>{if(!retire)throw new EngineError('EXTERNAL_CACHE_OWNER_MISSING','External cache owner is unavailable.');return retire();}).then(()=>{externalCacheOwners.delete(request.id);reply();},error=>reply(error,true));return true;}if(data.shutdownPhase){if(cancellationError)(cancellationError.cancellationPhases??=[]).push(data.shutdownPhase);return true;}if(typeof data.storageClosed==='boolean'){if(cancellationError){const error=cancellationError;error.cancellationMode=data.storageClosed?'storage-closed-before-worker-termination':'forced-after-storage-close-failure';reset(error,{storageClosed:data.storageClosed});}return true;}if(data.storageSession){let owner=storageOwners.get(data.storageSession.id);if(!owner){const parent=storageOwners.get(data.loadBlobStorageOwner);owner=parent?.loadBlob?{dynamic:true,loadBlob:true,imageId:parent.imageId,loadBlobOwner:data.loadBlobStorageOwner}:{dynamic:true};storageOwners.set(data.storageSession.id,owner);}owner.backend=data.storageSession.backend;return true;}return false;};
    const failed=error=>{if(worker!==created)return;if(!initialized&&!sentWork){reset(error,{preserveUnsentOwners:true,preserveActive:true,imagesCleared:false});return;}error.imagesCleared=true;if(storageOwners.size||aiDetectorsOwned){
     // The failed useful-message channel is latched closed. A separate guarded
     // shutdown receiver must still consume its storage-close acknowledgement.
@@ -250,7 +262,7 @@ export function createWorkerEngine(options={}) {
  }
  async function call(method,args=[],hooks={}) {
   checkAbort(hooks.signal);if(active)throw new EngineError('BUSY','Another worker task is active.');active=true;
-  try{await cleanupPending;await drainTerminatedStorage();await ensure();void refreshMemory();return await send(method,args,hooks);}finally{active=false;clearTimeout(memoryTimer);}
+  try{await cleanupPending;await drainTerminatedStorage();await ensure();void refreshMemory();return await funded(method,args,hooks);}finally{active=false;clearTimeout(memoryTimer);}
  }
  return {
   [CAPTURED_OWNERSHIP_CONTROL]:request=>{if(!worker||disposed||cancellationError)throw new EngineError('WORKER_RETIRED','A live Original peer is required for captured ownership.');return capturedRegistry().create({...request,peer:worker});},
@@ -275,7 +287,7 @@ export function createWorkerEngine(options={}) {
   disposeElaSynthesis:(input,hooks)=>call('disposeElaSynthesis',[input],hooks),
   selectedElaAutoStats:(input,hooks)=>call('selectedElaAutoStats',[input],hooks),
   describeUsefulOperation:(input,hooks)=>call('describeUsefulOperation',[input],hooks),
-  async capabilities(hooks={}){checkAbort(hooks.signal);await cleanupPending;await drainTerminatedStorage();await ensure();const value=await send('capabilities',[],hooks);return{...value,...(initializationDiagnostic?{workerInitialization:structuredClone(initializationDiagnostic)}:{}),...(neuralWindowApplicationSnapshot()?{windowNeuralRuntime:neuralWindowApplicationSnapshot()}:{})};},
+  async capabilities(hooks={}){checkAbort(hooks.signal);await cleanupPending;await drainTerminatedStorage();await ensure();const value=await (active?send:funded)('capabilities',[],hooks);return{...value,...(initializationDiagnostic?{workerInitialization:structuredClone(initializationDiagnostic)}:{}),...(neuralWindowApplicationSnapshot()?{windowNeuralRuntime:neuralWindowApplicationSnapshot()}:{})};},
   loadAutomaticModels:(input,hooks)=>call('loadAutomaticModels',[input],hooks),
   resumeAutomatic:(request,hooks)=>call('resumeAutomatic',[request],hooks),
   updateAutomatic:(request,hooks)=>call('updateAutomatic',[request],hooks),
@@ -342,7 +354,7 @@ export function createWorkerEngine(options={}) {
   updateExternalCache:request=>call('updateExternalCache',[request]),
   async releaseExternalCache(id){const answer=await call('releaseExternalCache',[id]);externalCacheOwners.delete(id);return answer;},
   reserveExternalMemory:request=>call('reserveExternalMemory',[request]),
-  releaseExternalMemory:id=>call('releaseExternalMemory',[id]),
+  releaseExternalMemory:id=>account?.retirePrior(id)?Promise.resolve(true):call('releaseExternalMemory',[id]),
   readExport:(request,hooks)=>call('readExport',[request],hooks),
   async releaseExport(id){const result=await call('releaseExport',[id]);for(const [owner,record]of storageOwners)if(record.exportId===id)storageOwners.delete(owner);return result;},
   createPrnuDatabaseExport:(id,hooks)=>call('createPrnuDatabaseExport',[id],hooks),

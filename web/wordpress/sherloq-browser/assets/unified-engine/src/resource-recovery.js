@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {EngineError,checkAbort,requireValue,normalizeResourceError,isRecoverableResourceError,isRecoverableTransportError,isRecoverableNetworkError,controlCheckpoint,serializeEngineError,resourceAllocationKind,resourceRecoveryKind,resourceRecoveryBytes,isFixedAdmissionError} from './errors.js';
 
 const MiB=1024**2,MEMORY_KEYS=['budgetBytes','retainedBytes','activeReservationBytes','cacheBytes','availableBytes','requestedBytes','workspaceBytes'];
@@ -48,7 +48,7 @@ export async function reclaimForResourceRecovery(budget,error,{signal,owner,reso
 }
 // The original operation stays suspended if reclaim itself hits an allocator
 // refusal. Those failures use the same guard rather than starting a nested loop.
-export async function recoverResourceFailure(decision,{controller,budget,signal,operation:label='operation',phase='',checkpoint,memory=()=>budget?.snapshot?.()??{},reclaim,wait,onRecovery,onReclaim,onWait,onOpportunity,owner,resourceOperation,attempt=1}={}){
+export async function recoverResourceFailure(decision,{controller,budget,signal,operation:label='operation',phase='',checkpoint,memory=()=>budget?.snapshot?.()??{},reclaim,wait,onRecovery,onReclaim,onWait,onOpportunity,owner,resourceOperation,attempt=1,review}={}){
  const target=(decision,recoveryStage)=>{const kind=resourceRecoveryKind(decision.error),needed=requestedBytes(decision.error),reuseScope=decision.error.details?.reuseScope;return {decision,recoveryStage,kind,needed,reuseScope,reuseBytes:decision.error.details?.reuseBytes??needed,baseline:owner&&kind?budget?.resourceProgressSnapshot?.(owner,kind,resourceOperation,reuseScope):null,targetedReleased:0,reported:false};};
  // An inner refusal suspends the failed reclaim, not the useful computation.
  // Distinct domains have their own baseline and pressure, but share one guard.
@@ -56,7 +56,7 @@ export async function recoverResourceFailure(decision,{controller,budget,signal,
  try{while(frames.length){
   checkAbort(signal);const frame=frames.at(-1),{decision,kind,needed,reuseScope,reuseBytes}=frame;if(!decision.retry)throw decision.error;
   let reclamation,freed=0;const event={phase:'resource-recovery',operation:label,attempt,recoveryStage:frame.recoveryStage,error:decision.error,decision,signal,owner,resourceOperation,recordReclamation:value=>{reclamation=value;}},publicError=serializeEngineError(decision.error);
-  if(!frame.reported){frame.reported=true;onRecovery?.({phase:event.phase,operation:label,attempt,recoveryStage:frame.recoveryStage,error:publicError,decision:{...decision,error:publicError},resources:budget?.resourceSnapshot?.()});}
+  if(!frame.reported){frame.reported=true;if(!review||frames.length>1)budget?.tabletMemory?.refusal(decision.error,controller);onRecovery?.({phase:event.phase,operation:label,attempt,recoveryStage:frame.recoveryStage,error:publicError,decision:{...decision,error:publicError},resources:budget?.resourceSnapshot?.()});}
   if(isRecoverableTransportError(decision.error))await controlCheckpoint(signal);
   else if(isRecoverableNetworkError(decision.error)){if(wait)await wait(event);else await waitForResourceRecovery({signal,milliseconds:Math.min(1000,100*decision.consecutiveFailures)});}
   else if(isFixedAdmissionError(decision.error)){if(wait)await wait(event);else await waitForResourceRecovery({signal,milliseconds:Math.min(200,25*decision.consecutiveFailures)});}
@@ -76,7 +76,9 @@ export async function recoverResourceFailure(decision,{controller,budget,signal,
     const now=budget.resourceProgressSnapshot(owner,kind,resourceOperation,reuseScope),actual=kind==='policy'?now.availableBytes:Math.max(frame.targetedReleased,now.releasedBytes-frame.baseline.releasedBytes);
     if(kind!=='policy')freed=Math.max(freed,actual);
     if(kind==='policy'&&actual>=needed)opportunity={reason:'admission-credit',...now};
-    else if(actual<needed&&now.independentProducers){
+    else if(kind==='policy'&&actual<needed&&!now.independentProducers&&frames.length===1&&review?.(decision.error,needed)){
+     opportunity={reason:'admission-credit',...budget.resourceProgressSnapshot(owner,kind,resourceOperation,reuseScope)};
+    }else if(actual<needed&&now.independentProducers){
      onWait?.({phase:'resource-wait',operation:label,owner,attempt,stage:'waiting',waitStage:'waiting',kind,requestedBytes:needed,independentProducers:now.independentProducers,baseline:frame.baseline,current:now,domain:budget.resourceSnapshot?.().domains[kind]??null,pressures:budget.resourceSnapshot?.().pressures});
      opportunity=await budget.waitForResourceOpportunity({owner,kind,bytes:needed,after:frame.baseline,signal,operation:resourceOperation,reuseScope,reuseBytes});
      onWait?.({phase:'resource-wait',operation:label,owner,attempt,stage:'resumed',waitStage:'resumed',kind,reason:opportunity.reason,requestedBytes:needed,baseline:frame.baseline,current:opportunity,domain:budget.resourceSnapshot?.().domains[kind]??null,pressures:budget.resourceSnapshot?.().pressures});
@@ -96,19 +98,21 @@ export async function recoverResourceFailure(decision,{controller,budget,signal,
 
 export async function runWithResourceRecovery(operation,{controller=new ResourceRecoveryController(),budget,signal,operation:label='operation',phase='',checkpoint,memory=()=>budget?.snapshot?.()??{},reclaim,wait,onRecovery,onReclaim,onWait,onOpportunity,owner,resourceOperation}={}){
  owner??=resourceOperation?.owner;const ticket=resourceOperation??(owner?budget?.beginOperation?.({owner,id:label}):null),ownsTicket=!!ticket&&!resourceOperation;
- let attempt=0,releasePressure,pressureKind;
+ let attempt=0,releasePressure,pressureKind,trial;
+ const session=budget?.tabletMemory,episode=session&&{};
+ const review=session&&((error,needed)=>!trial&&(trial=session.review(ticket,error,needed)));
  try{for(;;){
   // Return owned successful results even when cancellation races their return;
   // callers check publication and release them in their own finally block.
-  checkAbort(signal);if(ownsTicket||ticket?.state!=='waiting-child')ticket?.setState(ownsTicket?'waiting-child':'ready');try{const value=await operation({attempt:++attempt,signal,resourceOperation:ticket});controller.success(contextValue(checkpoint));return value;}
-  catch(error){checkAbort(signal);const decision=controller.fail(error,{operation:label,phase:contextValue(phase),checkpoint:contextValue(checkpoint),memory:contextValue(memory)});if(!decision.retry){onRecovery?.({phase:'resource-terminal',operation:label,attempt,error:serializeEngineError(decision.error),decision:{...decision,error:serializeEngineError(decision.error)}});throw decision.error;}
+  checkAbort(signal);if(ownsTicket||ticket?.state!=='waiting-child')ticket?.setState(ownsTicket?'waiting-child':'ready');try{const value=await operation({attempt:++attempt,signal,resourceOperation:ticket});controller.success(contextValue(checkpoint));trial?.(!signal?.aborted);return value;}
+  catch(error){checkAbort(signal);const decision=controller.fail(error,{operation:label,phase:contextValue(phase),checkpoint:contextValue(checkpoint),memory:contextValue(memory)});session?.refusal(decision.error,episode);trial?.(false);if(!decision.retry){onRecovery?.({phase:'resource-terminal',operation:label,attempt,error:serializeEngineError(decision.error),decision:{...decision,error:serializeEngineError(decision.error)}});throw decision.error;}
    ticket?.setState('recovery');const memoryFailure=!isRecoverableTransportError(decision.error)&&!isRecoverableNetworkError(decision.error)&&!isFixedAdmissionError(decision.error),kind=resourceAllocationKind(decision.error)??undefined;
    // A retry can progress from a buffer allocation to a different allocator.
    // Do not leave peers blocked in the old domain, or omit the new pressure.
    if(releasePressure&&(releasePressure.released||!memoryFailure||pressureKind!==kind)){releasePressure();releasePressure=null;}
    if(memoryFailure&&!releasePressure){pressureKind=kind;releasePressure=budget?.beginRecovery?.({kind,owner,operation:ticket??undefined,requestedBytes:requestedBytes(decision.error)});}
-   await recoverResourceFailure(decision,{controller,budget,signal,operation:label,phase,checkpoint,memory,reclaim,wait,onRecovery,onReclaim,onWait,onOpportunity,owner,resourceOperation:ticket??undefined,attempt});
+   await recoverResourceFailure(decision,{controller,budget,signal,operation:label,phase,checkpoint,memory,reclaim,wait,onRecovery,onReclaim,onWait,onOpportunity,owner,resourceOperation:ticket??undefined,attempt,review});
    releasePressure?.resume?.();
   }
- }}finally{if(ownsTicket)ticket.release();releasePressure?.();}
+ }}finally{trial?.(false);if(ownsTicket)ticket.release();releasePressure?.();}
 }

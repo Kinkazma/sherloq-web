@@ -5,7 +5,7 @@ import {scientificScopeEnvelope} from './batch-scope-geometry.js?v=0.33.2';
 import {appendScientificScopePreview,createScientificScopePreview,createScientificScopePreviewRetirement,appendScientificScopeEnvelope} from './batch-scope-preview.js?v=0.33.2';
 import {createManualScopeDraft,addManualScopeZone,updateManualScopeZone,removeManualScopeZone,restoreManualScopeZone,manualDraftScope,applyManualScopeDraft,normalizeScopeRectangle} from './batch-scope-manual.js?v=0.33.2';
 import {initializeSubimagesSelection,updateSubimagesSelection,subimagesSelectionMode} from './subimages-selection-intent.js?v=0.33.2';
-import {batchPairSelection} from './batch-catalog.js?v=0.33.2';
+import {batchPairSelection} from './batch-scope-geometry.js?v=0.33.2';
 import {bindViewerNavigation,viewerCameraIsFitted} from './viewer-input.js?v=0.33.2';
 
 const ns='http://www.w3.org/2000/svg',clone=value=>structuredClone(value),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -100,7 +100,7 @@ export function createBatchScopeEditor({document=globalThis.document,image,langu
   // pointer-down/up, preview completion, focus highlights and camera changes.
   const zoneIds=new Set(draft.zones.map(z=>z.id));for(const [id,node]of hitNodes)if(!zoneIds.has(id)){node.remove();hitNodes.delete(id);}
   for(const z of draft.zones){let p=hitNodes.get(z.id);if(!p){p=document.createElementNS(ns,'polygon');p.classList.add('batch-scope-editor-zone-hit');p.dataset.zoneId=z.id;p.setAttribute('vector-effect','non-scaling-stroke');hitLayer.append(p);hitNodes.set(z.id,p);}p.setAttribute('points',z.polygon.map(p=>p.join(',')).join(' '));p.dataset.zoneKind=z.kind;p.style.pointerEvents=editing||purpose==='pair'?'all':'none';p.classList.toggle('batch-scope-editor-selected',z.id===selected&&editing);p.classList.toggle('batch-scope-editor-pair-selected',pairIds.includes(z.id));
-   const pairIndex=pairIds.indexOf(z.id);if(pairIndex>=0){p.classList.add('batch-scope-editor-pair-selected');const label=document.createElementNS(ns,'text');label.textContent=String(pairIndex+1);label.setAttribute('x',z.x0+5/scale);label.setAttribute('y',z.y0+21/scale);label.setAttribute('font-size',18/scale);label.classList.add('batch-scope-editor-pair-label');pairLayer.append(label);}
+   const pairIndex=pairIds.indexOf(z.id);if(pairIndex>=0){p.classList.add('batch-scope-editor-pair-selected');const label=document.createElementNS(ns,'text');label.textContent=String(pairIndex+1);label.setAttribute('x',z.x0+5/scale);label.setAttribute('y',z.y0+21/scale);label.style.fontSize=`calc(${18/scale}px * var(--sherloq-text-scale, 1))`;label.classList.add('batch-scope-editor-pair-label');pairLayer.append(label);}
   }
   // Transient hover/focus/active emphasis is drawn last, above all panels and
   // text boxes. It changes presentation only, never the native preview PNG,

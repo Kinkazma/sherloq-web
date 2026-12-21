@@ -1,15 +1,16 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {attachGpuCleanup} from './gpu-ack-retirement.js';
 import {acknowledgeDenseRetirement,onceDenseRetirement,retireDenseOwners,countedDenseOwner,createDenseRetirementLedger,denseConstructionOwner,cleanupDenseOwners} from './dense-owner-retirement.js';
 import {strictDenseSource,filterStrictDenseCandidateMask} from './dense-strict-source.js';
 import {denseImageParams} from './dense-image.js';
 import {densePassPlan,denseSearchContexts} from './dense-profiles.js';
 import {denseDistancePolicy,denseCompactAxes,denseCropAxes} from './dense-regions.js';
+import {compactStrictSift} from './dense-sift-strict.js';
 import {prepareStrictDenseBanks} from './dense-strict-banks.js';
 import {createPagedRegionsMask} from './dense-paged-regions.js';
 import {DensePagedFieldPool} from './dense-paged-field-pool.js';
 import {runPagedDenseField} from './dense-paged.js';
-import {tryRunStoredDensePmGpu} from './dense-pm-stored.js';
+import {withStoredDensePmSequence,trackDenseField} from './dense-pm-stored.js';
 import {runPagedDenseCoherence,createPagedDenseCoherenceRuntime} from './dense-paged-coherence.js';
 import {samplePagedDenseLinks} from './dense-paged-links.js';
 import {sourceRegionTransportBytes} from './source-region-transport.js';
@@ -34,17 +35,23 @@ export class StrictDenseImageEngine{
   try{checkAbort(signal);if(this.sourceRetirement){const prior=this.sourceRetirement;await acknowledgeDenseRetirement(()=>prior.dispose());if(this.sourceRetirement===prior)this.sourceRetirement=null;checkAbort(signal);requireValue(!this.disposed,'Strict Dense disposed during source retirement');}await this.retirements.drain();checkAbort(signal);requireValue(!this.disposed,'Strict Dense disposed during prior owner retirement');const p=denseImageParams(input);effectiveSource=await strictDenseSource(source,p.excluded,{budget:this.budget,signal});const childSource=effectiveSource;this.sourceRetirement={dispose:onceDenseRetirement(()=>childSource.dispose())};const domain=effectiveSource.view.domain,width=domain.width,height=domain.height,key=JSON.stringify([effectiveSource.analysisFingerprint??domain.fingerprint,analysisKey(p),hooks.backend??null]),plan=densePassPlan(p.profile,{...p,width,height}),contexts=denseSearchContexts(p.regions,p.compare),policy=denseDistancePolicy(p,p.regions,p.compare),axes=p.compact&&!p.compare?denseCompactAxes(width,height,p.guides):null,options={budget:this.budget,signal,temporarySession:source.original?.session,getTemporarySession:source.original?.ensureTemporarySession,storage:'auto',maxWorkers:this.profile.maxWorkers??globalThis.navigator?.hardwareConcurrency??1,onProgress:hooks.onProgress,onRetirementOwner};this.retirements.prepare(32+plan.passes.length*(16+16*contexts.length));
    let raw=this.cached,hit=raw?.key===key;
    if(!hit){const fields=[],fragmentPlans=[],metadataOwners=[];let ready=false;const counted=this.retirements.counted(async()=>{await retire(fields);await retire(metadataOwners);});pendingRaw={key,fields,fragmentPlans,retain:()=>counted.retain(),release:()=>counted.release(),releaseCache:onceDenseRetirement(()=>counted.release())};
-    try{for(const pass of plan.passes){let bank,pool,passFailed=false,passPrimary;const built=[];try{
-      bank=await prepareStrictDenseBanks({...effectiveSource,pass,regions:[],texture:p.texture},{...options,...(this.profile.descriptorWorkerFactory?{workerFactory:this.profile.descriptorWorkerFactory}:{})});const fragmentPlan={pass,fragments:bank.fragments,metrics:bank.metrics};metadataOwners.push(retainCharge(this.budget,4096+sourceRegionTransportBytes(fragmentPlan)*4));fragmentPlans.push(structuredClone(fragmentPlan));
+    try{await withStoredDensePmSequence(options,this.profile.enableDenseGpu===true&&hooks.backend!=='cpu'&&plan.passes.length*contexts.length>1,async runStoredField=>{
+     for(const pass of plan.passes){let bank,pool,passFailed=false,passPrimary;const built=[];try{
+      const request={...effectiveSource,pass,regions:[],texture:p.texture};
+      const preparation={...options,streamDenseDescriptors:this.profile.enableDenseGpu===true&&hooks.backend!=='cpu',...(this.profile.descriptorWorkerFactory?{workerFactory:this.profile.descriptorWorkerFactory}:{})};
+      bank=await compactStrictSift(request,preparation)??await prepareStrictDenseBanks(request,preparation);
+      const fragmentPlan={pass,fragments:bank.fragments,metrics:bank.metrics};metadataOwners.push(retainCharge(this.budget,4096+sourceRegionTransportBytes(fragmentPlan)*4));fragmentPlans.push(structuredClone(fragmentPlan));
       if(typeof Worker==='function'||this.profile.fieldWorkerFactory)pool=new DensePagedFieldPool(this.budget,{...this.profile,onRetirementOwner,...(this.profile.fieldWorkerFactory?{workerFactory:this.profile.fieldWorkerFactory}:{})});
       for(const[index,context]of contexts.entries()){checkAbort(signal);let eligibility,field,contextFailed=false,contextPrimary;try{
         eligibility=await createPagedRegionsMask(width,height,{...options,method:pass.method,patch:pass.patch,targetPatch:pass.targetPatch,regions:context.regions,excluded:p.excluded});const n=bank.width*bank.height,scratch=this.budget.reserve(16384);try{const originalMask=new Uint8Array(8192),mask=new Uint8Array(8192);for(let offset=0;offset<n;offset+=8192){await cooperate();const len=Math.min(8192,n-offset);await bank.mask.readInto(originalMask.subarray(0,len),offset);await eligibility.mask.readInto(mask.subarray(0,len),offset);for(let i=0;i<len;i++)if(!originalMask[i])mask[i]=0;filterStrictDenseCandidateMask(effectiveSource,mask.subarray(0,len),offset,bank);await eligibility.mask.write(mask.subarray(0,len),offset);}}finally{scratch();}await eligibility.mask.flush();
-        const coordinateAxes=denseCropAxes(axes,{x:0,y:0},bank.width,bank.height,bank.shift),settings={...options,iterations:p.iterations,radius:p.compare?policy.radius:policy.radii[index],minimum:p.minimum,compare:p.compare,gap:policy.gap,backend:hooks.backend??'auto',enableDenseGpu:this.profile.enableDenseGpu===true&&hooks.backend!=='cpu'},fieldInput={first:bank.first,second:bank.second,mask:eligibility.mask,width:bank.width,height:bank.height,dimensions:bank.dimensions,axes:coordinateAxes?.map(plane)};
-        field=await tryRunStoredDensePmGpu(fieldInput,settings);if(!field)field=await(pool?.start(fieldInput,settings)??runPagedDenseField(fieldInput,settings));checkAbort(signal);const owner=field,maskOwner=eligibility;built.push({...owner,paged:true,shift:bank.shift,pass,context:{...context,origin:[0,0]},dispose:onceDenseRetirement(async()=>{await acknowledgeDenseRetirement(()=>owner.dispose());await acknowledgeDenseRetirement(()=>maskOwner.dispose());})});eligibility=null;field=null;
+        const coordinateAxes=denseCropAxes(axes,{x:0,y:0},bank.width,bank.height,bank.shift),settings={...options,iterations:p.iterations,radius:p.compare?policy.radius:policy.radii[index],minimum:p.minimum,compare:p.compare,gap:policy.gap,backend:hooks.backend??'auto',denseForm:this.profile.workingSet?.form,enableDenseGpu:this.profile.enableDenseGpu===true&&hooks.backend!=='cpu'},fieldInput={first:bank.first,second:bank.second,mask:eligibility.mask,width:bank.width,height:bank.height,dimensions:bank.dimensions,axes:coordinateAxes?.map(plane)};
+        trackDenseField(settings,pass,pass.id*contexts.length+index,plan.passes.length*contexts.length,bank.first);
+        field=await runStoredField(fieldInput,settings);if(!field)field=await(pool?.start(fieldInput,settings)??runPagedDenseField(fieldInput,settings));checkAbort(signal);const owner=field,maskOwner=eligibility;built.push({...owner,paged:true,shift:bank.shift,pass,context:{...context,origin:[0,0]},dispose:onceDenseRetirement(async()=>{await acknowledgeDenseRetirement(()=>owner.dispose());await acknowledgeDenseRetirement(()=>maskOwner.dispose());})});eligibility=null;field=null;
         hooks.onProgress?.({phase:'strict-dense-field',completed:built.length,total:contexts.length,pass,context});
        }catch(error){contextFailed=true;contextPrimary=error;throw error;}finally{await cleanupDenseOwners(()=>retire([field,eligibility]),{failed:contextFailed,primary:contextPrimary});}}
       fields.push(...built);built.length=0;
      }catch(error){passFailed=true;passPrimary=error;throw error;}finally{const passOwner={dispose:onceDenseRetirement(async()=>{await acknowledgeDenseRetirement(()=>pool?.drain());await retire(built);await retire([bank]);})};await cleanupDenseOwners(()=>retire([passOwner]),{failed:passFailed,primary:passPrimary});}}
+     });
      checkAbort(signal);ready=true;
     }catch(error){const failedRaw=pendingRaw;await cleanupDenseOwners(()=>retire([()=>failedRaw?.release()]),{failed:true,primary:error});pendingRaw=null;throw error;}finally{if(!ready&&pendingRaw){await retire([()=>pendingRaw.release()]);pendingRaw=null;}}
     // Completed native fields are a reusable checkpoint even when coherence,

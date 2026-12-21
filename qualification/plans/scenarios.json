@@ -1,0 +1,93 @@
+[
+  {
+    "id": "original",
+    "category": "noBatch",
+    "source": "workspace.js",
+    "symbol": "showOriginal",
+    "reason": "La vue d’origine est une interaction. Vérifier retour à l’original après modification, taille et intégrité des octets."
+  },
+  {
+    "id": "file.similarity",
+    "category": "external",
+    "source": "batch-catalog.js",
+    "symbol": "notBatch",
+    "reason": "Seuls des liens externes existent. Tester le contrôle désactivé et l’absence de requête sans ouvrir le service."
+  },
+  {
+    "id": "subimages.detect",
+    "category": "defaultsWithoutPreset",
+    "source": "tool-client.js",
+    "symbol": "subimages.detect",
+    "reason": "La détection de panneaux est une étape de préparation distincte. Mesurer les boîtes et les exclusions sur une planche annotée."
+  },
+  {
+    "id": "tampering.copyMove.brisk",
+    "category": "defaultsWithoutPreset",
+    "source": "tool-id-migrations.js",
+    "symbol": "currentToolId",
+    "reason": "La navigation migre cet identifiant vers le panneau sparse. Une recette BRISK sparse ne prouve pas l’équivalence d’un ancien dossier avec masque."
+  },
+  {
+    "id": "tampering.copyMove.akaze",
+    "category": "defaultsWithoutPreset",
+    "source": "tool-workspace.js",
+    "symbol": "currentOperation",
+    "reason": "Vérifier séparément la restauration de l’ancien sélecteur AKAZE et les contraintes de masque. Le nom de l’algorithme ne prouve pas l’identité du chemin."
+  },
+  {
+    "id": "tampering.copyMove.orb",
+    "category": "defaultsWithoutPreset",
+    "source": "tool-workspace.js",
+    "symbol": "currentOperation",
+    "reason": "Qualifier la restauration de l’ancienne opération ORB avant tout rapprochement avec le chemin sparse."
+  },
+  {
+    "id": "tampering.resampling.fourier",
+    "category": "defaultsWithoutPreset",
+    "source": "unified-engine/src/resampling-analysis.js",
+    "symbol": "resamplingAnalysisRegions",
+    "reason": "Le cas étendu fourier du rééchantillonnage couvre sa voie composée. L’identifiant historique autonome et ses rectangles restent à vérifier."
+  },
+  {
+    "id": "jpeg.recompression",
+    "category": "defaultsWithoutPreset",
+    "source": "tool-workspace.js",
+    "symbol": "jpegMethod",
+    "reason": "Le changement de méthode JPEG depuis l’interface doit prouver l’appel à l’opération de recompression et les axes de la courbe. L’analyse ELA est distincte."
+  },
+  {
+    "id": "prepared-scopes",
+    "category": "integration",
+    "source": "batch-catalog.js",
+    "symbol": "assertBatchScientificScope",
+    "reason": "Éprouver les panneaux et exclusions avant analyse, les contextes globaux et la distinction entre preuve brute et filtrée. Une analyse entière ne valide pas ces zones."
+  },
+  {
+    "id": "batch-sequence",
+    "category": "integration",
+    "source": "batch-runner.js",
+    "symbol": "image.runs",
+    "reason": "Qualifier dans le lot du produit plusieurs outils, un échec intermédiaire, la reprise partielle et le tri final. La reprise du superviseur ne valide pas celle de l’application."
+  },
+  {
+    "id": "preview-obsolescence",
+    "category": "integration",
+    "source": "app.js",
+    "symbol": "preview-classic",
+    "reason": "Changer de source ou annuler pendant le geste puis contrôler l’absence de présentation obsolète. Un événement de curseur seul ne prouve pas un aperçu."
+  },
+  {
+    "id": "original-depth",
+    "category": "integration",
+    "source": "unified-engine/src/index.js",
+    "symbol": "native16Operations",
+    "reason": "Des entrées réelles 16 bits et des profils couleur connus sont nécessaires pour éprouver la préservation des valeurs et les conversions. Les mires Canvas ont une profondeur de 8 bits par canal."
+  },
+  {
+    "id": "annotated-population",
+    "category": "scientific",
+    "source": "batch-catalog.js",
+    "symbol": "batchScopeSupport",
+    "reason": "Pour chaque méthode, conserver des témoins authentiques et falsifiés indépendants, les annotations et la règle de décision. Les mires seules contrôlent des propriétés ciblées."
+  }
+]

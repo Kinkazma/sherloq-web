@@ -1,0 +1,13 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "differential",
+  "target": "chrome",
+  "select": {
+    "cases": ["ela.classic-g20-l0-h0-1mp", "ela.classic-g100-l1-h0-1mp", "detail.gradient-sobel-1mp"]
+  },
+  "modes": ["cpu", "accelerated", "auto"],
+  "repeat": 2,
+  "requirements": {"axes": ["functional", "scientific", "acceleration", "cleanup", "differential"],
+                   "capabilities": ["hardwareWebGPU"]},
+  "limits": {"caseSeconds": 300, "stallSeconds": 120, "reserveSeconds": 15}
+}

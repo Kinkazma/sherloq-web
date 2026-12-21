@@ -1,10 +1,11 @@
+import {attachCmsegPort} from './cmseg-messages.js';
 import {requireValue, checkAbort, EngineError} from '../../src/errors.js';
 
 export function createCmsegCorrelation({budget, moduleUrl, maxWorkers = Math.min(64, globalThis.navigator?.hardwareConcurrency ?? 1), rowsPerJob = 64, parameterCache}) {
   requireValue(budget?.reserve && typeof moduleUrl === 'string' && Number.isInteger(maxWorkers) && maxWorkers >= 1 && maxWorkers <= 64 && Number.isInteger(rowsPerJob) && rowsPerJob >= 1 && rowsPerJob <= 256, 'Correlation configuration');
   let busy = false, disposed = false, sequence = 0, workers = [];
-  const clear = error => {for(const entry of workers){entry.worker.terminate();for(const pending of entry.pending.values())pending.reject(error);entry.pending.clear();entry.release();}workers=[];};
-  const call = (entry, data) => new Promise((resolve,reject) => {const id=++sequence;entry.pending.set(id,{resolve,reject});try{entry.worker.postMessage({...data,id});}catch(error){entry.pending.delete(id);reject(error);}});
+  const clear = error => {for(const entry of workers){entry.closeChannel(error);entry.worker.terminate();entry.release();}workers=[];};
+  const call=(entry,data,transfer)=>entry.call(++sequence,data,transfer);
   return {
     async run({input,c,h,w,k,alpha,scientificMask}, {signal,onProgress} = {}) {
       requireValue(!disposed && !busy, 'Correlation unavailable');
@@ -26,8 +27,7 @@ export function createCmsegCorrelation({budget, moduleUrl, maxWorkers = Math.min
           const release=budget.reserve(perWorker);let worker;
           try{worker=new Worker(new URL('./cmseg-correlation-worker.js',import.meta.url),{type:'module'});}catch(error){release();throw error;}
           const entry={worker,release,pending:new Map()};workers.push(entry);
-          worker.onmessage=({data})=>{const pending=entry.pending.get(data.id);if(!pending)return;entry.pending.delete(data.id);data.ok?pending.resolve(data):pending.reject(new EngineError('COMPUTE_FAILED',data.error));};
-          worker.onerror=event=>{for(const pending of entry.pending.values())pending.reject(new EngineError('WORKER_FAILED',event.message));entry.pending.clear();};
+          attachCmsegPort(entry,'cmseg-correlation');
         }
         await Promise.all(workers.map(async entry=>{const result=await call(entry,{type:'init',moduleUrl:scientificMask?new URL('../../vendor/segmentation/scientific-correlation/correlation.js',import.meta.url).href:moduleUrl,input,geometry:{c,h,w,k,alpha,...(scientificMask?{nativeFma:moduleUrl.includes('correlation-fma')}: {})},...(scientificMask?{scientificMask}:{})});peakHeap=Math.max(peakHeap,result.heapBytes);}));checkAbort(signal);
         for(const phase of ['statistics','topk']) {

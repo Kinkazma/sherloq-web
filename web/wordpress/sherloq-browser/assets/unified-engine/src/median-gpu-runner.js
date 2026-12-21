@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {mayFallbackMedianGpu,drainMedianGpuRetirements,attachMedianCleanup} from './median-gpu-retirement.js';
 import {EngineError,checkAbort} from './errors.js';
 import {medianAnalyze,medianGeometry} from './median.js';
@@ -24,7 +24,8 @@ export function createMedianGpuRunner({budget,backend='auto',signal}={}){
  const closeGpu=async()=>{if(gpu){const owner=gpu;try{await owner.dispose();last=owner.stats;if(gpu===owner)gpu=null;}catch(error){last=owner.stats;throw error;}}};
  const closeAfterFailure=async primary=>{try{await closeGpu();}catch(cleanup){attachMedianCleanup(primary,cleanup);throw primary;}};
  async function runUseful(image,model,hooks,context,blocks){
-  const desired=context.cpuKernel==='reference'?1:Math.min(32,context.medianPool?.profile.maxWorkers??1),plan=usefulBatchPlan(blocks,desired),policy=createUsefulBatchPolicy({totalWork:blocks,pageWork:plan.page});
+  const desired=context.cpuKernel==='reference'?1:Math.min(32,context.medianPool?.profile.maxWorkers??1),plan=usefulBatchPlan(blocks,desired),policy=createUsefulBatchPolicy({totalWork:blocks,pageWork:plan.page,
+    pageBackend:context.preferGpuPages&&context.cpuKernel==='auto'&&plan.canObserveBoth?'webgpu':'cpu'});
   if(!plan.canObserveBoth){const value=context.medianPool?await context.medianPool.run(image,model,hooks):await medianAnalyze(image,model,{...hooks,fast:context.cpuKernel!=='reference'});lastUseful={...policy.snapshot(),plan,completedWork:blocks,cpuBlocks:blocks,gpuBlocks:0};usefulTotals.runs++;usefulTotals.cpuBlocks+=blocks;value.runtime={...value.runtime,backend:'cpu',usefulAuto:lastUseful};return value;}
   let initializedCpu=false,cpuWorkers=1,usedCpu=0,usedGpu=0;
   const pool=context.cpuKernel==='reference'?null:context.medianPool;
@@ -43,7 +44,8 @@ export function createMedianGpuRunner({budget,backend='auto',signal}={}){
    if(!out)out=await cpu(blocks,featureCount,options);
    let acknowledged=false;return{...out,async release(){if(acknowledged)return;await out.release?.();policy.observe(actual,{work,milliseconds:Math.max(Number.EPSILON,performance.now()-at)});if(actual==='webgpu')usedGpu+=work;else usedCpu+=work;acknowledged=true;}};
   };
-  try{const value=await medianAnalyze(image,model,{...hooks,batchSize:plan.page,extractBatch});lastUseful={...policy.snapshot(),plan,cpuBlocks:usedCpu,gpuBlocks:usedGpu};usefulTotals.runs++;usefulTotals.cpuBlocks+=usedCpu;usefulTotals.gpuBlocks+=usedGpu;value.runtime={...value.runtime,workers:cpuWorkers,backend:usedGpu?'webgpu-cpu-useful-native-median-features':'cpu',kernel:'native-median-features-disjoint-useful-pages',usefulAuto:lastUseful,gpu:gpu?.stats??last??null,...(unavailable?{gpuFallback:unavailable}:{})};return value;}finally{if(initializedCpu&&pool)pool.clear();}
+  try{const value=await medianAnalyze(image,model,{...hooks,batchSize:plan.page,extractBatch});lastUseful={...policy.snapshot(),plan,cpuBlocks:usedCpu,gpuBlocks:usedGpu};usefulTotals.runs++;usefulTotals.cpuBlocks+=usedCpu;usefulTotals.gpuBlocks+=usedGpu;value.runtime={...value.runtime,workers:cpuWorkers,backend:usedGpu?'webgpu-cpu-useful-native-median-features':'cpu',kernel:'native-median-features-disjoint-useful-pages',usefulAuto:lastUseful,gpu:gpu?.stats??last??null,...(unavailable?{gpuFallback:unavailable,
+    backendFallback:{from:'webgpu',to:'cpu',code:unavailable.code}}:{})};return value;}finally{if(initializedCpu&&pool)pool.clear();}
  }
  return{
   async run(image,model,hooks={},context={}){

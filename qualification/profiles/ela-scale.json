@@ -1,0 +1,12 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "ela-scale",
+  "target": "chromium",
+  "elaPair": true,
+  "select": {"configurations": ["ela.classic"], "kinds": ["analysis"],
+             "tiers": ["core"], "sizes": [1, 10, 30]},
+  "modes": ["cpu"],
+  "requirements": {"axes": ["functional", "cleanup", "acceleration"]},
+  "limits": {"caseSeconds": 300, "stallSeconds": 240, "startupSeconds": 60,
+             "minFreeMiB": 1536, "jobsPerSession": 8, "reserveSeconds": 30}
+}

@@ -1,0 +1,100 @@
+// Sender only. Validate the pinned study, then regenerate in memory. Never print paths.
+import assert from 'node:assert/strict';
+import {existsSync,mkdirSync,readFileSync,realpathSync,statSync,statfsSync,writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {join,resolve} from 'node:path';
+import {decode,document,encode,hash,version} from './codec.mjs';
+
+const path=name=>fileURLToPath(new URL(name,import.meta.url));
+const ledgerSha='28b8a751a488bc009e13a6510830bbe6c6630328be91488715aa6157127a3f1f';
+const format='webp',quality=84,images='artifacts/mr';
+const rank=(f,kind='')=>hash('paired-35-v1/'+f.manifestIndex+'/'+kind);
+const cmp=(a,b)=>a<b?-1:Number(a>b);
+function sample(ledger){
+  const pool=ledger.pairing.families.map(f=>{
+    const ref=f.miniToReconstruction;
+    assert(f.originalToMini.candidateCount===1&&ref.csvMatchesManifest&&ref.currentMiniShaMatchesManifest&&
+      ref.recordedReconstructionShaMatchesManifest&&ref.sha256sumsMatchesManifest&&
+      ref.sourceDimensionsMatchHeader&&ref.generatedDimensionsMatchHeader);
+    const get=(key,digest)=>{
+      const set=ledger.sets[key],items=set.images.filter(r=>r.relativePath===f[key]);
+      assert(items.length===1&&items[0].encodedSha256===digest);
+      return {entry:items[0],root:set.root,order:rank(f,key),kind:key};
+    };
+    const m=get('mini',ref.sourceSha256),r=get('reconstruction',ref.generatedSha256);
+    const [w,h]=r.entry.encodedDimensions;
+    return {m,r,shape:Math.sign(w-h),order:rank(f)};
+  }).sort((a,b)=>cmp(a.order,b.order));
+  const pairs=[-1,0,1].flatMap(k=>pool.filter(p=>p.shape===k).slice(0,2));
+  assert(pairs.length===6);
+  const items=pairs.flatMap(p=>[p.m,p.r]).sort((a,b)=>cmp(a.order,b.order));
+  items.forEach((v,i)=>{v.id='lab35-mr-'+String(i+1).padStart(2,'0');});
+  for(const {m,r} of pairs)m.control=r.control=m.id;
+  return items;
+}
+function convert({entry:e,root,kind}){
+  const source=resolve(root,e.relativePath);
+  assert(source.startsWith(join(root,'/'))&&realpathSync(source)===source&&statSync(source).size===e.bytes);
+  const raw=readFileSync(source),[w,h]=e.encodedDimensions;
+  assert(hash(raw)===e.encodedSha256&&e.mode==='RGB'&&e.frameCount===1&&e.orientation===1&&
+    e.bitsPerChannel===8&&e.format===(kind==='mini'?'JPEG':'PNG'));
+  const image=decode(raw,e.format,w,h);
+  const buf=encode(image,{format,quality});
+  const n=buf.readUInt32LE(16);
+  assert(buf.length<=700000&&buf.subarray(0,4).toString()==='RIFF'&&buf.readUInt32LE(4)===buf.length-8&&
+    buf.subarray(8,16).toString()==='WEBPVP8 '&&20+n+(n&1)===buf.length);
+  decode(buf,format,w,h);
+  return buf;
+}
+
+function main([ledgerFile,mode,...extra]){
+  assert(ledgerFile&&!extra.length&&(mode===undefined||mode==='--write'));
+  const raw=readFileSync(ledgerFile);
+  assert(hash(raw)===ledgerSha);
+  const ledger=JSON.parse(raw);
+  assert(ledger.sourceAttestation.reconstruction.generationTools['image_gen.imagegen']===87);
+  const rows=sample(ledger),write=mode==='--write';
+  if(write){
+    const disk=statfsSync(path('.'));
+    assert(disk.bavail*disk.bsize>32_000_000);
+    for(const dir of ['artifacts',images]){
+      if(!existsSync(path(dir)))mkdirSync(path(dir),{mode:0o700});
+      assert(realpathSync(path(dir))===path(dir));
+    }
+  }
+  const bytesOf=entries=>entries.reduce((s,e)=>s+e.bytes,0);
+  let total=bytesOf(JSON.parse(readFileSync(path('../sources.json'))).files)+
+    bytesOf(JSON.parse(readFileSync(path('regions.json'))).annotations);
+  for(const name of ['inputs.json','regions.json','provenance.json','../../port/registry.mjs'])
+    total+=statSync(path(name)).size;
+  function keep(name,data){
+    const file=path(name);
+    assert((total+=data.length)<=200_000_000);
+    if(write&&!existsSync(file))writeFileSync(file,data,{flag:'wx',mode:0o600});
+    assert(realpathSync(file)===file&&hash(readFileSync(file))===hash(data));
+  }
+  const samples=[],annotations=[],registry=[];
+  for(const item of rows){
+    const {id,control,kind}=item,buf=convert(item),sha256=hash(buf),bytes=buf.length;
+    const [width,height]=item.entry.encodedDimensions;
+    const name=id+'.'+format;
+    samples.push({id,fixture:'photograph',native:[width,height],sizeMP:width*height/1e6,
+      files:[{path:'artifacts/'+name,sha256}]});
+    annotations.push({id,control,action:kind,width,height,bytes,format,sha256});
+    // Both are derived inputs. The page has no use for M/R labels.
+    registry.push([id,[sha256,'.'+format,width,height,bytes]]);
+    keep(images+'/'+name,buf);
+  }
+  assert(new Set(annotations.map(r=>r.sha256)).size===rows.length);
+  const manifest=document({samples,schema:'sherloq.inputs/1'}),manifestSha256=hash(manifest);
+  const labels=document({schema:'sherloq.paired-annotations/1',manifestSha256,quality,annotations});
+  keep('paired-inputs.json',manifest);
+  keep('paired.json',labels);
+  keep('../../port/paired.mjs',Buffer.from('// Generated by photos/panels/pairs.mjs\n'+
+    'export const pairedManifest='+JSON.stringify(manifestSha256)+';\n'+
+    'export const pairedEntries=[\n'+registry.map(r=>'  '+JSON.stringify(r)).join(',\n')+'\n];\n'));
+  console.log(JSON.stringify({pairs:rows.length/2,images:bytesOf(annotations),total,peak:Math.max(...annotations.map(r=>r.bytes)),
+    manifestSha256,labelsSha256:hash(labels),env:version()}));
+}
+try{main(process.argv.slice(2));}
+catch{console.error('Pair reproduction failed. Verify the pinned inventory, sources, codec and existing files.');process.exitCode=1;}

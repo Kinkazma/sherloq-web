@@ -2,10 +2,12 @@ import {fetchXfeatGlueAsset} from './xfeat-glue-global-assets.js';
 import {GlobalGlueAttention as Shared} from './xfeat-glue-shared-softmax.js';
 export {glueCSR} from './xfeat-glue-shared-softmax.js';
 export class GlobalGlueAttention extends Shared{
+ // This leaf supplies both cross products and its own softmax path.
+ get usesGlobalPartition(){return this.provider==='webgpu'||this.provider==='wasm';}
  async open(provider){
   await super.open(provider);if(provider==='webgpu'){
    this.cpuOrt=this.ort.privateCpuOrt;if(!this.cpuOrt)throw Error('Explicit original CPU artifact required.');
-   await this.sessions.get('shared-softmax').release();this.cpuSoftmax=await this.cpuOrt.InferenceSession.create(await fetchXfeatGlueAsset('softmax',this.signal),{executionProviders:['wasm'],graphOptimizationLevel:'all'});this.sessions.set('shared-softmax',this.cpuSoftmax);this.metrics.originalCpuArtifactSoftmax=true;
+   this.cpuSoftmax=await this.cpuOrt.InferenceSession.create(await fetchXfeatGlueAsset('softmax',this.signal),{executionProviders:['wasm'],graphOptimizationLevel:'all'});this.sessions.set('shared-softmax',this.cpuSoftmax);this.metrics.originalCpuArtifactSoftmax=true;
   }return this;
  }
  async run(name,inputs){

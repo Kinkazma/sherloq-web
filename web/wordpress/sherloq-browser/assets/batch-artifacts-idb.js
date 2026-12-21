@@ -1,13 +1,15 @@
 // Bounded encoded-byte artifacts when a browser cannot open OPFS. Private
 // contexts may back IndexedDB with RAM; this is not a disk/mmap guarantee.
 const PREFIX='sherloq-batch-artifacts-v1-',CHUNK_BYTES=1024**2;
-const failure=error=>typeof error?.code==='string'?error:Object.assign(Error(error?.name==='QuotaExceededError'?'Stockage temporaire plein : les sorties précédentes restent disponibles.':'Stockage temporaire du lot (IndexedDB) indisponible : '+error.message),{code:error?.name==='QuotaExceededError'?'STORAGE_QUOTA':'STORAGE_IO',cause:error});
+const failure=error=>typeof error?.code==='string'?error:Object.assign(Error(error?.name==='QuotaExceededError'?'Stockage temporaire plein : les sorties précédentes restent disponibles.':'Stockage temporaire du lot (IndexedDB) indisponible : '+(error?.message??String(error))),{code:error?.name==='QuotaExceededError'?'STORAGE_QUOTA':'STORAGE_IO',cause:error});
 export async function createIndexedDbBatchArtifactStore({indexedDB=globalThis.indexedDB,fallback}={}){
  if(!indexedDB)throw failure(Error('IndexedDB unavailable.'));const name=PREFIX+crypto.randomUUID(),records=new Map();let disposed=false,disposing,tail=Promise.resolve(),serial=0,activeTransactions=0,startedTransactions=0,completedTransactions=0,failedTransactions=0;
  const db=await new Promise((resolve,reject)=>{const request=indexedDB.open(name,1);request.onupgradeneeded=()=>request.result.createObjectStore('chunks');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(failure(request.error));request.onblocked=()=>reject(failure(Error('Owned temporary database creation blocked.')));});
- db.onversionchange=()=>db.close();
+ let closed=false,deleted=false,clearing;
+ const close=()=>{if(!closed){db.close();closed=true;}};
+ db.onversionchange=close;
  const alive=()=>{if(disposed)throw Object.assign(Error('Stockage du lot fermé.'),{code:'DISPOSED'});};
- const queue=fn=>{const result=tail.then(fn);tail=result.catch(()=>{});return result;};
+ const queue=fn=>{clearing=null;const result=tail.then(fn);tail=result.catch(()=>{});return result;};
  const transaction=(mode,action)=>new Promise((resolve,reject)=>{
   let tx,value,cause,counted=false,settled=false;
   const settle=error=>{if(settled)return;settled=true;if(counted)activeTransactions--;if(error){failedTransactions++;reject(failure(error));}else{completedTransactions++;resolve(value);}};
@@ -36,7 +38,32 @@ export async function createIndexedDbBatchArtifactStore({indexedDB=globalThis.in
    }catch(error){try{await remove({...record,chunks:written});}catch(cleanupError){error.cleanupError=cleanupError;}throw failure(error);}
   });},
   delete(path){alive();return queue(async()=>{const record=records.get(path);if(!record)return false;await remove(record);records.delete(path);return true;});},
-  clear(){alive();return queue(async()=>{await transaction('readwrite',store=>store.clear());records.clear();});},
-  dispose(){if(disposing)return disposing;disposed=true;disposing=(async()=>{await tail;db.close();await new Promise((resolve,reject)=>{const request=indexedDB.deleteDatabase(name);request.onsuccess=()=>resolve();request.onerror=()=>reject(failure(request.error));request.onblocked=()=>reject(failure(Error('Owned temporary database is still open.')));});records.clear();})();return disposing;}
+  clear(){
+   alive();
+   if(clearing)return clearing;
+   // Only adjacent clears share a transaction. An intervening write must
+   // keep its place before the next clear on the existing transaction lane.
+   const task=queue(async()=>{await transaction('readwrite',store=>store.clear());records.clear();});
+   clearing=task;
+   const end=()=>{if(clearing===task)clearing=null;};
+   task.then(end,end);
+   return task;
+  },
+  dispose(){
+   if(disposing)return disposing;
+   disposed=true;
+   return disposing=(async()=>{
+    await tail;close();
+    if(deleted)return;
+    await new Promise((resolve,reject)=>{
+     const request=indexedDB.deleteDatabase(name);
+     // A blocked request can still succeed after we reported its refusal.
+     request.onsuccess=()=>{deleted=true;records.clear();resolve();};
+     const refuse=error=>deleted?resolve():reject(failure(error));
+     request.onerror=()=>refuse(request.error??Error('Temporary database deletion failed.'));
+     request.onblocked=()=>refuse(Error('Owned temporary database is still open.'));
+    });
+   })().catch(error=>{disposing=null;throw error;});
+  }
  };
 }

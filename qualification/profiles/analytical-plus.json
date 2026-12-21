@@ -1,0 +1,50 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "analytical-plus",
+  "target": "chromium",
+  "select": {
+    "cases": [
+      "file.digest-bytes-1mp",
+      "file.hex-default-1mp",
+      "inspection.magnifier-default-1mp",
+      "inspection.histogram-default-1mp",
+      "inspection.histogram-ch0-1mp",
+      "inspection.histogram-ch2-1mp",
+      "colors.pca-distance-1-1mp",
+      "colors.pca-distance-2-1mp",
+      "colors.pca-project-0-1mp",
+      "colors.pca-project-2-1mp",
+      "colors.pca-crossprod-0-1mp",
+      "colors.pca-crossprod-1-1mp",
+      "colors.stats-default-1mp",
+      "colors.stats-avg-1mp",
+      "colors.stats-max-1mp",
+      "noise.planes-default-1mp",
+      "noise.planes-msb-1mp",
+      "ela.bitrate-default-1mp",
+      "ela.bitrate-two-1mp",
+      "pixels.defects-default-1mp",
+      "pixels.defects-correction-1mp",
+      "ela.classic-g20-l1-h0-1mp",
+      "ela.classic-g100-l0-h0-1mp",
+      "ela.classic-g100-l1-h0-1mp",
+      "ela.classic-default-1mp"
+    ]
+  },
+  "modes": [
+    "cpu"
+  ],
+  "requirements": {
+    "axes": [
+      "functional",
+      "scientific",
+      "cleanup"
+    ]
+  },
+  "limits": {
+    "caseSeconds": 90,
+    "stallSeconds": 75,
+    "startupSeconds": 45,
+    "reserveSeconds": 10
+  }
+}

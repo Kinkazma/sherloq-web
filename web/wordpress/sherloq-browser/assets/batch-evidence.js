@@ -1,3 +1,4 @@
+import {neuralDisplays} from './neural-clone-ui.js?v=0.33.2';
 import {nativeContextMapEvidence} from './native-context-map-evidence.js?v=0.33.2';
 import {catnetNativeMapEvidence} from './catnet-batch-evidence.js?v=0.33.2';
 import {Budget} from './unified-engine/src/cache.js';
@@ -61,10 +62,45 @@ export function evidenceContext({composerFactory=createCloneCorroboration}={}){
   return (await corroborationStripes(entries,width,height,()=>{},{signal,scope,stripRows:256})).maximum;
  },dispose(){composer.dispose();}};
 }
-async function maskStore(client,descriptor,width,height,scope,budget,signal){
+async function maskStore(client,descriptor,width,height,scope,budget,signal,placement){
+ // Each analysis keeps its own components. Only translate reads into the
+ // Original grid for the scope guard, evidence store and corroboration.
+ const [left,top]=placement?.origin??[0,0],w=placement?.width??width,h=placement?.height??height;
  const raw={byteLength:width*height,async readInto(destination,offset){
-  let at=0;while(at<destination.length){const pos=offset+at,x=pos%width,y=Math.floor(pos/width),length=Math.min(destination.length-at,width-x);const values=await client.readScalar(descriptor,{x,y,width:length,height:1},'mask');if(values.length!==length)throw invalid('Les dimensions du masque scientifique diffèrent de l’image.');for(let i=0;i<length;i++){if(!Number.isFinite(values[i]))throw invalid('Le masque scientifique contient une valeur non finie.');destination[at+i]=values[i]?1:0;}at+=length;}return destination;
- }};return scopedMaskStore(raw,scope,{width,height,budget,signal});
+  destination.fill(0);
+  for(let at=0;at<destination.length;){
+   check(signal);
+   const pos=offset+at,x=pos%width,y=Math.floor(pos/width),length=Math.min(destination.length-at,width-x);
+   const x0=Math.max(x,left),x1=Math.min(x+length,left+w);
+   if(y>=top&&y<top+h&&x0<x1){
+    const values=await client.readScalar(descriptor,{x:x0-left,y:y-top,width:x1-x0,height:1},'mask');
+    if(values.length!==x1-x0)throw invalid('Les dimensions du masque scientifique diffèrent de l’image.');
+    for(let i=0;i<values.length;i++){
+     if(!Number.isFinite(values[i]))throw invalid('Le masque scientifique contient une valeur non finie.');
+     destination[at+x0-x+i]=values[i]?1:0;
+    }
+   }
+   at+=length;
+  }
+  return destination;
+ }};
+ return scopedMaskStore(raw,scope,{width,height,budget,signal});
+}
+async function windowEvidence(output,client,image,scope,budget,signal){
+ const windows=neuralDisplays(output,'fr').filter(view=>view.display.cloneView==='mask');
+ if(!windows.length)throw invalid('Aucun masque de segmentation exploitable dans les zones analysées.');
+ const held=[],entries=[];
+ const release=()=>{for(const region of held)region.release();};
+ try{
+  for(const {display} of windows){
+   const placement=display.cloneWindowPlacement,field=display.cloneFields.mask;
+   if(!placement||!field||field.width!==placement.width||field.height!==placement.height)throw invalid('Dimensions du masque de zone incohérentes.');
+   const {width,height}=image,mask=await maskStore(client,field,width,height,scope,budget,signal,placement);
+   const region=await streamedD2prlRegions({width,height,mask,minimum:0},{budget,signal});held.push(region);
+   for(const entry of region.entries)entries.push({...entry,id:entry.id+'-'+held.length,analysisWindow:placement.id});
+  }
+  return {entries,release};
+ }catch(error){release();throw error;}
 }
 export function scopedForgeryscopeMetadata(value,{scope,sourceSha256,width,height}={}){
  const metadata=batchForgeryscopeMetadata(value),policies=[];
@@ -94,6 +130,8 @@ export async function cloneEvidence(output,recipe,client,image,context,signal){
   const raw={byteLength:d.mask.byteLength,readInto(destination,offset){destination.set(d.mask.subarray(offset,offset+destination.length));return destination;}},mask=scopedMaskStore(raw,scope,{width:image.width,height:image.height,budget,signal});
   owned=await streamedD2prlRegions({width:image.width,height:image.height,mask,minimum:0},{budget,signal});
   owned.entries=owned.entries.map(entry=>({...entry,id:'ssg-'+entry.id.slice(6),source:SIFT_SOURCE,label:'SSG',search_context:'ssg-full-localization',provenance:{method:'SSG',coordinates:'original-image-pixels',original_shape:[image.height,image.width],evidence:'SSIM-and-ROI-localization',scientificDefinitions:d.metadata.scientificDefinitions}}));
+ }else if(recipe.operation==='ai.clones.segmentation'&&Array.isArray(output.windowResults)){
+  owned=await windowEvidence(output,client,image,scope,budget,signal);
  }else if(recipe.operation==='ai.clones.d2prl'||recipe.operation==='ai.clones.segmentation'){
   const mask=output.maskSurfaces?.mask??output.maskSurfaces?.union;
   if(!mask)throw Error('Le masque scientifique D2PRL est absent.');
@@ -113,16 +151,51 @@ export async function cloneEvidence(output,recipe,client,image,context,signal){
   }owned={entries,release(){for(const free of leases)free();}};
   }finally{kernel.dispose();}
  }else throw Error('Sortie de clones non reconnue : aucun signalement inventé.');
- return {...owned,evidencePreparation,entries:owned.entries.map(e=>({...e,methodKey}))};
+ return {...owned,evidencePreparation,entries:owned.entries.map(e=>recipe.operation==='ai.clones.segmentation'
+  ?{...e,source:methodKey,label:methodKey,search_context:methodKey,provenance:{method:methodKey,coordinates:'original-image-pixels',analysisWindow:e.analysisWindow},methodKey}
+  :{...e,methodKey})};
+}
+// FOCAL and AdaIFL publish a colour view and keep the scores on their native grid.
+// Invert research-view's floor(x * w / width) sampling without expanding that grid.
+function nativeLocalization(output,recipe,image,scope,threshold,signal){
+ const {width,height}=image,{map,metadata,fragments}=output.data??{};
+ const shape=metadata?.native_shape,source=metadata?.image_shape;
+ if(scope||fragments!=null||metadata?.fragmented||output.operation!==recipe.operation||
+    'ai.localization.'+metadata?.method!==output.operation||
+    !Array.isArray(source)||source.length!==2||source[0]!==height||source[1]!==width||
+    !Array.isArray(shape)||shape.length!==2||!(map instanceof Float32Array))
+  throw invalid('Carte de localisation absente ou incompatible avec la vue complète.');
+ const [h,w]=shape;
+ if(![height,width,h,w,height*width,h*w,height*h,width*w].every(v=>Number.isSafeInteger(v)&&v>0)||
+    map.length!==h*w)throw invalid('Dimensions de la carte de localisation incohérentes.');
+ let pixels=0,max=0,left=width,top=height,right=-1,bottom=-1;
+ for(let v=0;v<h;v++){
+  check(signal);
+  const y0=Math.ceil(v*height/h),y1=Math.ceil((v+1)*height/h);
+  for(let u=0;u<w;u++){
+   const value=map[v*w+u];
+   if(!Number.isFinite(value))throw invalid('Valeur non finie dans la carte de localisation.');
+   const x0=Math.ceil(u*width/w),x1=Math.ceil((u+1)*width/w);
+   if(x1===x0||y1===y0)continue;
+   max=Math.max(max,value);
+   if(value<threshold)continue;
+   pixels+=(x1-x0)*(y1-y0);
+   left=Math.min(left,x0);right=Math.max(right,x1-1);
+   top=Math.min(top,y0);bottom=Math.max(bottom,y1-1);
+  }
+ }
+ return {pixels,max,left,top,right,bottom};
 }
 export async function mapEvidence(output,recipe,client,image,signal){
  if((['m2.trufor','m2.trufor-mini'].includes(output.operation)&&output.data?.metadata?.fragmented)||(output.operation==='jpeg.comprint'&&output.metrics?.sourceRegionPolicy==='native-comprint-contexts-global-statistics'))return nativeContextMapEvidence(output,recipe,client,image,{scope:imageScope(image,output,client),signal});
  if(output?.operation==='m2.catnet'&&output.data?.metadata?.fragmented)return catnetNativeMapEvidence(output,recipe,client,image,{scope:imageScope(image,output,client),signal});
  const map=output.surface??output.planeSurfaces?.map;
- if(!map&&!output.m2Result?.fields?.map)throw Error('Carte scientifique absente.');
+ const native=['ai.localization.focal','ai.localization.adaifl'].includes(output.operation);
+ if(!native&&!map&&!output.m2Result?.fields?.map)throw Error('Carte scientifique absente.');
  const scope=imageScope(image,output,client),threshold=Number(recipe.signal.threshold),minimum=Number(recipe.signal.minimumPixels);let pixels=0,max=0,eligiblePixels=0,rawPixels=0,rawMaximum=0,left=image.width,top=image.height,right=-1,bottom=-1;
  if(!Number.isFinite(threshold)||threshold<0||threshold>1||!Number.isSafeInteger(minimum)||minimum<1)throw Error('Seuil de carte ou surface minimale invalide.');
- for(let y=0;y<image.height;y+=32){check(signal);const rows=Math.min(32,image.height-y),values=await client.readScalar(map,{x:0,y,width:image.width,height:rows},'map');
+ if(native){({pixels,max,left,top,right,bottom}=nativeLocalization(output,recipe,image,scope,threshold,signal));}
+ else for(let y=0;y<image.height;y+=32){check(signal);const rows=Math.min(32,image.height-y),values=await client.readScalar(map,{x:0,y,width:image.width,height:rows},'map');
   if(values.length!==image.width*rows)throw invalid('Les dimensions de la carte diffèrent de l’image originale.');const eligible=scope?.readRows(y,rows,{signal});
   try{for(let i=0;i<values.length;i++){if(!Number.isFinite(values[i]))throw Error('Valeur non finie dans la carte.');rawMaximum=Math.max(rawMaximum,values[i]);if(values[i]>=threshold)rawPixels++;if(eligible&&!eligible.data[i])continue;eligiblePixels++;max=Math.max(max,values[i]);if(values[i]>=threshold){pixels++;const x=i%image.width,yy=y+Math.floor(i/image.width);left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,yy);bottom=Math.max(bottom,yy);}}}finally{eligible?.release();}
  }

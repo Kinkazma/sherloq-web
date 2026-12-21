@@ -1,0 +1,10 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "portability",
+  "steps": [
+    {"id":"chromium","profile":"portable","target":"chromium"},
+    {"id":"firefox","profile":"portable","target":"firefox","compareWith":"chromium"},
+    {"id":"webkit","profile":"portable","target":"webkit","compareWith":"chromium"},
+    {"id":"chrome","profile":"portable","target":"chrome","compareWith":"chromium"}
+  ]
+}

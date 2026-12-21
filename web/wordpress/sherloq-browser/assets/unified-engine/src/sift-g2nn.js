@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {createSiftG2nnRuntime,siftG2nnHeapPlan,retireSiftG2nnRuntimes} from './sift-g2nn-runtime.js';
 import {retireCompositeOwners} from './composite-owner-release.js';
 import {wasmAllocationFailure} from './allocation.js';
@@ -10,7 +10,7 @@ import {TypedPages,finishCorrespondences} from './m3-typed-pages.js';
 // never normalized RootSIFT or a learned descriptor under the SIFT name.
 export async function siftG2nnMatch({points,descriptors,members,zoneCount,radius,minimum,ratio,
   compare=false,radii=null,gap=[0,0],axes=null,variants=null},
-  {signal,onProgress,onGpuSubmitted,reserveMemory,budget,maxPairs=Number.MAX_SAFE_INTEGER,backend='cpu'}={}){
+  {signal,onProgress,onGpuSubmitted,reserveMemory,budget,mirrorGpu,maxPairs=Number.MAX_SAFE_INTEGER,backend='cpu'}={}){
   requireValue(typeof reserveMemory==='function','G2NN requires shared memory admission.');
   requireValue((points instanceof Float32Array||points instanceof Float64Array)&&points.length%7===0,'Invalid packed SIFT points.');
   const count=points.length/7;
@@ -51,7 +51,7 @@ export async function siftG2nnMatch({points,descriptors,members,zoneCount,radius
     module=await nativeOwner.open();checkAbort(signal);
     dp=allocate(quantized.byteLength);cp=allocate(coords.byteLength);tp=allocate(count*4);op=allocate(12*8);
     stage(dp,quantized);stage(cp,coords);
-    if(activeBackend!=='cpu'&&count){try{const {createSparseSiftDistanceGpu}=await import('./sparse-sift-distance-gpu.js');gpu=await createSparseSiftDistanceGpu(quantized,{signal,budget,maxBatchRows:256});try{sp=allocate(count*gpu.batchRows*4);}catch(error){if(nativeOwner.isAllocationFailure(error)){gpuStagingRefused=true;gpuStagingFailure=error;}throw error;}}catch(error){const {retireSparseSiftGpuFailure,mayFallbackSparseSiftGpu}=await import('./sparse-sift-distance-gpu.js');try{await retireSparseSiftGpuFailure(error,budget);await gpu?.dispose();}catch(cleanup){if(error&&typeof error==='object')try{(error.cleanupErrors??=[]).push(cleanup);}catch{}throw error;}gpu=null;checkAbort(signal);if(backend==='webgpu'||!(gpuStagingRefused&&error===gpuStagingFailure)&&!mayFallbackSparseSiftGpu(error))throw error;gpuFailure=error.message;}}
+    if(activeBackend!=='cpu'&&count){try{const {createSparseSiftDistanceGpu}=await import('./sparse-sift-distance-gpu.js');gpu=await createSparseSiftDistanceGpu(quantized,{signal,budget,maxBatchRows:256,fromNormal:variants?mirrorGpu:null});try{sp=allocate(count*gpu.batchRows*4);}catch(error){if(nativeOwner.isAllocationFailure(error)){gpuStagingRefused=true;gpuStagingFailure=error;}throw error;}}catch(error){const {retireSparseSiftGpuFailure,mayFallbackSparseSiftGpu}=await import('./sparse-sift-distance-gpu.js');try{await retireSparseSiftGpuFailure(error,budget);await gpu?.dispose();}catch(cleanup){if(error&&typeof error==='object')try{(error.cleanupErrors??=[]).push(cleanup);}catch{}throw error;}gpu=null;checkAbort(signal);if(backend==='webgpu'||!(gpuStagingRefused&&error===gpuStagingFailure)&&!mayFallbackSparseSiftGpu(error))throw error;gpuFailure=error.message;}}
     for(const job of searches){
       if(job.t.length<2){done+=job.q.length;onProgress?.(done/Math.max(1,total));checkAbort(signal);continue;}
       stage(tp,Uint32Array.from(job.t));
@@ -75,7 +75,7 @@ export async function siftG2nnMatch({points,descriptors,members,zoneCount,radius
     checkAbort(signal);const {pairs:output,pairSearchRegions:owners}=finishCorrespondences(pairs,{deduplicate:true,maxPairs});
     onProgress?.(1);checkAbort(signal);
     return {pairs:output,pairSearchRegions:owners,candidateComparisons:evaluated,backend:gpuBatches?'hybrid':'cpu',metadata:{gpuBatches,gpuFailure,nativeHeap:nativeOwner.metrics,nativeAdmissionFailure:nativeAdmissionFailure?{code:nativeAdmissionFailure.code}:null,gpuTransport:gpu?.stats,integerDescriptorDistance:true,spatialArithmetic:'native-float64'},preflightExecutions:0};
-  }catch(error){failed=true;primary=error;throw error;}finally{await retireCompositeOwners([()=>pairs.dispose(),()=>gpu?.dispose(),()=>{module=null;return nativeOwner?.dispose();}],failed?{primary}:{});}
+  }catch(error){failed=true;primary=error;throw error;}finally{await retireCompositeOwners([()=>pairs.dispose(),()=>gpu?.dispose(!failed&&!variants?mirrorGpu:null),()=>{module=null;return nativeOwner?.dispose();}],failed?{primary}:{});}
   }catch(error){outerFailed=true;outerPrimary=error;throw error;}finally{if(!nativeHandedOff)await retireCompositeOwners([()=>nativeOwner?.dispose()],outerFailed?{primary:outerPrimary}:{});}
 }
 

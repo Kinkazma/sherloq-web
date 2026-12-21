@@ -36,7 +36,7 @@ export function acceptSiftContinuationBatch(round,groupIndex,group,result,pages,
  while(round.published<round.count){
   const slot=round.slots[round.published];if(!slot)break;const {record,local}=slot,value=record.result,status=value.statuses[local];
   if(status===1)round.again.push({state:Array.from(value.states.subarray(local*4,local*4+4))});
-  else pages.append(value.points.subarray(value.offsets[local],value.offsets[local+1]));
+  else {const credit=value===result?value.pointCredit:bytes=>value.pointCredit?.(bytes)??result.pointCredit?.(bytes);pages.append(value.points.subarray(value.offsets[local],value.offsets[local+1]),credit);}
   // Nothing that can fail follows publication, so a retry cannot duplicate it.
   round.slots[round.published++]=null;if(--record.remaining===0){record.result=null;record.release?.();record.release=null;}
  }

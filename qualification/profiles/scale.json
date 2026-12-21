@@ -1,0 +1,10 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "scale",
+  "target": "chromium",
+  "select": {"cases": ["inspection.histogram-ch1-1mp", "inspection.histogram-ch1-10mp",
+                         "inspection.histogram-ch1-30mp"]},
+  "modes": ["cpu"],
+  "requirements": {"axes": ["functional", "scientific", "cleanup", "acceleration"]},
+  "limits": {"caseSeconds":180, "minFreeMiB":1024, "stallSeconds":150, "reserveSeconds":15}
+}

@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.34.0";
+import "../../runtime-context.js?v=0.35.0";
+import {sourceRegionDomainShape} from './source-region-capabilities.js';
 import{neuralWindowBridgeAvailable}from'./neural-window-engine-link.js';
 import{sparseCopyParams,SPARSE_COPY_ALGORITHMS}from'./sparse-copy.js';
 import{denseCopyParams}from'./dense-adapter.js';
@@ -38,7 +39,35 @@ export function researchUsefulOwner(task,ctx={}){
   p=task.operation==='ai.sources.safire'?safireParams(task.params):{...task.params};method='default';ownerClass='native-research/'+task.operation;required=true;shas=configuredShas(RESEARCH[task.operation]);
  }else return null;
  const parameters=usefulScientificParameters(task.operation,p);parameters.nativeTask={regions:structuredClone(task.regions??null),scientificScope:structuredClone(task.scientificScope??null),cloneWindowMode:task.cloneWindowMode??null,efficientLoFtrComparison:structuredClone(task.efficientLoFtrComparison??null)};
- const owner=unknownOwner(task,{...ctx,method,parameters,precision:method?.startsWith('XFeat')?'XFeat author arithmetic; human-accepted order 1e-3, 2026-10-29':'Native '+method+' registered arithmetic v1',modelShas:shas,requiresModels:required,gpu,ownerClass,context:{codeSha256:USEFUL_WORK_CODE_IDENTITY.sha256,sourceDomain:task.sourceRegionDomain?.fingerprint?'scoped':'Original'}});if(owner){owner.performanceIdentityComplete=owner.performanceIdentityComplete&&complete;if(windowRoute)owner.admission.webgpu=true;}return owner;
+ const owner=unknownOwner(task,{...ctx,method,parameters,precision:method?.startsWith('XFeat')?'XFeat author arithmetic; human-accepted order 1e-3, 2026-10-29':'Native '+method+' registered arithmetic v1',modelShas:shas,requiresModels:required,gpu,ownerClass,context:{codeSha256:USEFUL_WORK_CODE_IDENTITY.sha256,sourceDomain:task.sourceRegionDomain?.fingerprint?'scoped':'Original'}});if(owner){owner.performanceIdentityComplete=owner.performanceIdentityComplete&&complete;if(windowRoute)owner.admission.webgpu=true;
+  // Only an undecided Auto reaches the stored field's live admission checks.
+  if(task.operation==='tampering.copyMove.dense'&&(task.backend??'auto')==='auto'&&
+     ctx.image?.segmented&&ctx.profile?.enableDenseGpu===true&&ctx.cpuKernel==='auto'&&
+     owner.admission.webgpu&&owner.numericAdmissible.webgpu&&task.scientificScope===undefined&&
+     (!task.regions||Array.isArray(task.regions)&&!task.regions.length)&&
+     (!task.sourceRegionDomain||sourceRegionDomainShape(task.sourceRegionDomain)==='identity'))
+   owner.historicalBackend='auto';
+  // A cold client loads the pinned M3 manifest after describing the task.
+  // Keep the worker's own admission and WASM recovery for undecided Auto.
+  if(Object.hasOwn(RESEARCH,task.operation)&&(task.backend??'auto')==='auto'&&
+     owner.performanceIdentityComplete&&owner.admission.webgpu&&owner.numericAdmissible.webgpu&&
+     ctx.cpuKernel==='auto'&&!task.retainedNativeOnly&&!task.params?.prepareOnly&&
+     task.scientificScope===undefined&&(!task.regions||Array.isArray(task.regions)&&!task.regions.length)&&
+     (!task.sourceRegionDomain||sourceRegionDomainShape(task.sourceRegionDomain)==='identity')){
+   const loaded=m3Resources.models?.[task.operation.split('.').at(-1)];
+   const pins=loaded===undefined?null:configuredShas(loaded);
+   if(!pins||Object.values(RESEARCH[task.operation].graphs).every(g=>pins.includes(g.sha256)))
+    owner.historicalBackend='auto';
+  }
+  // Only normalized SIFT has a disjoint, useful-page scoring policy.
+  if(task.operation==='tampering.copyMove.sparse'&&(method==='SIFT'||method==='RootSIFT')&&
+     (task.backend??'auto')==='auto'&&ctx.cpuKernel==='auto'&&owner.performanceIdentityComplete&&
+     owner.admission.webgpu&&owner.numericAdmissible.webgpu&&!task.retainedNativeOnly&&
+     !p.regions.length&&!p.excluded.length&&!p.guides.length&&!p.compare&&
+     task.scientificScope===undefined&&(!task.regions||Array.isArray(task.regions)&&!task.regions.length)&&
+     (!task.sourceRegionDomain||sourceRegionDomainShape(task.sourceRegionDomain)==='identity'))
+   owner.historicalBackend='auto';
+ }return owner;
 }
 function facts(owner,answer){
  const d=answer.data?.globalResult?.dataNatif??answer.data??{},meta=d.metadata??{},m=answer.metrics??{};

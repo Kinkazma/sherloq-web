@@ -1,0 +1,8 @@
+{
+  "schema":"sherloq.suite/1",
+  "name":"page-exports",
+  "steps":[
+    {"id":"separes","profile":"archive"},
+    {"id":"ensemble","profile":"archive-combined"}
+  ]
+}

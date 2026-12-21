@@ -1,0 +1,14 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "window",
+  "schedule": {
+    "timezone":"Europe/Paris",
+    "windows":[{"days":["mon","tue","wed","thu","fri"],"start":"23:00","end":"07:00"}]
+  },
+  "steps":[
+    {"id":"admission","profile":"smoke"},
+    {"id":"batch","profile":"batch","after":["admission"]},
+    {"id":"series","profile":"series","after":["admission"]},
+    {"id":"properties","profile":"analytical","after":["admission"]}
+  ]
+}

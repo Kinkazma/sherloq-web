@@ -1,0 +1,8 @@
+{
+  "schema":"sherloq.suite/1",
+  "name":"page-routes",
+  "steps":[
+    {"id":"standard","profile":"gpu-check"},
+    {"id":"active","profile":"gpu-enabled"}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "schema":"sherloq.profile/1","name":"experimental","target":"chromium",
+  "select":{"families":["workspace"],"sizes":[1]},
+  "rotation":{"picks":{"workspace":["experimental"]}},
+  "modes":["auto"], "requirements":{"axes":["functional"]},
+  "limits":{"caseSeconds":180,"startupSeconds":60,"jobsPerSession":1,
+            "reserveSeconds":30,"minFreeMiB":1024,"attempts":2}
+}

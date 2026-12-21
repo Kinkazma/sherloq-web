@@ -53,6 +53,35 @@ export function pixelUsefulOwner(task,{version,profile,budget,cpuKernel,image,ge
  if(task.operation==='file.digest')parameters.sourceProperties=Object.fromEntries(['name','size','lastModified','type'].filter(k=>image.sourceFile?.[k]!==undefined).map(k=>[k,image.sourceFile[k]]));
  const allInputs=(!inputs.length||inputs.every(s=>SHA.test(s??'')))&&(!REQUIRED_MODELS.has(task.operation)||modelShas.length>0);
  const owner={schema:'sherloq.useful-operation-owner/1',operation:task.operation,method,parameters,precision:'Native '+task.operation+' registered CPU/GPU arithmetic v1',modelShas,requiresModels:REQUIRED_MODELS.has(task.operation),codeSha256:USEFUL_WORK_CODE_IDENTITY.sha256,regime:'unknown',threads,profile:profile.id,runtime:version,budgetBytes:budget.limit,inputContract:inputs.length?'ordered-original-and-references':'single-original',sourceShas:inputs,performanceIdentityComplete:allInputs,resourceContext:{ownerClass:'registered-native-pixel/'+task.operation,threadSemantics:'configured maximum arithmetic actors; actual actors remain in completed metrics',cpuKernel,sourceLayout:image.segmented?'segmented':'contiguous',sourceStorage:image.surface?.descriptor?.storage??image.surface?.storage??image.store?.storage??image.session?.backend??'unknown',sourceDomainClass:shape,trustRequired,providerPhase:'unknown',workCategory:task.operation+'/'+method,workContract:'registered-complete-operation-v1'},work:null,historicalBackend:'cpu',admission:{cpu:true,webgpu:gpu&&!!globalThis.navigator?.gpu},numericAdmissible:{cpu:true,webgpu:gpu}};
+ // The segmented PRNU owner checks the area and sizes each GPU band.
+ // Median pages are admitted once and never duplicated for calibration.
+ if(image?.segmented&&shape==='identity'&&cpuKernel==='auto'&&owner.admission.webgpu&&
+    (task.operation==='noise.prnu'||task.operation==='various.median')&&
+    (!task.regions||Array.isArray(task.regions)&&!task.regions.length))owner.historicalBackend='auto';
+ // No common timing pair yet. Keep the segmented owner's own admission.
+ if(image?.segmented&&shape==='identity'&&cpuKernel==='auto'&&owner.admission.webgpu&&
+    !nativeDepth&&(!task.regions||Array.isArray(task.regions)&&!task.regions.length)){
+  if((task.operation==='ela.energy'&&!p.recompression)||task.operation==='various.stereogram')owner.historicalBackend='auto';
+  if(task.operation==='noise.noisesniffer'||task.operation==='noise.separation'){
+   // Cold tie-break only. An explicit choice or a learned recommendation wins.
+   const grid=image.surface?.descriptor,n=grid?.width*grid?.height;
+   const desktop=!['phone','tablet'].includes(profile?.workingSet?.form)&&!profile?.workingSet?.narrow;
+   const room=budget.limit-(budget.active??0)-(budget.retained??0);
+   const small=desktop&&n>0&&n<=4*262144&&profile?.maxWorkers>=4;
+   // Four 64 MiB filters plus one heap for finishing. Preserve the smaller
+   // GPU footprint on constrained profiles, and the original NLM policy.
+   const cpu=small&&(task.operation==='noise.separation'?
+    p.mode===0&&p.radius===1&&!p.grayscale&&!p.denoised&&room>=5*64*1024**2:
+    p.blockSize===3&&profile.maxWorkers>=8);
+   if(!cpu)owner.historicalBackend='auto';
+  }
+  if(task.operation==='comparison.image'&&p.view==='ssim'&&!p.metrics){
+   const source=image.surface?.descriptor,reference=refs[0]?.surface?.descriptor;
+   if(source&&reference&&source.width===reference.width&&source.height===reference.height&&
+      source.width*source.height>=250000&&source.width*Math.min(source.height,11)<=262144)
+    owner.historicalBackend='auto';
+  }
+ }
  // Gradient and transform owners select their admitted GPU/CPU route at
  // either depth; absent comparable history must not force a CPU warm-up.
  // Native16 separation and adjustments defer fresh Auto to their qualified
@@ -83,7 +112,7 @@ export function pixelUsefulBackend(owner,answer){
  const m=answer?.metrics??{},op=owner.operation;
  if(NATIVE_CPU.has(op)&&!owner.parameters?.nativeEqualization)return{backend:'cpu',cpu:true,gpu:false};
  const acceptedGpuResult=op==='ela.bitrate'&&m.gpuArithmetic==='integer-byte-lookup'&&positive(m.gpuLookupCalls)&&positive(m.gpuUploadedBytes)||m.kernel==='frequency-gpu-mask+cpu-dft'&&m.gpu?.accountedGpuBufferBytes>0||m.numericBackend==='webgpu-native-gray-islow'&&positive(m.bands)&&positive(m.qualities)||['native-RGB-ghost-shared-FDCT-integer-reduction','native-ISLOW420-GPU-and-native-coefficient-entropy'].includes(m.kernel)&&positive(m.gpu?.blocks);
- const currentGpu=op==='inspection.adjust'&&(m.kernel==='native-adjustment-prefix-and-exact-display-LUT'&&positive(m.gpuBatches)||m.kernel==='native16-adjustment-pipeline'&&m.inputDepth===16&&owner.parameters?.nativeTask?.workingDepth===16&&positive(m.gpuJobs))||acceptedGpuResult||positive(m.gpuForwardCalls)||positive(m.fourierFftGpuCalls)||positive(m.fourierMagnitudeGpuCalls)||positive(m.fourierPresentationGpuCalls)||positive(m.gpuRenderCalls)||positive(m.gpuJobs)||positive(m.gpuCalls)||positive(m.gpuReconstructionCalls)||positive(m.gpuForwardLevels)||positive(m.gpuDctCalls)||positive(m.gpu?.calls)||positive(m.gpu?.callBlocks)||positive(m.energyScoreGpu?.bands)||positive(m.gpu?.gpuJobs)||positive(m.gpuScoreCalls)||Array.isArray(m.gpuStages)&&m.gpuStages.length>0||positive(m.gpuSearch?.calls)||positive(m.flowGpu?.calls)||positive(m.flowGpu?.gpuCalls)||positive(m.flowMetrics?.gpuCalls)||positive(m.hammingGpuCalls);
+ const currentGpu=op==='inspection.adjust'&&(m.kernel==='native-adjustment-prefix-and-exact-display-LUT'&&positive(m.gpuBatches)||m.kernel==='native16-adjustment-pipeline'&&m.inputDepth===16&&owner.parameters?.nativeTask?.workingDepth===16&&positive(m.gpuJobs))||acceptedGpuResult||positive(m.gpuForwardCalls)||positive(m.fourierFftGpuCalls)||positive(m.fourierMagnitudeGpuCalls)||positive(m.fourierPresentationGpuCalls)||positive(m.gpuRenderCalls)||positive(m.gpuJobs)||positive(m.gpuCalls)||positive(m.gpuReconstructionCalls)||positive(m.gpuForwardLevels)||positive(m.gpuDctCalls)||positive(m.gpu?.calls)||positive(m.gpu?.callBlocks)||positive(m.energyCurrentGpuBands)||positive(m.energyScoreGpu?.bands)||positive(m.gpu?.gpuJobs)||positive(m.gpuScoreCalls)||Array.isArray(m.gpuStages)&&m.gpuStages.length>0||positive(m.gpuSearch?.calls)||positive(m.flowGpu?.calls)||positive(m.flowGpu?.gpuCalls)||positive(m.flowMetrics?.gpuCalls)||positive(m.flowMetrics?.gaussianGpu?.calls)||positive(m.hammingGpuCalls);
  if(currentGpu)return{backend:'hybrid',cpu:true,gpu:true};
  const tags=[m.backend,m.numericBackend,m.hammingBackend].filter(x=>typeof x==='string');if(tags.some(x=>x==='webgpu'||x==='hybrid'||x.startsWith('webgpu-')))return null;
  if(tags.includes('cpu')||tags.includes('wasm')||typeof m.kernel==='string'&&(/^(cpu-|resampling-numpy-fft-cpu|ela-energy-reference|ela-energy-segmented|zero-native-|zero-reference-|jpeg-recompression-(pool|serial)|jpeg-quality-cached|copy-move-)/.test(m.kernel)))return{backend:'cpu',cpu:true,gpu:false};
@@ -100,7 +129,13 @@ export function pixelUsefulEvidence(owner,answer){
  if(cached){
   // A retained native adjustment prefix can still feed a new, committed GPU
   // display lookup. A whole-result hit carries old counters and is excluded.
-  const m=answer.metrics,adjustGpu=owner.operation==='inspection.adjust'&&m.cache?.result!==true&&(m.kernel==='native-adjustment-prefix-and-exact-display-LUT'&&positive(m.gpuBatches)||m.kernel==='native16-adjustment-pipeline'&&m.inputDepth===16&&owner.parameters?.nativeTask?.workingDepth===16&&positive(m.gpuJobs))&&owner.numericAdmissible?.webgpu===true,gradientGpu=owner.operation==='detail.gradient'&&m.cache?.result!==true&&m.kernel==='native-Sobel-byte-lookup-GPU'&&positive(m.gpuJobs)&&owner.numericAdmissible?.webgpu===true,currentGpu=adjustGpu||gradientGpu;
+  const m=answer.metrics,adjustGpu=owner.operation==='inspection.adjust'&&m.cache?.result!==true&&(m.kernel==='native-adjustment-prefix-and-exact-display-LUT'&&positive(m.gpuBatches)||m.kernel==='native16-adjustment-pipeline'&&m.inputDepth===16&&owner.parameters?.nativeTask?.workingDepth===16&&positive(m.gpuJobs))&&owner.numericAdmissible?.webgpu===true,gradientGpu=owner.operation==='detail.gradient'&&m.cache?.result!==true&&m.kernel==='native-Sobel-byte-lookup-GPU'&&positive(m.gpuJobs)&&owner.numericAdmissible?.webgpu===true,currentGpu=adjustGpu||gradientGpu||(
+   owner.numericAdmissible?.webgpu===true&&m.cache?.result!==true&&(
+    owner.operation==='ela.energy'&&positive(m.energyCurrentGpuBands)||
+    owner.operation==='various.stereogram'&&m.searchCached===true&&m.flowCached===false&&
+     (positive(m.flowGpu?.calls)||positive(m.flowGpu?.gpuCalls)||positive(m.flowMetrics?.gpuCalls)||
+      positive(m.flowMetrics?.gaussianGpu?.calls))
+   ));
   return createUsefulOperationEvidence({...owner,actualBackend:currentGpu?'hybrid':'cpu',actualCpuWork:true,actualGpuWork:currentGpu,completedAfterAck:true,numericAdmissible:true,cache:'partial'});
  }
  const facts=pixelUsefulBackend(owner,answer);if(!facts)return null;

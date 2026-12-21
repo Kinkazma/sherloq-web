@@ -1,3 +1,59 @@
+import {elabitrateParams,elabitrateNormalize,elabitrateLookup} from './unified-engine/src/elabitrate.js';
+
+// Keep one global RGB code support per exact result, independent of the viewport.
+// Only min/max affect the LUT. Stop early once every possible code occurs.
+let radicalCache;
+async function radicalLookup(display){
+ const {id,revision,kind,width,height}=display,opts=elabitrateParams(display.radicalisation);
+ const key=JSON.stringify([id,revision,kind,width,height]);
+ if(radicalCache?.key!==key){
+  const support=new Float64Array(256);
+  let missing=256;
+  function collect(bytes){
+   for(let i=0;i<bytes.length&&missing;i++){
+    const v=bytes[i];if(!support[v]){support[v]=1;missing--;}
+   }
+  }
+  if(kind==='result'){
+   if(!lastPixels||displayRevision!==revision)throw Error('Stale ELA');
+   collect(lastPixels.data);
+  }else{
+   if(kind!=='native-result')throw Error('Invalid ELA display');
+   const rows=Math.max(1,Math.floor(262144/width));
+   for(let y=0;y<height&&missing;y+=rows){
+    collect((await windowPixels(display,{x:0,y,width,height:Math.min(rows,height-y)})).data);
+   }
+  }
+  radicalCache={key,support};
+ }
+ if(radicalCache.removed!==opts.removed){
+  radicalCache.lut=elabitrateNormalize(radicalCache.support,opts).lut;
+  radicalCache.removed=opts.removed;
+ }
+ return radicalCache.lut;
+}
+async function radicalPixels(d,pixels){
+ if(!d.radicalisation)return pixels;
+ if(d.elaRevelationPreview){
+  const hist=new Float64Array(256);
+  for(let i=0;i<pixels.data.length;i++)hist[pixels.data[i]]++;
+  const {lut}=elabitrateNormalize(hist,d.radicalisation);
+  return {...pixels,data:await elabitrateLookup(pixels.data,lut,{signal:controller.signal})};
+ }
+ const lut=await radicalLookup(d);
+ return {...pixels,data:await elabitrateLookup(pixels.data,lut,{signal:controller.signal})};
+}
+async function radicalExport(d){
+ if(d.kind==='result')return radicalPixels(d,lastPixels);
+ const {width,height}=d;
+ if(width*height*3>consumerBudget)throw new EngineError('RESULT_MEMORY_BUDGET','Export exceeds the RGB budget.');
+ const data=new Uint8Array(width*height*3),rows=Math.max(1,Math.floor(262144/width));
+ for(let y=0;y<height;y+=rows){
+  const block=await windowPixels(d,{x:0,y,width,height:Math.min(rows,height-y)});
+  data.set((await radicalPixels(d,block)).data,y*width*3);
+ }
+ return {width,height,format:'rgb8',data};
+}
 import {validateElaParentGrant} from './ela-parent-budget.js?v=0.33.2';
 import {engineLibraryURL} from './unified-engine/src/engine-library-entry.js';
 import {synthesizeElaClassic} from './ela-synthesis-worker.js?v=0.33.2';
@@ -273,7 +329,20 @@ async function previewSynthesis(payload){
   return{display:resultDisplay(pixels),pixels:snapshot,...(domain?{sourceRegionDomain:domain.descriptor}:{}),presentation:{view:'classic-preview',preview:true,nativeResolution:pixels.width===descriptor.width&&pixels.height===descriptor.height,method:'synthesis-native-pixel-samples',params:{...p},sourceSha256:descriptors.get(payload.imageId).sha256},metrics};
  }catch(error){failed=true;primary=error;throw error;}finally{if(view)try{await retireSynthesisOutput(view,lastClassic?.surface?{surface:lastClassic.surface}:null);}catch(error){if(failed){if(primary&&typeof primary==='object'&&Object.isExtensible(primary))primary.synthesisRetirementError=error;}else throw error;}}
 }
+let phoneUI=0;
 async function handle({id,action,payload,options}){
+ const credit=options?.phoneCredit;
+ const settle=(data,transfer)=>{
+   if(credit!=null){
+    let held=engine?credit:0;
+    try{
+      const used=engine?.updateResourceHints({pageLedger:'snapshot'})?.ownedBytes;
+      if(Number.isSafeInteger(used))held=used+phoneUI;
+    }catch{}
+    data.phoneOwned=held;
+   }
+   self.postMessage(data,transfer);
+ };
  if(failed)return;
  try{
   if(cancelledPreviewCommands.delete(id)&&PROVISIONAL_ACTIONS.has(action))throw cancelled();
@@ -284,7 +353,7 @@ async function handle({id,action,payload,options}){
    await selectedElaAutoCache?.dispose();selectedElaAutoCache=null;
    await automaticNativeContextOwner?.dispose();automaticNativeContextOwner=null;
    await engine?.dispose();engine=null;lastEnergy=lastClassic=lastPixels=null;automaticSource=automaticEstimate=null;descriptors.clear();resultSourceOwners.length=0;parentBudgetGrant=null;
-   self.postMessage({id,result:{disposed:true}});return;
+   phoneUI=0;settle({id,result:{disposed:true}});return;
   }
   const offeredGrant=options?.parentBudgetGrant?validateElaParentGrant(options.parentBudgetGrant):null;
   if(engine&&JSON.stringify(offeredGrant)!==JSON.stringify(parentBudgetGrant))throw new EngineError('INVALID_INPUT','ELA request belongs to another financed worker epoch.');
@@ -293,6 +362,10 @@ async function handle({id,action,payload,options}){
    consumerBudget=offeredGrant?offeredGrant.consumerBytes:Math.min(Math.max(0,options?.uiRGBBudgetBytes||0),Math.floor(profile.memoryBudgetBytes/3));
    const budget=offeredGrant?offeredGrant.engineBytes:profile.memoryBudgetBytes-Math.max(0,options?.uiReserveBytes||0)-consumerBudget;
    if(offeredGrant&&(offeredGrant.consumerBytes!==options.uiRGBBudgetBytes||offeredGrant.uiReserveBytes!==options.uiReserveBytes))throw new EngineError('INVALID_INPUT','ELA UI reservations differ from the financed envelope.');
+   if(credit!=null){
+    phoneUI=consumerBudget+Math.max(0,options?.uiReserveBytes||0);
+    if(credit-phoneUI<32*1024**2)throw new EngineError('MEMORY_LIMIT','Insufficient page credit for ELA');
+   }
    if(budget<32*1024**2)throw Object.assign(Error('UI reservations leave insufficient engine memory'),{code:'UI_MEMORY_BUDGET'});
    const moduleURL=engineLibraryURL(new URL('./unified-engine/src/',import.meta.url)).href;let createEngine;
    try{({createEngine}=await import(moduleURL));}
@@ -302,9 +375,11 @@ async function handle({id,action,payload,options}){
    catch(cause){const error=normalizeResourceError(cause),failure=error?.code?error:new EngineError('WORKER_INITIALIZATION_FAILED',cause?.message||'Browser engine could not be initialized.',{cause});failure.details={...failure.details,phase:'engine-create',moduleURL};throw failure;}
   }
   if(!parentBudgetGrant&&offeredGrant)parentBudgetGrant=structuredClone(offeredGrant);
-  if(action==='capabilities'){self.postMessage({id,result:{...await engine.capabilities(),...(parentBudgetGrant?{parentBudgetGrant}:{})}});return;}
+  if(credit!=null)engine.updateResourceHints({pageLedger:'grant',bytes:Math.max(0,credit-phoneUI)});
+  if(action==='capabilities'){settle({id,result:{...await engine.capabilities(),...(parentBudgetGrant?{parentBudgetGrant}:{})}});return;}
   controller=new AbortController();activeCommand={id,action};let result,nextSuccessfulEnergyCohort;
   if(action==='load'){
+   radicalCache=null;
    if(parentBudgetGrant&&payload.id!==parentBudgetGrant.imageId)throw new EngineError('INVALID_INPUT','ELA load belongs to another financed Original.');
    if(parentBudgetGrant?.sourceBorrowed&&(!payload.remoteSource||payload.remoteSource.descriptor?.sourceRgbBytes!==parentBudgetGrant.borrowedSourceRgbBytes||payload.remoteSource.descriptor?.sourceNativeRgbBytes!==parentBudgetGrant.borrowedSourceNativeRgbBytes))throw new EngineError('INVALID_INPUT','A borrowed Original envelope requires its proved canonical source loan.');
    await selectedElaAutoCache?.dispose();selectedElaAutoCache=null;
@@ -317,16 +392,20 @@ async function handle({id,action,payload,options}){
    await releaseClassicSurface();
    automaticSource=payload.blob?{imageId:payload.id,sourceSha256:result.sha256,blob:payload.blob}:null;automaticEstimate=null;
    descriptors.set(payload.id,result);lastEnergy=null;lastClassic=null;lastPixels=null;parameterDraft=false;parameterDraftKind=null;energyMaxima={};energySignedRanges={};displayRevision++;
-  }else if(action==='read-display')result={pixels:await displayTile(payload.display,payload.tile)};
-  else if(action==='read-window')result={pixels:await windowPixels(payload.display,payload.rect)};
+  }else if(action==='radical-frame'){
+   const d=payload.display;
+   await radicalLookup({...d,radicalisation:elabitrateParams()});
+   result={pixels:await displayTile(d,payload.tile),histogram:radicalCache.support};
+  }else if(action==='read-display')result={pixels:await radicalPixels(payload.display,await displayTile(payload.display,payload.tile))};
+  else if(action==='read-window')result={pixels:await radicalPixels(payload.display,await windowPixels(payload.display,payload.rect))};
   else if(action==='export-raster'){
    if(parameterDraft)throw new EngineError('PREVIEW_NOT_EXPORTABLE','Finish the exact calculation before exporting a changed-parameter view.');
    if(payload.display.kind==='result'&&(!lastPixels||payload.display.revision!==displayRevision))throw Object.assign(Error('Stale result surface'),{code:'INVALID_INPUT'});
    if(payload.display.kind==='result'&&lastPixels.preview)throw Object.assign(Error('An approximate energy preview cannot be exported; wait for the exact view.'),{code:'PREVIEW_NOT_EXPORTABLE'});
-   const is7c=payload.sherloq7c===true&&payload.display.kind==='native-result'&&payload.options?.format==='png'&&payload.options?.bitDepth===16,streamInfo=is7c?engine.sherloqPngStreamInfo?.({surfaceId:payload.display.id,revision:payload.display.revision}):null;
+   const is7c=!payload.display.radicalisation&&payload.sherloq7c===true&&payload.display.kind==='native-result'&&payload.options?.format==='png'&&payload.options?.bitDepth===16,streamInfo=is7c?engine.sherloqPngStreamInfo?.({surfaceId:payload.display.id,revision:payload.display.revision}):null;
    if(streamInfo){const{createSHA256}=await import('./unified-engine/vendor/hash-wasm/hashes.js');const hash=await createSHA256();let byteLength=0,sequence=0;await engine.pipeSherloqPng({surfaceId:payload.display.id,revision:payload.display.revision},new WritableStream({async write(chunk){if(controller.signal.aborted)throw cancelled();const bytes=chunk.slice();hash.update(bytes);byteLength+=bytes.byteLength;const part=++sequence;await new Promise((resolve,reject)=>{acks.set(id,{sequence:part,resolve,reject});self.postMessage({id,chunk:bytes,sequence:part},[bytes.buffer]);});}}),{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})});result={descriptor:{...streamInfo,byteLength,sha256:hash.digest('hex')}};}else{
    let descriptor,failure;
-   try{descriptor=payload.display.kind==='result'?await engine.exportPixelBuffer({pixels:lastPixels,...payload.options,storage:is7c?'memory':'temporary'},{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})}):await engine.exportSurface({surfaceId:payload.display.id,revision:payload.display.revision,...payload.options,storage:is7c?'memory':'temporary'},{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})});
+   try{descriptor=(payload.display.radicalisation||payload.display.kind==='result')?await engine.exportPixelBuffer({pixels:payload.display.radicalisation?await radicalExport(payload.display):lastPixels,...payload.options,storage:is7c?'memory':'temporary'},{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})}):await engine.exportSurface({surfaceId:payload.display.id,revision:payload.display.revision,...payload.options,storage:is7c?'memory':'temporary'},{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})});
     for(let offset=0;offset<descriptor.byteLength;offset+=1024**2){const {bytes}=await engine.readExport({exportId:descriptor.id,revision:descriptor.revision,offset,length:Math.min(1024**2,descriptor.byteLength-offset)},{signal:controller.signal});const sequence=offset/1024**2+1;await new Promise((resolve,reject)=>{acks.set(id,{sequence,resolve,reject});self.postMessage({id,chunk:bytes,sequence},[bytes.buffer]);});}
     result={descriptor};
    }catch(error){failure=error;throw error;}
@@ -400,6 +479,7 @@ else if(action==='export-energy'){
    classicProportionalIdentity=draft.nativePixelSamples===true&&draft.presentation?.sampling?.method==='nearest-native-pixel-center'?samplingIdentity:null;
    const backing={...pixels,logicalWidth:descriptor.width,logicalHeight:descriptor.height,preview:true},snapshot=immutablePreviewPixels(backing);result={display:resultDisplay(backing),presentation:{...draft.presentation,preview:true},pixels:snapshot,...(draft.sourceRegionDomain?{sourceRegionDomain:draft.sourceRegionDomain,sourceRegionOrigin:draft.sourceRegionOrigin}:{}),metrics:{...draft.metrics,adaptivePreview:observePreview(plan,started,backing,draft.metrics)}};
   }else if(action==='run'){
+   radicalCache=null;
    const {presentation,synthesis,synthesisParams,synthesisPresentation,...task}=payload;
    const original=descriptors.get(payload.imageId),domain=payload.sourceRegionDomain?await compileOriginalSourceRegions(payload.sourceRegionDomain):null,descriptor=domain?{width:domain.width,height:domain.height}:original;
    if(!original||domain&&(domain.sourceSha256!==original.sha256||domain.sourceWidth!==original.width||domain.sourceHeight!==original.height))throw new EngineError('SOURCE_REGIONS_INVALID','The calculation belongs to another original source.');
@@ -442,9 +522,9 @@ else if(action==='export-energy'){
    }catch(error){normalFailed=true;normalPrimary=error;throw error;}
    finally{if(normalAdoption)try{await retireNormalNative(normalAdoption);}catch(cleanup){if(!normalFailed)throw cleanup;if(normalPrimary&&typeof normalPrimary==='object'&&Object.isExtensible(normalPrimary))normalPrimary.nativeCandidateCleanup=serializeEngineError(cleanup);}}
   }else throw Error('Unknown worker action');
-  self.postMessage({id,result},result?.pixels?.data?[result.pixels.data.buffer]:[]);
+  settle({id,result},result?.pixels?.data?[result.pixels.data.buffer]:[]);
   if(action==='run')successfulSynthesisEnergyCohort=nextSuccessfulEnergyCohort??null;
- }catch(error){if(!failed){const normalized=error?.name==='AbortError'||activeCommand?.id===id&&controller?.signal.aborted?new EngineError('CANCELLED','The provisional calculation was cancelled.',{cause:error}):normalizeResourceError(error),failure=normalized?.code!==undefined&&typeof normalized.code!=='string'?new EngineError('INTERNAL',normalized?.message??'Worker calculation failed.',{cause:normalized}):normalized;self.postMessage({id,error:serializeEngineError(failure)});}}
+ }catch(error){if(!failed){const normalized=error?.name==='AbortError'||activeCommand?.id===id&&controller?.signal.aborted?new EngineError('CANCELLED','The provisional calculation was cancelled.',{cause:error}):normalizeResourceError(error),failure=normalized?.code!==undefined&&typeof normalized.code!=='string'?new EngineError('INTERNAL',normalized?.message??'Worker calculation failed.',{cause:normalized}):normalized;settle({id,error:serializeEngineError(failure)});}}
  finally{acks.delete(id);cancelledPreviewCommands.delete(id);if(activeCommand?.id===id)activeCommand=null;}
 }
 installWorkerMessageProtocol(self,data=>{

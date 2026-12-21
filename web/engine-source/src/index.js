@@ -1,3 +1,4 @@
+import {copyRenderHeap} from './copy-heap.js';
 import {native16TransformPreviewLayout} from './native16-transform-preview-layout.js';
 import {getNative16EchoSourceOwner} from './native16-echo-source.js';
 import {native16EchoRegionRequested} from './native16-echo-contract.js';
@@ -101,7 +102,7 @@ import {segmentedContrast} from './segmented-contrast.js';
 import {contrastHeapBytes,releaseContrastWasm} from './contrast-math.js';
 import {segmentedIlluminant} from './segmented-illuminant.js';
 import {AdaptiveConcurrency} from './adaptive-concurrency.js';
-import {LiveMemoryPolicy} from './live-memory-policy.js';
+import {LiveMemoryPolicy,trackTabletMemory} from './live-memory-policy.js';
 import {segmentedEcho} from './segmented-echo.js';
 import {echoHeapBytes} from './echo-math.js';
 import {segmentedGradient} from './segmented-gradient.js';
@@ -281,8 +282,43 @@ function externalWorkspaceOwner(reservation){
   release(){closed=true;if(!pins){settle();return;}return closing??=new Promise(resolve=>{acknowledge=resolve;});}
  };
 }
-export function createEngine({memoryBudgetBytes,codec=imageCodec,cpuKernel='auto',computeProfile='aggressive',resourceHints,onTemporarySession,onExternalCacheReclaim,waveletRetirementDiagnostics=false,neuralWindowGpuAvailable=false,sourceSamplesControlFactory}={}) {
- const explicitMemoryCeiling=memoryBudgetBytes??Infinity,profile=resolveComputeProfile(computeProfile,resourceHints);memoryBudgetBytes??=profile.memoryBudgetBytes;
+// The per-page allowance is independent of the session's learned rung.
+// No reserved byte is released by reducing the next admission.
+function phoneBudget(profile,budget,knownHeapBytes){
+  if(profile.workingSet?.form!=='phone')return null;
+  const page=budget.pageAllowance={
+    learned:budget.limit,ceiling:profile.workingSet.requestedLimit,
+    apply(){
+      const next=Math.min(page.learned,page.ceiling);
+      if(next>0)budget.setLimit(next);
+      else if(budget.limit!==0){
+        // A fully financed child can leave nothing for a second owner.
+        // Retirements and receipts remain usable, new allocations cannot fit.
+        budget.limit=0;budget.reclaimableRevision++;budget.changed();budget.resourceChanged();
+      }
+      profile.memoryBudgetBytes=budget.limit;
+    }
+  };
+  return hints=>{
+    if(hints.pageLedger==='grant'){
+      const bytes=hints.bytes;
+      requireValue(Number.isSafeInteger(bytes)&&bytes>=0,'Invalid page allowance');
+      page.ceiling=Math.min(profile.workingSet.requestedLimit,bytes);
+      page.apply();
+      budget.tabletMemory?.plan();
+    }
+    return {ownedBytes:budget.total()+knownHeapBytes(),budgetBytes:budget.limit};
+  };
+}
+
+export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imageCodec,cpuKernel='auto',computeProfile='aggressive',resourceHints,onTemporarySession,onExternalCacheReclaim,waveletRetirementDiagnostics=false,neuralWindowGpuAvailable=false,sourceSamplesControlFactory}={}) {
+ const profile=resolveComputeProfile(computeProfile,resourceHints,memoryBudgetBytes);
+ const tablet=['tablet','phone'].includes(profile.workingSet?.form);
+ const explicitMemoryCeiling=tablet?
+  Math.min(memoryBudgetBytes??Infinity,profile.workingSet.requestedLimit??Infinity):profile.workingSet?
+  Math.min(memoryBudgetBytes??Infinity,profile.memoryBudgetBytes):memoryBudgetBytes??Infinity;
+ if(profile.workingSet)memoryBudgetBytes=profile.memoryBudgetBytes=Math.min(profile.memoryBudgetBytes,explicitMemoryCeiling);
+ else memoryBudgetBytes??=profile.memoryBudgetBytes;
  requireValue(Number.isSafeInteger(memoryBudgetBytes)&&memoryBudgetBytes>0,'Positive memory budget required.');
  requireValue(['auto','single','reference'].includes(cpuKernel),'Invalid CPU kernel.');
  requireValue(typeof waveletRetirementDiagnostics==='boolean','Transform diagnostic opt-in must be boolean.');requireValue(typeof neuralWindowGpuAvailable==='boolean','Passive Window GPU capability must be boolean.');let retirementDiagnostics;
@@ -305,8 +341,10 @@ export function createEngine({memoryBudgetBytes,codec=imageCodec,cpuKernel='auto
  async function retireFailedImports(id){
   for(const [key,owner]of [...failedImports]){if(id!==undefined&&key!==id)continue;await owner.dispose();if(failedImports.get(key)===owner)failedImports.delete(key);}
  }
- const execution=getExecutionScheduler(budget,{maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1,maxGpuJobs:computeProfile==='maximum'?2:1});
+ const execution=getExecutionScheduler(budget,{maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1,maxGpuJobs:profile.workingSet?.gpuJobs??(computeProfile==='maximum'?2:1)});
+ const pageLedger=phoneBudget(profile,budget,()=>knownHeapBytes());
  const liveMemory=new LiveMemoryPolicy(budget,{profile:computeProfile,ceiling:explicitMemoryCeiling});
+ if(tablet)trackTabletMemory(liveMemory,profile,execution,cpuKernel==='auto');
  const analysisCodec=codec.workingSetBytes?Object.assign(Object.create(codec),Object.fromEntries(['decode','decodeGray'].filter(method=>typeof codec[method]==='function').map(method=>[method,async(bytes,hooks)=>{
   const extra=codec.workingSetBytes(bytes.byteLength,codec.inspect(bytes)),release=extra?budget.reserve(extra):null;
   try{return await codec[method](bytes,hooks);}finally{release?.();}
@@ -314,16 +352,16 @@ export function createEngine({memoryBudgetBytes,codec=imageCodec,cpuKernel='auto
  const previewRecompressionOwners=new Set();
  const rasterExports=createRasterExports(budget,{onTemporarySession}),resultSurfaces=createResultSurfaces(surfaces),echoAdaptive=new AdaptiveConcurrency(),separationAdaptive=new AdaptiveConcurrency(),adjustAdaptive=new AdaptiveConcurrency(),segmentedQualityAdaptive=new AdaptiveConcurrency(),segmentedGhostAdaptive=new AdaptiveConcurrency(),segmentedZeroAdaptive=new AdaptiveConcurrency(),segmentedEnergyAdaptive=new AdaptiveConcurrency();
  let d2prl,segmentation,m3,automatic,pagedAkaze,dense,extensions,ocr,ocrConfigurationKey,aiDetectors,aiDetectorsConfigured=false,aiDetectorsGpuQualifiedMethods=[],aiDetectorsGpuQualifiedBrowserFamilies=[],aiDetectorsQualificationEvidence=null;
- const aiDetectorsAdapter=()=>aiDetectors??=createAiDetectorsAdapter({budget,scheduler:execution,engineVersion:VERSION,modelBaseUrl:new URL('../vendor/ai-detectors/',import.meta.url).href,ortModuleUrl:new URL('../vendor/d2prl/ort.wasm.min.mjs',import.meta.url).href,ortWasmPaths:new URL('../vendor/d2prl/',import.meta.url).href,ortGpuModuleUrl:new URL('../vendor/segmentation/ort.bounded-cache.min.mjs',import.meta.url).href,ortGpuWasmPaths:new URL('../vendor/segmentation/',import.meta.url).href});
+ const aiDetectorsAdapter=()=>aiDetectors??=createAiDetectorsAdapter({batchModelReuse,budget,scheduler:execution,engineVersion:VERSION,modelBaseUrl:new URL('../vendor/ai-detectors/',import.meta.url).href,ortModuleUrl:new URL('../vendor/d2prl/ort.wasm.min.mjs',import.meta.url).href,ortWasmPaths:new URL('../vendor/d2prl/',import.meta.url).href,ortGpuModuleUrl:new URL('../vendor/segmentation/ort.bounded-cache.min.mjs',import.meta.url).href,ortGpuWasmPaths:new URL('../vendor/segmentation/',import.meta.url).href});
  const sherloq7cAdapter=createSherloq7cAdapter({budget,memoryBudgetBytes:Number.isFinite(explicitMemoryCeiling)?explicitMemoryCeiling:undefined,resourceHints,version:VERSION,publishResult:(id,record)=>resultSurfaces.publishBundle(id,record)});
  const sherloqPresentationCache=createSherloqPresentationCache({budget});
- const extensionsAdapter=()=>extensions??=createExtensionsAdapter({budget,scheduler:execution,profile:{...profile,maxWorkers:execution.capacity.cpu,memoryBudgetBytes:budget.limit},version:VERSION,onTemporarySession,publishResult:(id,record)=>resultSurfaces.publishBundle(id,record),releaseSurface:id=>resultSurfaces.release(id)});
- const segmentationAdapter=async()=>segmentation??=((await import('./segmentation-independent-capability.js')).segmentationIndependentProductAvailable()?(await import('./segmentation-product-adapter.js')).createSegmentationProductAdapter({budget,profile:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(imageId,record)=>resultSurfaces.publishBundle(imageId,record),releaseSurface:id=>resultSurfaces.release(id)}):(await import('./segmentation-adapter.js')).createSegmentationAdapter({budget,profile:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(imageId,record)=>resultSurfaces.publishBundle(imageId,record)}));
- const d2prlAdapter=async()=>d2prl??=(await import('./d2prl-adapter.js')).createD2prlAdapter({budget,profile:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(imageId,record)=>resultSurfaces.publishBundle(imageId,record)});
+ const extensionsAdapter=()=>extensions??=createExtensionsAdapter({budget,scheduler:execution,profile:tablet?{...profile,get maxWorkers(){return execution.liveTarget.cpu;},get memoryBudgetBytes(){return budget.limit;}}:{...profile,maxWorkers:execution.capacity.cpu,memoryBudgetBytes:budget.limit},version:VERSION,onTemporarySession,publishResult:(id,record)=>resultSurfaces.publishBundle(id,record),releaseSurface:id=>resultSurfaces.release(id)});
+ const segmentationAdapter=async()=>segmentation??=((await import('./segmentation-independent-capability.js')).segmentationIndependentProductAvailable()?(await import('./segmentation-product-adapter.js')).createSegmentationProductAdapter({budget,profile:tablet?{...profile,batchModelReuse,get maxWorkers(){return execution.liveTarget.cpu;},get memoryBudgetBytes(){return budget.limit;}}:{...profile,batchModelReuse,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(imageId,record)=>resultSurfaces.publishBundle(imageId,record),releaseSurface:id=>resultSurfaces.release(id)}):(await import('./segmentation-adapter.js')).createSegmentationAdapter({budget,profile:tablet?{...profile,batchModelReuse,get maxWorkers(){return execution.liveTarget.cpu;},get memoryBudgetBytes(){return budget.limit;}}:{...profile,batchModelReuse,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(imageId,record)=>resultSurfaces.publishBundle(imageId,record)}));
+ const d2prlAdapter=async()=>d2prl??=(await import('./d2prl-adapter.js')).createD2prlAdapter({budget,profile:tablet?{...profile,batchModelReuse,get maxWorkers(){return execution.liveTarget.cpu;},get memoryBudgetBytes(){return budget.limit;}}:{...profile,batchModelReuse,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(imageId,record)=>resultSurfaces.publishBundle(imageId,record)});
  const knownHeapBytes=()=>Math.max(codec.memoryBytes?.()??0,imageCodec.memoryBytes())+waveletHeapBytes()+zeroHeapBytes()+prnuHdf5HeapBytes()+medianHeapBytes()+qualityHeapBytes()+resamplingHeapBytes()+cloningHeapBytes()+gradientHeapBytes()+echoHeapBytes()+contrastHeapBytes()+separationHeapBytes()+adjustHeapBytes()+pcaStreamHeapBytes()+waveletStreamHeapBytes()+frequencyStreamHeapBytes()+prnuStreamHeapBytes()+resamplingStreamHeapBytes()+noisesnifferStreamHeapBytes()+stereoStreamHeapBytes()+plotsStreamHeapBytes();
- const denseAdapter=async()=>dense??=(await import('./dense-adapter.js')).createDenseAdapter({budget,profile:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(id,record)=>resultSurfaces.publish(id,record),releasePublished:id=>resultSurfaces.release(id)});
- const m3Adapter=async()=>m3??=(await import('./m3-adapter.js')).createM3Adapter({budget,profile:{...profile,cpuKernel,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(id,record)=>resultSurfaces.publish(id,record),sparseWindows:createLearnedSparseWindowRegistration()});
- const ocrAdapter=async configuration=>(await import('./ocr-analyzer.js')).createOcrAnalyzer({budget,profile:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},configuration});
+ const denseAdapter=async()=>dense??=(await import('./dense-adapter.js')).createDenseAdapter({budget,profile:tablet?{...profile,get maxWorkers(){return execution.liveTarget.cpu;},get memoryBudgetBytes(){return budget.limit;}}:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(id,record)=>resultSurfaces.publish(id,record),releasePublished:id=>resultSurfaces.release(id)});
+ const m3Adapter=async()=>m3??=(await import('./m3-adapter.js')).createM3Adapter({budget,profile:tablet?{...profile,batchModelReuse,cpuKernel,get maxWorkers(){return execution.liveTarget.cpu;},get memoryBudgetBytes(){return budget.limit;}}:{...profile,batchModelReuse,cpuKernel,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,publishResult:(id,record)=>resultSurfaces.publish(id,record),sparseWindows:createLearnedSparseWindowRegistration()});
+ const ocrAdapter=async configuration=>(await import('./ocr-analyzer.js')).createOcrAnalyzer({budget,profile:tablet?{...profile,get maxWorkers(){return execution.liveTarget.cpu;},get memoryBudgetBytes(){return budget.limit;}}:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},configuration});
  let finalLifetimes;
  async function prepareTransformDepth(task,signal){
   if(!['detail.frequency','detail.wavelets','noise.blocking'].includes(task.operation))return;
@@ -377,9 +415,11 @@ export function createEngine({memoryBudgetBytes,codec=imageCodec,cpuKernel='auto
   for(const name of ['readDisplay','readPixels','readNativePixels','readMask','readFlags','readTable','readTableCsv','readNpz','exportSurface']){const method=api[name];api[name]=async(...args)=>{const request=args[0]??{},done=finalLifetimes.borrow([request.surfaceId,request.tableId,request.render?.overlaySurfaceId]);try{return await method.apply(api,args);}finally{done();}};}
   const unload=api.unload,dispose=api.dispose;api.unload=async id=>{await finalLifetimes.clear(id);return unload.call(api,id);};api.dispose=async()=>{await finalLifetimes.dispose();return dispose.call(api);};return finalLifetimes;
  }
- const automaticAdapter=async()=>automatic??=(await import('./automatic-runtime.js')).createAutomaticRuntime({budget,profile:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,getD2prl:()=>d2prl,getLanguage:()=>m3?.automaticLanguage(),publishResult:(id,record)=>resultSurfaces.publishBundle(id,record),exports:rasterExports,onTemporarySession});
+ const automaticAdapter=async()=>automatic??=(await import('./automatic-runtime.js')).createAutomaticRuntime({budget,profile:tablet?{...profile,get maxWorkers(){return execution.liveTarget.cpu;},get memoryBudgetBytes(){return budget.limit;}}:{...profile,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},version:VERSION,getD2prl:()=>d2prl,getLanguage:()=>m3?.automaticLanguage(),publishResult:(id,record)=>resultSurfaces.publishBundle(id,record),exports:rasterExports,onTemporarySession});
  function alive(){if(disposed)throw new EngineError('DISPOSED','Engine is disposed.');if(shutdownStarted)throw new EngineError(shutdownTask?'BUSY':'DISPOSED','Engine shutdown must finish before this source can be used.');}
- function idle(){alive();if(busy)throw new EngineError('BUSY','Another engine task is active.');}
+ function idle(){alive();if(busy)throw new EngineError('BUSY','Another engine task is active.');
+  if(tablet)budget.tabletMemory.plan();
+ }
  function visibleElaNativeBytes(task,context){
   return visibleElaNativePlan(task,context).computeBytes;
  }
@@ -889,7 +929,32 @@ export function createEngine({memoryBudgetBytes,codec=imageCodec,cpuKernel='auto
  }
  const api={
   waveletRetirementDiagnostics:null,
-  async prepareExternalCacheHeadroom({bytes,all=false},{signal}={}){idle();if(!externalCaches.size)return;requireValue(typeof all==='boolean'&&(all||Number.isSafeInteger(bytes)&&bytes>0),'Invalid external workspace.');busy=true;try{await externalCaches.prepare(all?budget.limit:bytes+knownHeapBytes(),{signal});}finally{busy=false;}},
+  async prepareExternalCacheHeadroom({bytes,all=false},{signal}={}){
+   idle();
+   requireValue(typeof all==='boolean'&&(all||Number.isSafeInteger(bytes)&&bytes>0),'Invalid external workspace.');
+   checkAbort(signal);
+   // The ordinary pre-operation sweep only retires parked external previews.
+   if(all&&!externalCaches.size)return;
+   let requested=all?budget.limit:bytes+knownHeapBytes();
+   if(!all&&budget.total()+requested<=budget.limit)return;
+   busy=true;
+   try{
+    // Never evict owners for a workspace larger than the entire budget.
+    if(all||bytes<=budget.limit){
+     if(externalCaches.size)await externalCaches.prepare(requested,{signal});
+     if(all)return;
+     requested=bytes+knownHeapBytes();
+     if(budget.total()+requested<=budget.limit)return;
+     await budget.reclaim(requested,{signal,owner:'external-workspace'});
+     checkAbort(signal);
+     requested=bytes+knownHeapBytes();
+    }
+    // Reclamation returns a delta. Only the live balance can admit a request.
+    const available=Math.max(0,budget.limit-budget.total());
+    if(requested>available)throw new EngineError('MEMORY_LIMIT','Image or task exceeds the memory budget.',
+     {details:{requestedBytes:requested,availableBytes:available,shortfallBytes:requested-available,budgetBytes:budget.limit}});
+   }finally{busy=false;}
+  },
   async reserveExternalCache(input,hooks){idle();busy=true;try{return await externalCaches.reserve(input,hooks);}finally{busy=false;}},
   async updateExternalCache(input,hooks){idle();busy=true;try{return await externalCaches.update(input,hooks);}finally{busy=false;}},
   releaseExternalCache(id){idle();return externalCaches.release(id);},
@@ -913,7 +978,7 @@ export function createEngine({memoryBudgetBytes,codec=imageCodec,cpuKernel='auto
    }});
   },
   energyPreviewScoreProvider({imageId,workspaceId}={}){idle();requireValue(typeof workspaceId==='string'&&externalMemory.get(workspaceId)?.live===true,'An admitted local preview workspace is required.');const im=image(imageId);if(im.energyScoreGpu?.closed)throw new EngineError('DISPOSED','The image Energy score provider is retiring.');return borrowEnergyPreviewScoreProvider(imageId,im.energyScoreGpu??=new EnergyScoreGpu(budget));},
-  updateResourceHints(hints){if(disposed)throw new EngineError('DISPOSED','Engine disposed.');const state=liveMemory.update(hints);sherloq7cAdapter.updateResourceHints(hints);profile.liveMemory=state;profile.memoryBudgetBytes=budget.limit;if(state.accepted)profile.memoryBudgetSource='system-available-live';return state;},
+  updateResourceHints(hints){if(disposed)throw new EngineError('DISPOSED','Engine disposed.');if(pageLedger&&hints?.pageLedger)return pageLedger(hints);const state=liveMemory.update(hints);sherloq7cAdapter.updateResourceHints(hints);profile.liveMemory=state;profile.memoryBudgetBytes=budget.limit;if(state.accepted)profile.memoryBudgetSource='system-available-live';if(tablet&&!busy)budget.tabletMemory.plan();return state;},
   async loadOcrModels(configuration){idle();busy=true;try{const key=JSON.stringify(configuration);if(ocr&&key===ocrConfigurationKey)return{configured:true};await ocr?.dispose();ocr=null;ocrConfigurationKey=null;ocr=await ocrAdapter(configuration);ocrConfigurationKey=key;return{configured:true};}finally{busy=false;}},
   describeOcrUsefulWork(parameters){idle();return ocr?.describeUsefulWork(parameters)??null;},
   async unloadOcrModels(){idle();busy=true;try{await ocr?.dispose();ocr=null;ocrConfigurationKey=null;}finally{busy=false;}},
@@ -1266,7 +1331,7 @@ export function createEngine({memoryBudgetBytes,codec=imageCodec,cpuKernel='auto
    const priorRecord=traceEligible&&typeof retained?.surfaceId==='string'?surfaces.get(retained.surfaceId):null,previousTrace=priorRecord?.record?.retainedSparseTraceParent;
    const traceIdentity={sourceId:submitted.imageId,sourceSha256:original.sha256,sourceRevision:revision,domainFingerprint:retained?.domainFingerprint??null,cloneWindowMode:submitted.cloneWindowMode??'independent',params:submitted.params??{}};
    let traceHeadroom=0;
-   if(traceEligible){const descriptor=original.surface.descriptor,n=descriptor.width*descriptor.height,d=retained?.data;requireValue(d&&ArrayBuffer.isView(d.points)&&ArrayBuffer.isView(d.pairs)&&d.colors instanceof Uint8Array&&Array.isArray(d.groups),'Complete sparse tables required before optional trace admission.');const heap=Math.ceil(Math.max(256*1024**2,n*6+d.points.length*8+d.pairs.byteLength*5+d.colors.byteLength+32*1024**2)/65536)*65536;traceHeadroom=heap+8*1024**2+n*64+d.pairs.length/4*112+2*payloadBytes(d)+Math.max(RUNTIME_RESERVE,knownHeapBytes())+sourceRegionTransportBytes(submitted.sourceRegionDomain??{}, {allowAliases:true})*4+65536;requireValue(Number.isSafeInteger(traceHeadroom),'Sparse frame admission bound');if(previousTrace?.matches(d,traceIdentity))await previousTrace.prepareFrame(traceHeadroom);}
+   if(traceEligible){const descriptor=original.surface.descriptor,n=descriptor.width*descriptor.height,d=retained?.data;requireValue(d&&ArrayBuffer.isView(d.points)&&ArrayBuffer.isView(d.pairs)&&d.colors instanceof Uint8Array&&Array.isArray(d.groups),'Complete sparse tables required before optional trace admission.');const peers=n*64+d.pairs.length/4*112+2*payloadBytes(d)+Math.max(RUNTIME_RESERVE,knownHeapBytes())+sourceRegionTransportBytes(submitted.sourceRegionDomain??{}, {allowAliases:true})*4+65536;traceHeadroom=copyRenderHeap(n*3,d,budget,peers)+8*1024**2+peers;requireValue(Number.isSafeInteger(traceHeadroom),'Sparse frame admission bound');if(previousTrace?.matches(d,traceIdentity))await previousTrace.prepareFrame(traceHeadroom);}
    const context=await sourceRegions.checkPreview(submitted,{signal,retainedNativeTables:true});
    idle();checkAbort(signal);requireValue(image(submitted.imageId)===original&&original.surface.descriptor.revision===revision&&image(context.task.imageId)===context.image,'Retained render source changed during domain preparation.');
    assertRetainedNativeRender(submitted,retained,context);busy=true;let resident,view,owner,answer,bundle,traceBorrow,published=false,retainedFailed=false,retainedPrimary;

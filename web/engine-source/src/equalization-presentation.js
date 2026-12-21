@@ -45,7 +45,7 @@ export async function prepareEqualization(source,plan,{budget,signal,onProgress,
     for(let c=0;c<count;c++){const level=scalar(data,i,channels?c:-1);if(!joint)hist[c][tile+level]++;
      else for(let dy=0;dy<value;dy++)for(let dx=0;dx<value;dx++){if(b.admitted(xx+dx,yy+dy))hist[c][level*256+scalar(data,b.at(xx+dx,yy+dy),channels?c:-1)]++;}
     }
-   }}catch(error){partFailed=true;partPrimary=error;throw error;}finally{await retireCompositeOwners([()=>b.part.release()],partFailed?{primary:partPrimary,requireAck:true}:{requireAck:true});}onProgress?.({phase:'equalization-statistics',fraction:Math.min(1,(y+32)/height)});
+   }}catch(error){partFailed=true;partPrimary=error;throw error;}finally{await retireCompositeOwners([()=>b.part.release()],partFailed?{primary:partPrimary,requireAck:true}:{requireAck:true});}if(x+w===(local?pw:width))onProgress?.({phase:'equalization-statistics',fraction:(y+h)/(local?ph:height)});
   }
   luts=hist.map(h=>{
    if(joint)return contextualEqualizationLut(h);
@@ -86,7 +86,7 @@ export async function equalizationSurface(source,plan,{budget,signal,onProgress,
   for(let y=0;y<height;y+=32)for(let x=0;x<width;x+=512){
    await cooperate();const w=Math.min(512,width-x),h=Math.min(32,height-y),part=await source.readWindow({x,y,width:w,height:h},{signal});
    let partFailed=false,partPrimary;try{const data=program.map(part.pixels.data,x,y,w,h);if(plan.finish)for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){if(!contains(x+xx,y+yy))continue;const i=(yy*w+xx)*3;for(let c=0;c<3;c++){const v=threshold<255?(data[i+c]>threshold?255:0):data[i+c];data[i+c]=plan.finish.invert?255-v:v;}}for(let yy=0;yy<h;yy++)await store.write(data.subarray(yy*w*3,(yy+1)*w*3),((y+yy)*width+x)*3,{signal});}catch(error){partFailed=true;partPrimary=error;throw error;}finally{await retireCompositeOwners([()=>part.release()],partFailed?{primary:partPrimary,requireAck:true}:{requireAck:true});}
-   onProgress?.({phase:'equalization-render',fraction:Math.min(1,(y+32)/height)});
+   if(x+w===width)onProgress?.({phase:'equalization-render',fraction:(y+h)/height});
   }
   await store.flush();checkAbort(signal);output=createRgbSurface(store,{width,height,budget});store=null;return {surface:output,metrics:{equalization:{method:plan.method.id,value:plan.value,backend:'cpu',elapsedMs:performance.now()-started,domain:'admitted-native-pixels',channels:plan.channels?'RGB':'HSV-V',boundedWindows:true}}};
  }catch(error){failed=true;primary=error;throw error;}finally{

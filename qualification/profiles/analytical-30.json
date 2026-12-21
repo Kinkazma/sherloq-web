@@ -1,0 +1,83 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "analytical-30",
+  "target": "chromium",
+  "select": {
+    "cases": [
+      "file.digest-default-30mp",
+      "file.hex-interior-30mp",
+      "metadata.structure-default-30mp",
+      "metadata.exiftool-default-30mp",
+      "metadata.location-default-30mp",
+      "metadata.thumbnail-default-30mp",
+      "metadata.c2pa-unsigned-30mp",
+      "metadata.exiftool-no-exif-30mp",
+      "metadata.thumbnail-no-exif-30mp",
+      "metadata.location-no-exif-30mp",
+      "inspection.histogram-ch1-30mp",
+      "inspection.adjust-default-30mp",
+      "inspection.magnifier-equalize-30mp",
+      "colors.stats-ties-30mp",
+      "colors.space-default-30mp",
+      "colors.pca-distance-0-30mp",
+      "colors.pca-project-1-30mp",
+      "colors.pca-crossprod-2-30mp",
+      "noise.planes-filtered-30mp",
+      "noise.minmax-default-30mp",
+      "ela.bitrate-fractional-30mp",
+      "ela.classic-lossless-png-30mp",
+      "ela.classic-g20-l0-h0-30mp",
+      "pixels.defects-mask-30mp",
+      "comparison.image-default-30mp",
+      "detail.gradient-default-30mp",
+      "detail.gradient-sobel-30mp",
+      "jpeg.quality-default-30mp",
+      "jpeg.multiple-single-30mp",
+      "jpeg.multiple-default-30mp",
+      "file.digest-bytes-30mp",
+      "file.hex-default-30mp",
+      "inspection.magnifier-default-30mp",
+      "inspection.histogram-default-30mp",
+      "inspection.histogram-ch0-30mp",
+      "inspection.histogram-ch2-30mp",
+      "colors.pca-distance-1-30mp",
+      "colors.pca-distance-2-30mp",
+      "colors.pca-project-0-30mp",
+      "colors.pca-project-2-30mp",
+      "colors.pca-crossprod-0-30mp",
+      "colors.pca-crossprod-1-30mp",
+      "colors.stats-default-30mp",
+      "colors.stats-avg-30mp",
+      "colors.stats-max-30mp",
+      "noise.planes-default-30mp",
+      "noise.planes-msb-30mp",
+      "ela.bitrate-default-30mp",
+      "ela.bitrate-two-30mp",
+      "pixels.defects-default-30mp",
+      "pixels.defects-correction-30mp",
+      "ela.classic-g20-l1-h0-30mp",
+      "ela.classic-g100-l0-h0-30mp",
+      "ela.classic-g100-l1-h0-30mp",
+      "ela.classic-default-30mp"
+    ]
+  },
+  "modes": [
+    "cpu"
+  ],
+  "requirements": {
+    "axes": [
+      "functional",
+      "scientific",
+      "cleanup"
+    ]
+  },
+  "limits": {
+    "caseSeconds": 300,
+    "stallSeconds": 240,
+    "startupSeconds": 60,
+    "jobsPerSession": 8,
+    "storageRetries": 1,
+    "reserveSeconds": 30,
+    "minFreeMiB": 2048
+  }
+}

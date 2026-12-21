@@ -20,7 +20,7 @@
   background: var(--panel);
   box-shadow: 0 8px 22px #0004;
   color: var(--ink);
-  font-size: 14px;
+  font-size: calc(14px * var(--sherloq-text-scale, 1));
   line-height: 1.45;
 }
 
@@ -54,7 +54,7 @@
 
 .ela-course-head h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--sherloq-text-scale, 1));
   font-weight: 650;
   line-height: 1.2;
 }
@@ -63,13 +63,13 @@
   width: 27px;
   height: 27px;
   padding: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--sherloq-text-scale, 1));
   line-height: 1;
 }
 
 .ela-course-progress {
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--sherloq-text-scale, 1));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -85,7 +85,7 @@
   width: 38px;
   height: 36px;
   padding: 0;
-  font: 600 21px/1 system-ui, sans-serif;
+  font: 600 calc(21px * var(--sherloq-text-scale, 1))/1 system-ui, sans-serif;
 }
 
 .ela-course-navigation button:focus-visible,
@@ -98,7 +98,7 @@
   display: grid;
   place-items: center;
   min-height: 36px;
-  font-size: 12px;
+  font-size: calc(12px * var(--sherloq-text-scale, 1));
   font-weight: 650;
   line-height: 1.25;
   text-align: center;
@@ -113,7 +113,7 @@
 
 .ela-course-instructions h3 {
   margin: 0 0 5px;
-  font-size: 16px;
+  font-size: calc(16px * var(--sherloq-text-scale, 1));
   line-height: 1.25;
 }
 
@@ -123,7 +123,7 @@
 
 .ela-course-status {
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--sherloq-text-scale, 1));
 }
 
 .ela-course-body .ela-course-status,
@@ -135,13 +135,13 @@
   min-height: 32px;
   max-width: 100%;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--sherloq-text-scale, 1));
   white-space: normal;
 }
 
 .ela-course-shortcuts {
   margin-top: 9px;
-  font-size: 12px;
+  font-size: calc(12px * var(--sherloq-text-scale, 1));
   color: var(--muted);
 }
 
@@ -172,7 +172,7 @@
   border-radius: 3px;
   background: var(--raised);
   color: var(--muted);
-  font: 10px/1 system-ui, sans-serif;
+  font: calc(10px * var(--sherloq-text-scale, 1))/1 system-ui, sans-serif;
 }
 
 .ela-course-keyboard > .is-action {
@@ -262,7 +262,7 @@
   border-radius: 6px;
   background: #171f28f2;
   color: #f8f9fb;
-  font: 13px/1.25 system-ui, sans-serif;
+  font: calc(13px * var(--sherloq-text-scale, 1))/1.25 system-ui, sans-serif;
 }
 
 .ela-course-note.is-witness {
@@ -294,7 +294,7 @@
   border-radius: 6px;
   background: #171f28f2;
   color: #f8f9fb;
-  font: 13px/1.4 system-ui, sans-serif;
+  font: calc(13px * var(--sherloq-text-scale, 1))/1.4 system-ui, sans-serif;
   pointer-events: none;
 }
 

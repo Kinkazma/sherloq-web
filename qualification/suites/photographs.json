@@ -1,0 +1,14 @@
+{
+  "schema":"sherloq.suite/1","name":"photographs",
+  "steps":[
+    {"id":"chromium","profile":"photos-numeric","useInputs":true},
+    {"id":"firefox","profile":"photos-numeric","target":"firefox","useInputs":true},
+    {"id":"webkit","profile":"photos-numeric","target":"webkit","useInputs":true},
+    {"id":"operators","useInputs":true,"profile":{
+      "schema":"sherloq.profile/1","name":"photo-operators","target":"chromium",
+      "select":{"nativePhotos":["colors.pca-distance-0-1mp","ela.classic-default-1mp","detail.gradient-sobel-1mp"]},
+      "modes":["cpu"],"requirements":{"axes":["functional","cleanup"]},
+      "limits":{"caseSeconds":180,"startupSeconds":60,"jobsPerSession":6,"reserveSeconds":15}
+    }}
+  ]
+}

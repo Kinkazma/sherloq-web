@@ -13,7 +13,11 @@ export function validParams(p){
  if(!p||typeof p!=='object')throw new Error('Invalid params');
  for(const k of ['quality','scale','contrast'])if(!Number.isInteger(p[k])||p[k]<(k==='contrast'?0:1)||p[k]>100)throw new Error('Invalid '+k);
  for(const k of ['linear','grayscale'])if(typeof p[k]!=='boolean')throw new Error('Invalid '+k);
- return {...Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]])),...(p.equalization!==undefined?{equalization:equalizationState(p.equalization)}:{}),...(p.recompression!==undefined?{recompression:validRecompressionSettings(p.recompression)}:{})};
+ if(p.radicalisation!==undefined){
+  const r=p.radicalisation,n=r?.removed;
+  if(!r||Object.keys(r).length!==1||!Number.isFinite(n)||n<0||n>2||!Number.isInteger(n*10))throw new Error('Invalid last-bit setting');
+ }
+ return {...(p.radicalisation?{radicalisation:{removed:p.radicalisation.removed}}:{}),...Object.fromEntries(Object.keys(defaults).map(k=>[k,p[k]])),...(p.equalization!==undefined?{equalization:equalizationState(p.equalization)}:{}),...(p.recompression!==undefined?{recompression:validRecompressionSettings(p.recompression)}:{})};
 }
 export function validateSettings(value){
  if(!value||value.schema!=='sherloq.settings/1')throw new Error('Expected sherloq.settings/1');
@@ -88,7 +92,8 @@ export function recoverSettings(input,{fallback=defaultSettings()}={}){
  const issues=[],base=validateSettings(fallback),value=input&&typeof input==='object'&&!Array.isArray(input)?input:{};
  if(value.schema!=='sherloq.settings/1')throw Error('Expected sherloq.settings/1');
  const out=structuredClone(base),issue=(path,error,kind='incompatible')=>issues.push({path,kind,message:error?.message||String(error)});
- const fields=(source,target,validate,path)=>{if(!source||typeof source!=='object'||Array.isArray(source)){if(source!==undefined)issue(path,'Invalid object');return target;}for(const [key,item]of Object.entries(source)){if(!Object.hasOwn(target,key)&&!(key==='recompression'&&(path==='current'||/^profiles\.\d+\.params$/.test(path)))){issue(path+'.'+key,'Preserved in recovery backup','unknown');continue;}const candidate={...target,[key]:item};try{target=validate(candidate);}catch(error){issue(path+'.'+key,error);}}return target;};
+ const fields=(source,target,validate,path)=>{if(!source||typeof source!=='object'||Array.isArray(source)){if(source!==undefined)issue(path,'Invalid object');return target;}for(const [key,item]of Object.entries(source)){if(!Object.hasOwn(target,key)&&!(['recompression','radicalisation'].includes(key)&&(path==='current'||/^profiles\.\d+\.params$/.test(path)))){issue(path+'.'+key,'Preserved in recovery backup','unknown');continue;}const candidate={...target,[key]:item};try{target=validate(candidate);}catch(error){issue(path+'.'+key,error);}}return target;};
+ if(value.current!==undefined&&value.current?.radicalisation===undefined)delete out.current.radicalisation;
  out.current=fields(value.current,{...out.current,...(value.current?.equalization!==undefined?{equalization:equalizationState(out.current.equalization)}:{})},validParams,'current');
  // Profiles keep their identity, name and every compatible parameter. An
  // unusable identity is retained only in the recovery copy, never invented.
@@ -96,7 +101,7 @@ export function recoverSettings(input,{fallback=defaultSettings()}={}){
  if(Array.isArray(value.profiles))for(const [index,p]of value.profiles.entries()){
   const path='profiles.'+index;
   if(index>=100||!p||typeof p.id!=='string'||!/^profile-[\w-]{1,80}$/.test(p.id)||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||names.has(p.name.trim())||p.operation!=='ela.classic'){issue(path,'Invalid profile identity, name or operation');continue;}
-  ids.add(p.id);names.add(p.name.trim());const prior=base.profiles.find(item=>item.id===p.id);
+  ids.add(p.id);names.add(p.name.trim());const prior=structuredClone(base.profiles.find(item=>item.id===p.id));if(prior&&p.params?.radicalisation===undefined)delete prior.params.radicalisation;
   out.profiles.push({id:p.id,name:p.name.trim(),operation:'ela.classic',params:fields(p.params,{...(prior?.params||defaults),...(p.params?.equalization!==undefined?{equalization:equalizationState(prior?.params?.equalization)}:{})},validParams,path+'.params')});
   for(const key of Object.keys(p))if(!['id','name','operation','params'].includes(key))issue(path+'.'+key,'Preserved in recovery backup','unknown');
  }else if(value.profiles!==undefined)issue('profiles','Invalid profiles');

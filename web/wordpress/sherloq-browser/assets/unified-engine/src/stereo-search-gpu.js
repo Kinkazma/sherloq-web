@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {finishOwnerQueue} from './fin-gpu.mjs';
 import {nativeGpuSync,nativeGpuAsync,gpuFallbackError} from './gpu-native-boundary.js';
 import {stereoGpuOperation,retireStereoGpuOperation,drainStereoGpuOperations,attachStereoGpuCleanup} from './stereo-gpu-retirement.js';
 import {EngineError,checkAbort,requireValue} from './errors.js';
@@ -88,6 +89,6 @@ export class StereoSearchGpu {
    if(cleanup){if(primary)attachStereoGpuCleanup(primary,cleanup);else throw cleanup;}
   }
  }
- async retireDevice(){const device=this.device;if(device&&!this.deviceDestroyed){device.destroy();this.deviceDestroyed=true;}await drainStereoGpuOperations(this);if(device){try{await device.queue.onSubmittedWorkDone();}catch(error){if(!device.lost)throw error;await device.lost;}}this.device=null;this.preparePipeline=this.searchPipeline=this.reducePipeline=null;this.releasePipelines?.();this.releasePipelines=null;this.unregister?.();this.unregister=null;}
+ async retireDevice(){const device=this.device;if(device&&!this.deviceDestroyed){device.destroy();this.deviceDestroyed=true;}await drainStereoGpuOperations(this);if(device){await finishOwnerQueue(this,device,()=>device.queue.onSubmittedWorkDone());}this.device=null;this.preparePipeline=this.searchPipeline=this.reducePipeline=null;this.releasePipelines?.();this.releasePipelines=null;this.unregister?.();this.unregister=null;}
  async dispose(){this.closed=true;return this.disposal??=(async()=>{if(this.completion)await this.completion;await this.retireDevice();})().catch(error=>{this.disposal=null;throw error;});}
 }

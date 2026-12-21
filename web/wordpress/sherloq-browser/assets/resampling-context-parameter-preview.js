@@ -1,4 +1,15 @@
-import {resamplingAnalysisParams} from './unified-engine/src/resampling-analysis.js';
+import {parameters} from './unified-engine/src/pixel-utils.js';
+import {requireValue} from './unified-engine/src/errors.js';
+function resamplingFourierParams(input={}){
+ const p=parameters(input,{rect:null,window:'hanning',upsample:true,center:false,highpass:'simple',gamma:4,rescale:true});
+ requireValue(p.rect===null||Array.isArray(p.rect)&&p.rect.length===4&&p.rect.every(Number.isSafeInteger),'Invalid Fourier rectangle.');
+ requireValue(['hanning','radial'].includes(p.window)&&['simple','radial'].includes(p.highpass),'Invalid Fourier window or highpass.');
+ requireValue([p.upsample,p.center,p.rescale].every(x=>typeof x==='boolean')&&Number.isFinite(p.gamma)&&p.gamma>=0&&p.gamma<=5,'Invalid Fourier presentation parameters.');if(p.rect)p.rect=p.rect.slice();return p;
+}
+function resamplingAnalysisParams(input={}){
+ const p=parameters(input,{stage:'probability',size:3,regions:null,fourierRegions:[],fourier:{}});requireValue(['probability','fourier'].includes(p.stage)&&[3,5].includes(p.size),'Invalid resampling stage or interpolation neighborhood.');
+ const rects=v=>Array.isArray(v)&&v.every(r=>Array.isArray(r)&&r.length===4&&r.every(Number.isSafeInteger));requireValue((p.regions===null||rects(p.regions))&&rects(p.fourierRegions),'Resampling rectangles must be half-open integer coordinates.');p.regions=p.regions?.map(r=>r.slice())??null;p.fourierRegions=p.fourierRegions.map(r=>r.slice());p.fourier=resamplingFourierParams(p.fourier);requireValue(p.fourier.rect===null,'Use fourierRegions for composite selections.');return p;
+}
 
 const OP='tampering.resampling',COLUMNS=['frequency_y','frequency_x','magnitude'];
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);

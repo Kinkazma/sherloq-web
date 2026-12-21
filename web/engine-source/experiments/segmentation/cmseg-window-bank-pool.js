@@ -1,3 +1,4 @@
+import {attachCmsegPort} from './cmseg-messages.js';
 import {requireValue,checkAbort,EngineError} from '../../src/errors.js';
 import {createCmsegWindowDotGpu} from './cmseg-window-dot-gpu.js';
 
@@ -11,11 +12,11 @@ export function createCmsegWindowCorrelation({budget,maxWorkers,rowsPerJob=64,
  workerFactory=url=>new Worker(url,{type:'module'}),createDot=createCmsegWindowDotGpu,onOwner}={}){
  requireValue(budget?.reserve&&typeof budget.total==='function'&&Number.isSafeInteger(budget.limit)&&Number.isInteger(maxWorkers)&&maxWorkers>=1&&maxWorkers<=64&&Number.isInteger(rowsPerJob)&&rowsPerJob>=1&&rowsPerJob<=256,'Bounded CMSeg bank worker policy required');
  const workers=new Set(),temporary=new Set(),controller=new AbortController();let sequence=0,running,closing,closed=false,gpu;
- function call(entry,data,transfer=[]){return new Promise((resolve,reject)=>{const id=++sequence;entry.pending.set(id,{resolve,reject});try{entry.worker.postMessage({...data,id},transfer);}catch(error){entry.pending.delete(id);reject(error);}});}
+ const call=(entry,data,transfer)=>entry.call(++sequence,data,transfer);
  async function retire(entry,error=new EngineError('CANCELLED','CMSeg bank worker retired')){
   // terminate is the browser Worker lifetime boundary for these WASM-only
   // workers. A refusal retains both the entry and its admission for retry.
-  await entry.worker.terminate();for(const p of entry.pending.values())p.reject(error);entry.pending.clear();entry.free();workers.delete(entry);
+  entry.closeChannel(error);await entry.worker.terminate();entry.free();workers.delete(entry);
  }
  async function cleanup(){
   let failed=false,primary;for(const entry of [...workers])try{await retire(entry);}catch(error){if(!failed){failed=true;primary=error;}}
@@ -28,8 +29,7 @@ export function createCmsegWindowCorrelation({budget,maxWorkers,rowsPerJob=64,
  function spawn(bytes){
   const free=budget.reserve(bytes);let worker;try{worker=workerFactory(new URL('./cmseg-window-bank-worker.js',import.meta.url));}catch(error){free();throw error;}
   const entry={worker,free,pending:new Map()};workers.add(entry);
-  worker.onmessage=({data})=>{const p=entry.pending.get(data.id);if(!p)return;entry.pending.delete(data.id);if(data.ok)p.resolve(data);else{const error=new EngineError(data.error?.code??'COMPUTE_FAILED',data.error?.message??'CMSeg bank worker failed');error.details=data.error?.details;p.reject(error);}};
-  worker.onerror=event=>{for(const p of entry.pending.values())p.reject(new EngineError('WORKER_FAILED',event.message));entry.pending.clear();};
+  attachCmsegPort(entry,'cmseg-window-bank');
   return entry;
  }
  async function work({plan,input,alpha,nativeFma,backend='cpu'},{signal,onProgress}={}){
@@ -40,7 +40,7 @@ export function createCmsegWindowCorrelation({budget,maxWorkers,rowsPerJob=64,
   const rowSize=rowsPerJob,geometry={c,n,side,k,rowsPerJob:rowSize,nativeFma},tileBytes=rowSize*n*4;
   const moduleUrl=new URL('../../vendor/segmentation/cmseg-window-bank/'+(backend==='webgpu'?'post.js':'correlation.js'),import.meta.url).href;
   const current=()=>{checkAbort(combined);plan.assertCurrent();};
-  const abort=()=>{for(const entry of workers)for(const p of entry.pending.values())p.reject(new EngineError('CANCELLED','CMSeg bank cancelled'));};combined.addEventListener('abort',abort,{once:true});
+  const abort=()=>{for(const entry of workers)entry.closeChannel(new EngineError('CANCELLED','CMSeg bank cancelled'));};combined.addEventListener('abort',abort,{once:true});
   try{
    // Parent statistics and full output have lifetimes distinct from native
    // Worker arenas and transferred tiles. Reserve before constructing arrays.

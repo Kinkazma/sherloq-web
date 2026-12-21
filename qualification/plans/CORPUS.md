@@ -1,0 +1,2 @@
+# Input sources
+The built-in synthetic images are deterministic. The four public photographs are listed in [sources](../photos/sources.json) with attribution and checksums. Use an independent test selection for scientific claims. Keep reference masks outside the product inputs. Do not mix independent photographs with derived controls or treat the original photograph as a negative control without checking it.

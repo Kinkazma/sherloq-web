@@ -45,15 +45,15 @@ export class SharedMemo {
  }
  /** Retain a producer's existing ownership until cache/consumer hand-off. */
  own(value, release) { return {[owned]:true, value, release}; }
- get(key, compute, {signal, accept} = {}) {
+ get(key, compute, {signal, accept, usage} = {}) {
   if (this.closed) return Promise.reject(new Error('Shared memo disposed'));
   if (signal?.aborted) return Promise.reject(abortError(signal));
   const hit = this.budget.get(key);
   if (hit) {
    this.metrics.hits++;
-   try { accept?.(hit.value); return Promise.resolve(hit.value); } catch (error) { return Promise.reject(error); }
+   try { accept?.(hit.value); if(usage) usage.reused=true; return Promise.resolve(hit.value); } catch (error) { return Promise.reject(error); }
   }
-  let entry = this.pending.get(key);
+  let entry = this.pending.get(key); const joined = !!entry;
   if (entry) this.metrics.joins++;
   else {
    this.metrics.computes++;
@@ -83,7 +83,7 @@ export class SharedMemo {
    let done = false;
    const waiter = {finish:(error, value) => {
     if (done) return; done = true; entry.waiters.delete(waiter); signal?.removeEventListener('abort', cancel);
-    if (!error) try { accept?.(value); } catch (failure) { error = failure; }
+    if (!error) try { accept?.(value); if(joined && usage) usage.reused=true; } catch (failure) { error = failure; }
     error ? reject(error) : resolve(value);
    }};
    const cancel = () => {
@@ -97,7 +97,7 @@ export class SharedMemo {
    if (signal?.aborted) cancel();
   });
  }
- scope(prefix, {signal} = {}) {
+ scope(prefix, {signal, usage} = {}) {
   const releases = [], seen = new Set(), backingSeen = new Set(), controller = new AbortController(); let closed = false;
   const cancel = () => controller.abort(abortError(signal));
   signal?.addEventListener('abort', cancel, {once:true}); if (signal?.aborted) cancel();
@@ -109,7 +109,7 @@ export class SharedMemo {
    for (const item of next) seen.add(item); releases.push(()=>{backing();release();});
   };
   return {
-   get:(key, compute) => this.get(prefix+'/'+key, compute, {signal:controller.signal, accept}),
+   get:(key, compute) => this.get(prefix+'/'+key, compute, {signal:controller.signal, accept, usage}),
    release:() => {
     if (closed) return; closed = true; controller.abort(new DOMException('Memo scope closed', 'AbortError'));
     signal?.removeEventListener('abort', cancel); for (const release of releases.splice(0)) release(); seen.clear();backingSeen.clear();

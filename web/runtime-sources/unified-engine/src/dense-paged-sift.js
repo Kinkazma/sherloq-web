@@ -6,7 +6,7 @@ import {denseDescriptorShape} from './dense-math.js';
 import {createSegmentedBytes} from './segmented-bytes.js';
 import {planDensePreparation,densePreparationMigrationBytes} from './dense-preparation-plan.js';
 import {ElasticWorkerPool} from './elastic-worker-pool.js';
-export async function preparePagedSift(image,{patch=8,support=patch,mirror=false,quarter=false,region=null,budget,storage='auto',fullBounds,temporarySession=image.session,getTemporarySession=image.ensureTemporarySession,signal,onProgress,checkpoint,onCheckpoint,maxWorkers=globalThis.navigator?.hardwareConcurrency??1,workerFactory=()=>new Worker(new URL('./dense-sift-stream-worker.js',import.meta.url),{type:'module'})}={}){
+export async function preparePagedSift(image,{patch=8,support=patch,mirror=false,quarter=false,region=null,budget,storage='auto',fullBounds,temporarySession=image.session,getTemporarySession=image.ensureTemporarySession,signal,onProgress,checkpoint,onCheckpoint,ownedCheckpoint=false,maxWorkers=globalThis.navigator?.hardwareConcurrency??1,workerFactory=()=>new Worker(new URL('./dense-sift-stream-worker.js',import.meta.url),{type:'module'})}={}){
  const requestedStorage=storage;
  const source=image.surface?.descriptor;requireValue(source?.format==='rgb8','SIFT requires an RGB surface.');
  const [originX,originY,width,height]=region??[0,0,source.width,source.height];
@@ -47,7 +47,7 @@ export async function preparePagedSift(image,{patch=8,support=patch,mirror=false
 
  try{
   let vertical=await allocate('vertical',width*height*32),hist=await allocate('hist',width*height*32);
-  fullBounds??=hist.storage==='temporary'&&hist.byteLength>16*1024**2;requireValue(typeof fullBounds==='boolean','Invalid SIFT bound storage option.');
+  fullBounds??=siftAutomaticBounds(state,hist);requireValue(typeof fullBounds==='boolean','Invalid SIFT bound storage option.');
   const norms=await allocate('norms',dw*dh*12),turns=await allocate('turns',dw*dh),diverse=await allocate('diverse',dw*dh);
   let boundsFallback=state.boundsFallback??null;
   const optionalFailure=e=>['STORAGE_QUOTA','MEMORY_LIMIT','MEMORY_ALLOCATION'].includes(e?.code);
@@ -78,25 +78,135 @@ export async function preparePagedSift(image,{patch=8,support=patch,mirror=false
   };
   // Alternate the same two banks. No phase reads its own partially written output.
   await filter(vertical,hist,height,width,'sift-vertical');
-  const transposeSize=256,transposeAcross=Math.ceil(width/transposeSize);
-  await run('sift-transpose',transposeAcross*Math.ceil(height/transposeSize),async(index,{reserveIO,buffers})=>{
-   const x=index%transposeAcross*transposeSize,y=Math.floor(index/transposeAcross)*transposeSize,cw=Math.min(transposeSize,width-x),ch=Math.min(transposeSize,height-y),values=buffers.input.subarray(0,cw*ch*8);
-   for(let col=0;col<cw;col++)await hist.readInto(new Uint8Array(values.buffer,col*ch*32,ch*32),((x+col)*height+y)*32,{reserve:reserveIO});
+const trans=siftTransposeWindow(state,width,height,maxElements,maxWorkers);
+  const transposeAcross=Math.ceil(width/trans.width);
+  await run('sift-transpose',transposeAcross*Math.ceil(height/trans.height),async(index,{reserveIO,buffers})=>{
+   const x=index%transposeAcross*trans.width,y=Math.floor(index/transposeAcross)*trans.height;
+   const cw=Math.min(trans.width,width-x),ch=Math.min(trans.height,height-y);
+   const values=buffers.input.subarray(0,cw*ch*8);
+   const step=ch===height&&hist.storage==='temporary'?cw:1;
+   for(let col=0;col<cw;col+=step){
+    const target=new Uint8Array(values.buffer,values.byteOffset+col*ch*32,step*ch*32);
+    const reading=hist.readInto(target,((x+col)*height+y)*32,{reserve:reserveIO});
+    if(reading!==target)await reading;
+   }
    return {message:{stage:'transpose',values,width:cw,height:ch},transfer:[values.buffer]};
   },async(index,r,{reserveIO})=>{
-   const x=index%transposeAcross*transposeSize,y=Math.floor(index/transposeAcross)*transposeSize,cw=Math.min(transposeSize,width-x),ch=Math.min(transposeSize,height-y);
-   for(let row=0;row<ch;row++)await vertical.write(new Uint8Array(r.values.buffer,row*cw*32,cw*32),((y+row)*width+x)*32,{reserve:reserveIO});
+   const x=index%transposeAcross*trans.width,y=Math.floor(index/transposeAcross)*trans.height;
+   const cw=Math.min(trans.width,width-x),ch=Math.min(trans.height,height-y);
+   const step=cw===width&&vertical.storage==='temporary'?ch:1;
+   for(let row=0;row<ch;row+=step){
+    const values=new Uint8Array(r.values.buffer,r.values.byteOffset+row*cw*32,step*cw*32);
+    const writing=vertical.write(values,((y+row)*width+x)*32,{reserve:reserveIO});
+    if(writing)await writing;
+   }
   });
   await filter(vertical,hist,width,height,'sift-horizontal');
-  const block=32,across=Math.ceil(dw/block);
-  await run('sift-factors',across*Math.ceil(dh/block),async(index,{reserveIO,buffers})=>{const x=index%across*block,y=Math.floor(index/across)*block,cw=Math.min(block,dw-x),ch=Math.min(block,dh-y),w=cw+3*patch,h=ch+3*patch,values=buffers.input.subarray(0,w*h*8);
-   for(let row=0;row<h;row++)await hist.readInto(new Uint8Array(values.buffer,row*w*32,w*32),((y+row)*width+x)*32,{reserve:reserveIO});
+  const factorTile = siftFactorWindow(state,dw,dh,patch,fullBounds,maxElements*4,maxWorkers);
+  const across=Math.ceil(dw/factorTile.width);
+  await run('sift-factors',across*Math.ceil(dh/factorTile.height),async(index,{reserveIO,buffers})=>{
+   const x=index%across*factorTile.width,y=Math.floor(index/across)*factorTile.height;
+   const cw=Math.min(factorTile.width,dw-x),ch=Math.min(factorTile.height,dh-y);
+   const w=cw+3*patch,h=ch+3*patch,values=buffers.input.subarray(0,w*h*8);
+   const step=factorTile.contiguous?h:1;
+   for(let row=0;row<h;row+=step){
+    const part=new Uint8Array(values.buffer,row*w*32,step*w*32);
+    await hist.readInto(part,((y+row)*width+x)*32,{reserve:reserveIO});
+   }
    return {message:{stage:'factors',values,width:w,height:h,patch,weights,quarter,fullBounds},transfer:[values.buffer]};
-  },async(index,r,{reserveIO})=>{const x=index%across*block,y=Math.floor(index/across)*block,cw=Math.min(block,dw-x),ch=Math.min(block,dh-y);
-   for(let row=0;row<ch;row++){const dest=(y+row)*dw+x;await norms.write(new Uint8Array(r.norms.buffer,row*cw*12,cw*12),dest*12,{reserve:reserveIO});await turns.write(r.turns.subarray(row*cw,(row+1)*cw),dest,{reserve:reserveIO});await diverse.write(r.diverse.subarray(row*cw,(row+1)*cw),dest,{reserve:reserveIO});if(bounds)await writeBound('full',r.bounds.subarray(row*cw*128,(row+1)*cw*128),dest*128,false,reserveIO);if(boundSamples)await writeBound('sample',r.boundSamples.subarray(row*cw*4,(row+1)*cw*4),dest*4,false,reserveIO);}
+  },async(index,r,{reserveIO})=>{
+   const x=index%across*factorTile.width,y=Math.floor(index/across)*factorTile.height;
+   const cw=Math.min(factorTile.width,dw-x),ch=Math.min(factorTile.height,dh-y);
+   const step=factorTile.contiguous?ch:1;
+   for(let row=0;row<ch;row+=step){
+    const dest=(y+row)*dw+x,from=row*cw,to=(row+step)*cw;
+    await norms.write(new Uint8Array(r.norms.buffer,from*12,(to-from)*12),dest*12,{reserve:reserveIO});
+    await turns.write(r.turns.subarray(from,to),dest,{reserve:reserveIO});
+    await diverse.write(r.diverse.subarray(from,to),dest,{reserve:reserveIO});
+    if(bounds)await writeBound('full',r.bounds.subarray(from*128,to*128),dest*128,false,reserveIO);
+    if(boundSamples)await writeBound('sample',r.boundSamples.subarray(from*4,to*4),dest*4,false,reserveIO);
+   }
   });
   for(const s of [hist,norms,turns,diverse])await s.flush();await writeBound('full',null,0,true);await writeBound('sample',null,0,true);checkAbort(signal);await retireStore(vertical);success=true;
   const execution=pool.snapshot();
   return {kind:'compact-sift',hist,norms,turns,diverse,bounds,boundSamples,weights,width,height,patch,offset:3*(support-patch)/2,viewWidth:shape.width,viewHeight:shape.height,mirror,quarter,origin:[originX,originY],metrics:{workers:execution.peakComputing,preparation,execution,workspaceBytes:execution.peakWorkers*workspace,heapBytes:execution.heapBytes,allocationRecoveries:recoveries(),boundsFallback,fullBounds,storedBytes:width*height*32+dw*dh*(14+(boundSamples?4:0)+(bounds?128:0))},dispose:state.dispose};
- }catch(error){const failure=error===0||error===false?error:normalizeResourceError(error);keep=!!onCheckpoint&&isResumableResourceError(failure)&&!signal?.aborted;throw failure;}finally{pool.dispose();if(planLive)planning();if(!success&&!keep)await state.dispose();}
+ }catch(error){const failure=error===0||error===false?error:normalizeResourceError(error);keep=!!onCheckpoint&&isResumableResourceError(failure)&&!signal?.aborted;throw failure;}finally{pool.dispose();if(planLive)planning();if(!success&&!keep&&!(ownedCheckpoint&&onCheckpoint))await state.dispose();}
+}
+
+// Only external banks benefit from fewer storage calls. A packed window still
+// feeds exactly the same Wasm kernel and writes disjoint, native coordinates.
+function siftFactorWindow(state, dw, dh, patch, fullBounds, bufferBytes, maxWorkers) {
+  if (state.factorWindow) return state.factorWindow;
+  const normal = {width:32, height:32, contiguous:false};
+  // An old checkpoint already owns a bitmap indexed by the original geometry.
+  if (state.phases['sift-factors']) return normal;
+  const external = ['hist','norms','turns','diverse','boundSamples','bounds']
+    .some(name => state.stores[name]?.storage === 'temporary' && !state.retired?.has(name));
+  if (!external) return normal;
+  const halo = 3 * patch, out = fullBounds ? 146 : 18;
+  const cols = Math.ceil(dw / 32), rows = Math.ceil(dh / 32);
+  const oldTiles = cols * rows, active = Math.min(maxWorkers, oldTiles);
+  const oldSamples = (dw + cols * halo) * (dh + rows * halo);
+  let best = normal, reads = cols * (dh + rows * halo), writes = cols * dh;
+  // Limit live native arrays to half the existing 8 MiB Wasm heap. The
+  // staged histogram, four weights, 128 floats and all outputs must coexist.
+  const native = 4 * 1024 ** 2 - 16;
+  for (const width of [dw, 512, 256, 128, 64]) {
+    if (width > dw) continue;
+    const row = (width + halo) * 32;
+    const height = Math.min(dh, 32, Math.floor(bufferBytes / row) - halo,
+      Math.floor(bufferBytes / (width * out)),
+      Math.floor((native - row * halo) / (row + width * (512 + out))));
+    if (height < 1) continue;
+    const nx = Math.ceil(dw / width), ny = Math.ceil(dh / height), tiles = nx * ny;
+    if (tiles < active || tiles > oldTiles ||
+        (dw + nx * halo) * (dh + ny * halo) > oldSamples) continue;
+    const contiguous = width === dw;
+    const r = contiguous ? tiles : nx * (dh + ny * halo);
+    const w = contiguous ? tiles : nx * dh;
+    if (r > reads || w > writes || (r === reads && w === writes)) continue;
+    best = {width, height, contiguous};
+    reads = r;
+    writes = w;
+  }
+  // Keep the mapping stable if an optional output retires or the job resumes.
+  state.factorWindow = best;
+  return best;
+}
+
+// Input is column-major, output row-major. Use the complete external axis only
+// when landing on the opposite bank in RAM. The two windows never overlap.
+function siftTransposeWindow(state,width,height,maxElements,maxWorkers) {
+  if (state.transposeWindow) return state.transposeWindow;
+  const {hist,vertical}=state.stores;
+  const readFile=hist.storage==='temporary',writeFile=vertical.storage==='temporary';
+  const base={width:256,height:256};
+  // Legacy bitmaps refer to the square tiling even if the stores have migrated.
+  if (state.phases['sift-transpose']) return base;
+  let shape=base;
+  if (readFile!==writeFile) {
+    const capacity=Math.min(256*256,Math.floor(maxElements/8));
+    const axis=readFile?height:width, span=readFile?width:height;
+    const old=Math.ceil(width/256)*Math.ceil(height/256);
+    const step=Math.min(span,Math.floor(capacity/axis));
+    const count=step ? Math.ceil(span/step) : Infinity;
+    if (count<=old && count>=Math.min(maxWorkers,old)) {
+      shape=readFile?{width:step,height}:{width,height:step};
+    }
+  }
+  state.transposeWindow=shape;
+  return shape;
+}
+
+// The descriptor storage can migrate during the same preparation. A partial
+// set of factors can only resume with the original optional outputs.
+function siftAutomaticBounds(state, hist) {
+  if (state.automaticBounds === undefined) {
+    // Older checkpoints have no explicit selection. An existing bitmap
+    // must not acquire an output for blocks which have already been skipped.
+    state.automaticBounds = state.phases['sift-factors']
+      ? !!state.stores.bounds && !state.retired?.has('bounds')
+      : hist.storage === 'temporary' && hist.byteLength > 16 * 1024 ** 2;
+  }
+  return state.automaticBounds;
 }

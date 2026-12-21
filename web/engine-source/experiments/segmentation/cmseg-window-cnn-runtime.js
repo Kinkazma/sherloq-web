@@ -1,3 +1,4 @@
+import {requestCmsegCnn} from './cmseg-messages.js';
 import {requireValue,checkAbort,EngineError} from '../../src/errors.js';
 import {readVerifiedModelAsset} from '../d2prl/model.js';
 import {createCmsegBackbone} from './cmseg-backbone.js';
@@ -27,14 +28,9 @@ export function createCmsegWindowCnnRuntime({budget,model,modelUrl,backend='cpu'
  onOwner?.(owner);
  function acquire(){requireValue(!leased&&!closed,'CMSeg native CNN already leased');leased=true;try{if(worker)counts.workerReuses++;else{workerCredit=budget.reserve(HEAP+3*(model.assetBytes+model.bytes)+2*FEATURE_BYTES);worker=workerFactory(new URL('./cmseg-inference-worker.js',import.meta.url));counts.workerCreations++;}return worker;}catch(error){leased=false;drop();throw error;}}
  function rpc(kind,data,signal,onProgress){
-  const target=acquire();return new Promise((resolve,reject)=>{
-   const cleanup=()=>{signal.removeEventListener('abort',abort);target.onmessage=null;target.onerror=null;leased=false;};
-   const abort=()=>{cleanup();try{drop();}catch(error){reject(error);return;}reject(new EngineError('CANCELLED','CMSeg native CNN stage cancelled'));};
-   target.onerror=event=>{cleanup();reject(new EngineError('WORKER_FAILED',event.message));};
-   target.onmessage=({data})=>{try{if(data.phase){onProgress?.(data);return;}cleanup();if(!data.ok)throw new EngineError('MODEL_FAILED',data.error);requireValue(Number.isInteger(data.heapBytes)&&data.heapBytes>0&&data.heapBytes<=HEAP,'Original CMSeg CNN heap bound');resolve(data);}catch(error){cleanup();reject(error);}};
-   signal.addEventListener('abort',abort,{once:true});if(signal.aborted)return abort();
-   try{target.postMessage({...settings,...data,kind});}catch(error){cleanup();reject(error);}
-  });
+  return requestCmsegCnn(acquire(),{...settings,...data,kind},signal,onProgress,
+   heap=>requireValue(Number.isInteger(heap)&&heap>0&&heap<=HEAP,'Original CMSeg CNN heap bound'),
+   'CMSeg native CNN stage cancelled',()=>{leased=false;},drop);
  }
  async function work(kind,input,{signal,onProgress}={}){
   requireValue(!closed&&!closing&&!stageOwners.size&&!heldCredits.size,'CMSeg native CNN must retire refused stage owners before reuse');const combined=AbortSignal.any([controller.signal,...(signal?[signal]:[])]);checkAbort(combined);

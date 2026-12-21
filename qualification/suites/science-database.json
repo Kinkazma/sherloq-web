@@ -1,0 +1,42 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-database",
+  "steps": [
+    {
+      "id": "database",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-database",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "noise.prnu-default-1mp"
+          ],
+          "samples": [
+            "lab35-sensor-1-53-control",
+            "lab35-sensor-1-71-control",
+            "lab35-sensor-2-53-control",
+            "lab35-sensor-2-71-control"
+          ],
+          "nativeAuxiliary": {
+            "database": "257087d633d60c729b0f54f0c29c916d0f8b9e968708cd87ad569105069d0ab2"
+          }
+        },
+        "modes": [
+          "auto"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "jobsPerSession": 4
+        }
+      }
+    }
+  ]
+}

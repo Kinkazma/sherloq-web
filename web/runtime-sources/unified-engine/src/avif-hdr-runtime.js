@@ -39,15 +39,32 @@ function header(m){
  const alpha=!!m._hdr_avif_alpha(),gainMap=!!m._hdr_avif_has_gain_map(),baseHeadroom=m._hdr_avif_base_headroom(),alternateHeadroom=m._hdr_avif_alt_headroom();
  return{format:'avif',sourceFormat:'avif',sourceWidth:width,sourceHeight:height,width,height,orientedWidth:orientation>=5?height:width,orientedHeight:orientation>=5?width:height,orientation,orientationApplied:false,depth:m._hdr_avif_depth(),sourceDepth:m._hdr_avif_depth(),sourceSampleType:'unsigned-integer',nativeDepth:16,nativeColor:{primaries:m._hdr_avif_primaries()===12?'display-p3':m._hdr_avif_primaries()===9?'rec2020':m._hdr_avif_primaries()===1?'srgb':'cicp-'+m._hdr_avif_primaries(),transfer:m._hdr_avif_transfer()===16?'pq':m._hdr_avif_transfer()===18?'hlg':m._hdr_avif_transfer()===13?'srgb':'cicp-'+m._hdr_avif_transfer()},cicp:[m._hdr_avif_primaries(),m._hdr_avif_transfer(),m._hdr_avif_matrix()],gainMap,baseHeadroom,alternateHeadroom,nativeImageRole:'primary',nativeGainMapApplied:false,gainMapContent:gainMap?{availability:'original-encoded-source',decodedSurface:false,baseHeadroom,alternateHeadroom,alternateReconstruction:'not-materialized'}:null,iccBytes:m._hdr_avif_icc_size(),alpha,sourceAlpha:{present:alpha,depth:null,association:alpha?'unknown':null,nativeRepresentation:alpha?'straight-rgb':null,displayRepresentation:alpha?'composited-rgb':null}};
 }
+export async function openingAvifResources(signal){
+ const [factory,binary]=await Promise.all([
+  import('../vendor/avif-hdr-dav1d/avif-hdr-dav1d-st.mjs'),
+  resource(AVIF_HDR_RESOURCES.st,signal)]);
+ return {create:factory.default,binary};
+}
+// The libavif matrices and LUTs must match the verified RGB8 identity exactly.
+async function verifiedAvifSrgb8(h,model){
+ if(h.depth!==8||h.alpha||h.gainMap||h.iccBytes!==0||h.altIccBytes!==0||
+    h.cicp[0]!==1||h.cicp[1]!==13||h.cicp[2]!==6||
+    !(model instanceof Float32Array)||model.length!==65830)return false;
+ try{
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',model));
+  return Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')==='f0eda2352f7a202a94a01f6d56c0e1971f1bae5a7b7f63a9328b56ed644ccc04';
+ }catch{return false;}
+}
 /** One AV1 decode owns both the bounded SDR preview and full native bands.
  * Full original RGB code values remain separate from the gain-map SDR image. */
-export async function decodeAvifNative(bytes,{inspectOnly=false,onHeader,onWorkspaceReady,onBand,onPreview,onProgress,signal,threads=1,colorBackend='auto',moduleFactory,wasmBinary,linearHdr,onCpuPhase}={}){
+export async function decodeAvifNative(bytes,{inspectOnly=false,onHeader,onWorkspaceReady,onBand,onPreview,onProgress,signal,threads=1,colorBackend='auto',moduleFactory,wasmBinary,linearHdr,onCpuPhase,openingResources}={}){
  requireValue(bytes instanceof Uint8Array&&bytes.length>0,'Owned AVIF source bytes required.');checkAbort(signal);
  requireValue(['auto','cpu'].includes(colorBackend),'The color projection backend must be auto or cpu.');
  requireValue(onCpuPhase===undefined||typeof onCpuPhase==='function','Invalid captured codec CPU hook.');
  requireValue(Number.isSafeInteger(threads)&&threads>0,'Admitted AV1 thread count required.');const requestedThreads=Math.min(threads,64);let workerCount=requestedThreads,mt=globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer==='function'&&workerCount>1;
  let m,p=0,memory,gpuOwner,gpuFallback,presentation,liveHeapCeiling=0,failed=false,primary,linearCpu;
  const binaries=new Map(),factories=new Map();
+ if(openingResources){binaries.set('st',openingResources.binary);factories.set('st',openingResources.create);}
  const close=async()=>{if(!m)return;const owner=m,pointer=p;m=null;p=0;await retireCompositeOwners([()=>owner._hdr_avif_close(),()=>{if(pointer)owner._free(pointer);},()=>owner.PThread?.terminateAllThreads()]);};
  const open=async(maximum,bootstrap=false,decoderCount=1)=>{
   const shared=mt&&!bootstrap,mode=shared?'mt':'st';let create=moduleFactory??factories.get(mode),binary=wasmBinary??binaries.get(mode);
@@ -98,9 +115,12 @@ export async function decodeAvifNative(bytes,{inspectOnly=false,onHeader,onWorks
   // the GPU. The bounded preview cache is covered by the color workspace.
   const completePreviewGrid=!!onPreview&&previewWidth===h.sourceWidth&&previewHeight===h.sourceHeight;
   let completePreview;
-  if(model&&colorBackend!=='cpu'&&!completePreviewGrid)try{gpuOwner=await createAvifGainMapGpu({model,baseDepth:h.depth,gainDepth,maximumPixels,maximumMemoryBytes:64*MiB,gamutMapping:generic,signal,...(linearHdr?{outputMode:'linear-float32'}:{})});}catch(error){if(error?.cleanupOwner)gpuOwner=error.cleanupOwner;if(error?.code==='CANCELLED'||error?.cleanupOwner||error?.cleanupErrors?.length)throw error;gpuFallback={code:error?.code??'GPU_UNAVAILABLE',message:error?.message??String(error)};}
+  const directSrgb8=!generic&&!linearHdr&&!gainDepth&&!moduleFactory&&!wasmBinary&&await verifiedAvifSrgb8(h,model);
+  checkAbort(signal);
+  if(!directSrgb8&&model&&colorBackend!=='cpu'&&!completePreviewGrid)try{gpuOwner=await createAvifGainMapGpu({model,baseDepth:h.depth,gainDepth,maximumPixels,maximumMemoryBytes:64*MiB,gamutMapping:generic,signal,...(linearHdr?{outputMode:'linear-float32'}:{})});}catch(error){if(error?.cleanupOwner)gpuOwner=error.cleanupOwner;if(error?.code==='CANCELLED'||error?.cleanupOwner||error?.cleanupErrors?.length)throw error;gpuFallback={code:error?.code??'GPU_UNAVAILABLE',message:error?.message??String(error)};}
   async function present(count){
    const heap=new Uint8Array(memory.buffer),baseBytes=heap.subarray(m._hdr_avif_pair_base(),m._hdr_avif_pair_base()+count*3*(h.depth>8?2:1)),gainBytes=gainDepth?heap.subarray(m._hdr_avif_pair_gain(),m._hdr_avif_pair_gain()+count*3*(gainDepth>8?2:1)):null;
+   if(directSrgb8)return baseBytes.slice();
    if(gpuOwner)try{return await gpuOwner.run(baseBytes,gainBytes,count,{signal});}catch(error){if(!gpuFallbackError(error))throw error;gpuFallback={code:error.code,message:error.message};try{await gpuOwner.dispose();}catch(cleanup){throw withRetirementOwner(error,gpuOwner,cleanup);}gpuOwner=null;}
    if(linearCpu)return linearCpu.run(baseBytes,gainBytes,count,{signal});
    if(presentation)return presentation.convertEncoded(h.depth>8?new Uint16Array(baseBytes.buffer,baseBytes.byteOffset,count*3):baseBytes,gainDepth>8?new Uint16Array(gainBytes.buffer,gainBytes.byteOffset,count*3):gainBytes,{signal});
@@ -116,7 +136,7 @@ export async function decodeAvifNative(bytes,{inspectOnly=false,onHeader,onWorks
    if(linearHdr){const samples=await present(h.sourceWidth*rows);requireValue(samples instanceof Float32Array&&samples.length===h.sourceWidth*rows*3,'The requested HDR band must remain typed Float32.');await onBand({y,rows,samples,width:h.sourceWidth,sampleType:'float32',representation:h.hdrRepresentation});}else{const nativeBytes=new Uint8Array(memory.buffer).slice(m._hdr_avif_pair_native(),m._hdr_avif_pair_native()+length),displayBytes=completePreview?completePreview.slice(y*h.sourceWidth*3,(y+rows)*h.sourceWidth*3):await present(h.sourceWidth*rows);
    await onBand({y,rows,nativeBytes,displayBytes,width:h.sourceWidth});}onProgress?.({phase:linearHdr?'decode-hdr-linear':'decode-hdr-sdr',fraction:(y+rows)/h.sourceHeight});
   }
-  return{header:h,provenance:{decoder:'libavif-1.4.2/dav1d-1.5.4',sourceFormat:'avif',sourceDepth:h.depth,sourceSampleType:h.sourceSampleType,analysisDepth:linearHdr?32:16,...(linearHdr?{hdrRepresentation:h.hdrRepresentation}:{}),sourceColor:h.nativeColor,cicp:h.cicp,orientation:h.orientation,orientationApplied:true,gainMap:h.gainMap,nativeImageRole:h.nativeImageRole,nativeGainMapApplied:h.nativeGainMapApplied,gainMapContent:h.gainMapContent,sourceAlpha:h.sourceAlpha,sdrConversion:linearHdr?'not-run; linear HDR source preparation':presentation?.metadata??(h.gainMap?'ISO gain map, headroom0, sRGB/BT709':'CICP to sRGB/BT709'),nativeSamples:linearHdr?'Derived linear HDR Float32, before clamp/tone/gamut/OETF; Original primary remains separate':'Source-depth RGB codes promoted to the full-range RGB16 container, separate from SDR display',originalBytesPreserved:true},metrics:{av1Ms,conversionMs:performance.now()-convert,codecHeapCapacityBytes:memory.buffer.byteLength,codecHeapMaximumBytes:liveHeapCeiling,threads:mt?workerCount:1,initialMemoryPlan:plan,gainMap:{...(gpuOwner?.metrics()??{backend:'cpu',kernel:presentation?'ICC/BT2446A table presentation':'libavif-transfer-gain-tables',gpuFallback}),completePreviewReused:!!completePreview,completePreviewRetainedBytes:completePreview?.byteLength??0,requestedBackend:colorBackend}}};
+  return{header:h,provenance:{decoder:'libavif-1.4.2/dav1d-1.5.4',sourceFormat:'avif',sourceDepth:h.depth,sourceSampleType:h.sourceSampleType,analysisDepth:linearHdr?32:16,...(linearHdr?{hdrRepresentation:h.hdrRepresentation}:{}),sourceColor:h.nativeColor,cicp:h.cicp,orientation:h.orientation,orientationApplied:true,gainMap:h.gainMap,nativeImageRole:h.nativeImageRole,nativeGainMapApplied:h.nativeGainMapApplied,gainMapContent:h.gainMapContent,sourceAlpha:h.sourceAlpha,sdrConversion:directSrgb8?'CICP to sRGB/BT709 (verified RGB8 identity)':linearHdr?'not-run; linear HDR source preparation':presentation?.metadata??(h.gainMap?'ISO gain map, headroom0, sRGB/BT709':'CICP to sRGB/BT709'),nativeSamples:linearHdr?'Derived linear HDR Float32, before clamp/tone/gamut/OETF; Original primary remains separate':'Source-depth RGB codes promoted to the full-range RGB16 container, separate from SDR display',originalBytesPreserved:true},metrics:{directSrgb8:Number(directSrgb8),av1Ms,conversionMs:performance.now()-convert,codecHeapCapacityBytes:memory.buffer.byteLength,codecHeapMaximumBytes:liveHeapCeiling,threads:mt?workerCount:1,initialMemoryPlan:plan,gainMap:{...(gpuOwner?.metrics()??{backend:'cpu',kernel:directSrgb8?'verified-avif-srgb8':presentation?'ICC/BT2446A table presentation':'libavif-transfer-gain-tables',gpuFallback}),completePreviewReused:!!completePreview,completePreviewRetainedBytes:completePreview?.byteLength??0,requestedBackend:colorBackend}}};
  }catch(error){failed=true;primary=error;throw error;}
  finally{const retire=()=>retireCompositeOwners([()=>gpuOwner?.dispose(),()=>linearCpu?.dispose(),()=>presentation?.dispose(),()=>close()]);try{await retire();}catch(cleanup){throw withRetirementOwner(failed?primary:cleanup,{dispose:retire},cleanup);}}
 }

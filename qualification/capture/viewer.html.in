@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-$jsHash'; style-src 'sha256-$cssHash'; connect-src 'none'; object-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SHERLOQ Web · Retours de campagne</title>
+<style>$styles</style></head>
+<body>
+<header><div class="top"><b>SHERLOQ <em>Web</em></b><small>LECTURE PRIVÉE &nbsp; / &nbsp; HORS LIGNE</small></div>
+<div class="intro"><div><h1>Retours de campagne</h1>
+<p>Choisissez un retour pour retrouver une tâche, sa chronologie et les données de calcul. Chaque campagne est comptée séparément.</p></div>
+<label>Fichier reçu<select id="lot"></select></label></div></header>
+<noscript>Activez JavaScript dans ce document hors ligne pour consulter les données.</noscript>
+<main>
+<section id="totals" aria-label="Totaux du retour"></section>
+<div id="identity" aria-label="Repères de campagne"></div>
+<details id="context"><summary>Campagne, sessions et incidents de démarrage</summary><div id="environment"></div></details>
+<section class="bar" aria-label="Filtres">
+<label>Étape<select id="step"></select></label>
+<label>Observation<select id="flag"></select></label>
+<label>Voie demandée<select id="requested"></select></label>
+<label>Voie déclarée<select id="actual"></select></label>
+<label>Rechercher<input id="search" type="search" placeholder="Outil, source, code, identifiant…" autocomplete="off"></label>
+<button id="clear" type="button">Tout afficher</button></section>
+<label class="prior"><input type="checkbox" id="history">Inclure les voies antérieures dans le filtre. Les totaux comptent une seule réponse par voie demandée.</label>
+<div class="row"><h2 id="found" aria-live="polite" tabindex="-1"></h2>
+<div class="controls"><button type="button" id="prev" aria-label="Page précédente">←</button><span id="current"></span>
+<button type="button" id="next" aria-label="Page suivante">→</button></div></div>
+<div class="keys"><span>Tâche et source</span><span>Demande → déclaration</span><span>Retour de la tâche</span></div>
+<div id="items"></div>
+<p class="fine">Une réponse peut contenir un refus de calcul, un repli ou une erreur. « Inconnue » signifie que la voie n’est pas établie. Une valeur absente reste inconnue. Une station est un code attribué lors de la préparation. Plusieurs codes peuvent désigner une même machine. Le rang dans la session ne permet pas de déduire le chargement du modèle.</p>
+<footer>Conserver les JSON d’origine avec leurs empreintes. Cette vue contient des informations de diagnostic privées.</footer>
+</main>
+<script type="application/json" id="data">$reports</script>
+<script>$script</script></body></html>

@@ -1,0 +1,25 @@
+{
+  "schema": "sherloq.disk-allowances/1",
+  "blockBytes": 4096,
+  "preinstalledBytes": {
+    "environment": 0,
+    "chromium": 0,
+    "firefox": 0,
+    "webkit": 0
+  },
+  "additionalBytes": {
+    "harness": 50000000,
+    "packageFiles": 1000000,
+    "checkoutOverhead": 1000000000,
+    "environment": 2000000000,
+    "chromium": 1000000000,
+    "firefox": 1000000000,
+    "webkit": 1000000000,
+    "installTransient": 2000000000,
+    "observationTransient": 1000000000,
+    "reportsFixed": 10000000,
+    "reportsPerJob": 4000000,
+    "reserve": 1000000000,
+    "uncertainty": 1000000000
+  }
+}

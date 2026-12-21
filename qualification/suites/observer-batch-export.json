@@ -1,0 +1,14 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-batch-export",
+  "steps": [
+    {
+      "id": "lot-export",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": ["batch-export"]
+      }
+    }
+  ]
+}

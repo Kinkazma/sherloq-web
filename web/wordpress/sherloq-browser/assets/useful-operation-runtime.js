@@ -73,10 +73,12 @@ export function createUsefulOperationRuntime({store,clock=()=>performance.now(),
     if(owner.performanceIdentityComplete===false)throw Error('Required useful input identity is not configured yet');
     const identity=await usefulOperationIdentity({task,source,method,owner,environment:structuredClone(environment()),completionClass:options.completionClass??'public-api-ack',codeIdentity},{crypto});if(options.signal?.aborted)return observer;
     let decision;
-    if((task.backend??'auto')==='auto')decision=store.recommend({scope:backendScope(usefulOperationMethod(task.operation,task.params).tool,method),...identity,regime:owner.regime,admission});else{const backend=task.backend;decision={requested:backend,backend:admission[backend]?backend:null,basis:admission[backend]?'explicit-task':'explicit-task-not-admitted',adaptive:false};}
+    const spaiAdmission=manual==='auto'&&task.operation==='ai.generation.spai'&&owner.historicalBackend==='auto';
+    if(spaiAdmission)decision={requested:'auto',backend:null,basis:'spai-tablet-admission',adaptive:false};
+    else if((task.backend??'auto')==='auto')decision=store.recommend({scope:backendScope(usefulOperationMethod(task.operation,task.params).tool,method),...identity,regime:owner.regime,admission});else{const backend=task.backend;decision={requested:backend,backend:admission[backend]?backend:null,basis:admission[backend]?'explicit-task':'explicit-task-not-admitted',adaptive:false};}
     if(decision.requested==='auto'&&decision.backend===null&&['cpu','webgpu'].includes(owner.historicalBackend)&&admission[owner.historicalBackend])decision={...decision,backend:owner.historicalBackend,basis:'owner-qualified-historical-fallback',adaptive:false,historicalFallback:true};
     binding.value={...identity,regime:owner.regime};const blocked=decision.backend===null&&(decision.requested!=='auto'||!admission.cpu&&!admission.webgpu),routed=(task.backend??'auto')==='auto'&&decision.backend!==null,next=routed?{...task,backend:decision.backend}:task;
-    return{...observer,task:next,decision:{...decision,blocked,routed,historicalFallback:decision.historicalFallback===true||decision.backend===null&&!blocked}};
+    return{...observer,task:next,decision:{...decision,blocked,routed,historicalFallback:decision.historicalFallback===true||!spaiAdmission&&decision.backend===null&&!blocked}};
    }catch{
     // A required model/reference may be loaded by the real operation later.
     // Missing performance identity does not erase admission or human choice,

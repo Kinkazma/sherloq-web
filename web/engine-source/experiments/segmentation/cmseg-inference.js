@@ -1,3 +1,4 @@
+import {requestCmsegCnn} from './cmseg-messages.js';
 import {requireValue,checkAbort,EngineError} from '../../src/errors.js';
 import {readVerifiedModelAsset} from '../d2prl/model.js';
 import {createCmsegBackbone} from './cmseg-backbone.js';
@@ -18,14 +19,10 @@ export function createCmsegInference({budget,model,modelUrl,backend='cpu'}){
   const correlation=createCmsegCorrelation({budget,parameterCache,moduleUrl:new URL(model.backbone?'../../vendor/segmentation/correlation-fma.js':'../../vendor/segmentation/correlation.js',import.meta.url).href});
   const correlationGpu=backend==='webgpu'?createCmsegCorrelationGpu({budget,parameterCache,rowsPerJob:64,residentInput:residentCorrelation,moduleUrl:new URL(model.correlationGpuOnly?'../../vendor/segmentation/cmseg-addnoise-correlation-gpu/post.js':'../../vendor/segmentation/cmseg-correlation-gpu/post.js',import.meta.url).href}):null;
   const settings={model,modelUrl,ortUrl:new URL('../../vendor/d2prl/ort.wasm.min.mjs',import.meta.url).href,runtimeFactoryUrl:new URL('../../vendor/d2prl/factory.mjs',import.meta.url).href,wasmPaths:{mjs:new URL('../../vendor/d2prl/factory.mjs',import.meta.url).href,wasm:new URL('../../vendor/d2prl/ort-wasm-simd-threaded.wasm',import.meta.url).href}};
-  const rpc=(worker,message,signal,onProgress)=>new Promise((resolve,reject)=>{
-    const cleanup=()=>{signal?.removeEventListener('abort',abort);worker.onmessage=null;worker.onerror=null;};
-    const abort=()=>{cleanup();reject(new EngineError('CANCELLED','CMSeg inference cancelled'));};
-    worker.onerror=event=>{cleanup();reject(new EngineError('WORKER_FAILED',event.message));};
-    worker.onmessage=({data})=>{try{if(data.phase){onProgress?.(data);return;}cleanup();if(!data.ok)return reject(new EngineError('MODEL_FAILED',data.error));if(!Number.isInteger(data.heapBytes)||data.heapBytes>HEAP)return reject(new EngineError('MEMORY_LIMIT','CMSeg CNN heap'));resolve(data);}catch(error){cleanup();reject(error);}};
-    signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)return abort();
-    try{worker.postMessage({...settings,...message});}catch(error){cleanup();reject(error);}
-  });
+  const rpc=(worker,message,signal,onProgress)=>
+    requestCmsegCnn(worker,{...settings,...message},signal,onProgress,heap=>{
+      if(!Number.isInteger(heap)||heap>HEAP)throw new EngineError('MEMORY_LIMIT','CMSeg CNN heap');
+    },'CMSeg inference cancelled');
   return{
     model,correlationBackend:backend==='webgpu'?(residentCorrelation?'webgpu-resident-dot-128-wasm-rest':'webgpu-dot-128-wasm-rest'):'wasm-cpu',backend:backend==='webgpu'?'webgpu-cpu':'cpu',gpuMaximumBytes:backend==='webgpu'?64*1024**2:0,
     async run(input,{signal,onProgress,scientificScope}={}){

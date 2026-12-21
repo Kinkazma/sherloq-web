@@ -1,0 +1,12 @@
+{
+  "schema":"sherloq.suite/1","name":"science-orb",
+  "steps":[
+    {"id":"orb","useInputs":true,"profile":{
+      "schema":"sherloq.profile/1","name":"science-orb","target":"chromium",
+      "select":{"nativePhotos":["clone-4-default-1mp"],
+        "samples":["lab35-camera-control","lab35-camera-translate","lab35-camera-small","lab35-cells-translate"]},
+      "modes":["cpu"],"requirements":{"axes":["functional","cleanup"]},
+      "limits":{"caseSeconds":180,"startupSeconds":60,"jobsPerSession":6,"reserveSeconds":15}
+    }}
+  ]
+}

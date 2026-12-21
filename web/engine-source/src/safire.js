@@ -2,7 +2,7 @@ import {createSafireParameterPreview} from './safire-parameter-preview.js';
 import {previewUnavailable} from './cached-parameter-preview.js';
 import {deserializeWorkerError} from './errors.js';
 import {prepareResearchRows} from './m3-research-rows.js';
-import {EngineError,requireValue,checkAbort} from './errors.js';import {verifyM3Bytes,fetchM3Asset} from './m3-asset.js';
+import {EngineError,requireValue,checkAbort} from './errors.js';import {researchGraph} from './m3-asset.js';
 export const SAFIRE_MODEL=Object.freeze({weightSha256:'65bdf6880380162d57f77d71b3fd367c3f16aebca316f942a821da16e9225b12',graphs:{encoder:{file:'safire-encoder-bounded.onnx',bytes:376537472,sha256:'37689702b9bdb5214795afa285c9be647394c4f7d176a0de790fb930662d7fd3'},decoder:{file:'safire-decoder.onnx',bytes:16503379,sha256:'ba7414738be54de7b05bfe89d873eb0a35f517ca9bf384d7b26ab2679fa51b58'}}});
 const MiB=1024**2,bytesOf=p=>Object.values(p).reduce((n,v)=>n+(ArrayBuffer.isView(v)?v.byteLength:4096),0);let next=0;
 export function safireParams(input={}){const p={side:16,groups:3,kind:'kmeans',eps:.2,minimum:1,binary:false,...input};requireValue([4,8,16,24,32].includes(p.side)&&Number.isInteger(p.groups)&&p.groups>=1&&p.groups<=16&&['kmeans','dbscan'].includes(p.kind)&&Number.isFinite(p.eps)&&p.eps>0&&Number.isInteger(p.minimum)&&p.minimum>=1&&p.minimum<=2147483647&&typeof p.binary==='boolean','Invalid SAFIRE grouping or sampling settings.');return p;}
@@ -25,7 +25,7 @@ export class SafireEngine{
    if(!proposals&&hooks.requireCached)previewUnavailable('The native SAFIRE proposal grid is not retained.');
    if(proposals){if(hooks.proposalsOnly)this.budget.take(cacheKey);try{proposalReservation=admit(bytesOf(proposals));}catch(error){if(hooks.proposalsOnly)this.budget.put(cacheKey,hit);throw error;}}else{
     if(this.image.readRows)prepared=await prepareResearchRows(this.image,{method:'safire',budget:this.budget,signal,onProgress:e=>onProgress?.({...e,fraction:0})});
-    const freeModels=admit(Object.values(SAFIRE_MODEL.graphs).reduce((n,g)=>n+g.bytes*2,0)),runtimeModel={};for(const [name,g] of Object.entries(SAFIRE_MODEL.graphs)){const supplied=model.graphs[name];runtimeModel[name]=supplied.data?await verifyM3Bytes(supplied.data,g,signal):await fetchM3Asset(new URL(supplied.url,globalThis.location.href),g,signal);}checkAbort(signal);
+    const freeModels=admit(Object.values(SAFIRE_MODEL.graphs).reduce((n,g)=>n+g.bytes*2,0)),runtimeModel={};for(const [name,g] of Object.entries(SAFIRE_MODEL.graphs)){const supplied=model.graphs[name];runtimeModel[name]=await researchGraph(this,supplied,g,signal);}checkAbort(signal);
     const count=params.side**2,prepareHeapBytes=prepared?0:Math.ceil((this.image.data.byteLength+32*MiB)/65536)*65536,postHeapBytes=32*MiB;let maximumHeapBytes=1536*MiB,promptBatch=16,provider=backend==='cpu'?'wasm':backend==='webgpu'||typeof navigator.gpu!=='undefined'?'webgpu':'wasm';const failures=[];let attempts=0;
     for(;;){
      checkAbort(signal);const gpuBytes=provider==='webgpu'?1024*MiB:0,overhead=(prepared?prepared.tensor.byteLength*2:this.image.data.byteLength*2)+count*(65536*8+256*12+64)+128*MiB;let freeWorker;

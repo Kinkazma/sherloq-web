@@ -1,0 +1,151 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-clones",
+  "steps": [
+    {
+      "id": "positive",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-positive",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "clone-0-default-1mp",
+            "clone-4-default-1mp"
+          ],
+          "samples": [
+            "lab35-camera-control",
+            "lab35-camera-translate",
+            "lab35-camera-small",
+            "lab35-coffee-control",
+            "lab35-coffee-quarter",
+            "lab35-chelsea-control",
+            "lab35-chelsea-quarter"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    },
+    {
+      "id": "laboratory",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-laboratory",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "clone-4-default-1mp"
+          ],
+          "samples": [
+            "lab35-cells-control",
+            "lab35-cells-translate",
+            "lab35-cells-quarter",
+            "lab35-blot-control",
+            "lab35-blot-small",
+            "lab35-blot-mirror"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    },
+    {
+      "id": "dense",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-dense",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "clone-14-default-1mp"
+          ],
+          "samples": [
+            "lab35-lossless-control",
+            "lab35-lossless-translate",
+            "lab35-cells-control",
+            "lab35-cells-translate"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    },
+    {
+      "id": "large",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-large",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "clone-4-default-1mp"
+          ],
+          "samples": [
+            "lab35-field-control",
+            "lab35-field-translate",
+            "lab35-field-small"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    }
+  ]
+}

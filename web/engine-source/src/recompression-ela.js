@@ -1,3 +1,4 @@
+import {bandBuffers} from './band-buffers.mjs';
 import {resolveRecompressionPlan} from './recompression-plan.js';
 import {recompressSurface} from './recompression-surface.js';
 import {createSegmentedBytes} from './segmented-bytes.js';
@@ -33,7 +34,7 @@ export async function acquireRecompression(image,params,{budget,signal,onProgres
 }
 
 export async function recompressionEla(image,params,{budget,signal,onProgress,table,saveTable,createPreviewCapture,backend='auto'}={}){
- const descriptor=image.surface.descriptor,gpu=getElaGpuService(budget);
+ const descriptor=image.surface.descriptor,gpu=getElaGpuService(budget),bands=bandBuffers(budget,'ela');
  let borrowed,output,surface,tableLease,capture,planning,gpuCalls=0,gpuMs=0,windows=0,failed=false,primary;
  try{
   borrowed=await acquireRecompression(image,params,{budget,signal,onProgress});
@@ -55,7 +56,7 @@ export async function recompressionEla(image,params,{budget,signal,onProgress,ta
    try{
     first=await image.surface.readWindow(rect,{signal});second=await borrowed.surface.readWindow(rect,{signal});
     lease=budget.reserve(first.pixels.data.byteLength);
-    renderedOwner=await gpu.residual(first.pixels.data,second.pixels.data,descriptor.width,height,params,table,{signal,backend});
+    renderedOwner=await gpu.residual(first.pixels.data,second.pixels.data,descriptor.width,height,params,table,{signal,backend,bands});
     if(renderedOwner){gpuCalls++;gpuMs+=renderedOwner.runtime.totalMs;}
     const data=renderedOwner?.data??await fusedCpu(first.pixels.data,second.pixels.data,params,table,{signal});
     await output.write(data,y*descriptor.width*3);capture?.captureBand(first.pixels.data,second.pixels.data,{y,rows:height});
@@ -69,5 +70,5 @@ export async function recompressionEla(image,params,{budget,signal,onProgress,ta
    semantics:'Full-resolution ELA using one selected recompression of Original and the maintained ELA rendering.',
    metrics:{...borrowed.metrics,backend:gpuCalls?'webgpu':'cpu',gpuRenderCalls:gpuCalls,gpuRenderMs:gpuMs,...gpu.metrics(),recompressedCache:borrowed.cacheHit,recompressions:borrowed.cacheHit?0:1,tableCached,renderWindows:windows,storage:output.storage,recompressedStorage:borrowed.metrics?.storage??borrowed.store?.storage??null,retainedResultBytes:output.byteLength,outputAdmission:{requiredBytes:requiredOutputBytes,availableBefore,codecRetiredForOutput}}};
  }catch(error){failed=true;primary=error;await retireCompositeOwners([()=>(surface??output)?.dispose()],{primary:error});throw error;}
- finally{try{await retireCompositeOwners([()=>capture?.dispose(),()=>borrowed?.release(),()=>planning?.(),()=>tableLease?.()],failed?{primary}:{});}catch(error){await retireCompositeOwners([()=>(surface??output)?.dispose()],{primary:error});throw error;}}
+ finally{try{await retireCompositeOwners([bands.clear,()=>capture?.dispose(),()=>borrowed?.release(),()=>planning?.(),()=>tableLease?.()],failed?{primary}:{});}catch(error){await retireCompositeOwners([()=>(surface??output)?.dispose()],{primary:error});throw error;}}
 }

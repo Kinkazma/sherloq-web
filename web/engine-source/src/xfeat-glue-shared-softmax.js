@@ -8,7 +8,7 @@ export class GlobalGlueAttention extends FmaValues{
  async open(provider){
   await super.open(provider);
   if(provider==='webgpu'){
-   for(const [key,name,ep]of [['shared-dot','dot','webgpu'],['shared-softmax','softmax','wasm'],['shared-value','value','webgpu']])this.sessions.set(key,await this.ort.InferenceSession.create(await fetchXfeatGlueAsset(name,this.signal),{executionProviders:[ep],graphOptimizationLevel:'all'}));
+   for(const [key,name,ep]of [['shared-dot','dot','webgpu'],['shared-softmax','softmax','wasm'],['shared-value','value','webgpu']])if(!this.usesGlobalPartition||key!=='shared-softmax')this.sessions.set(key,await this.ort.InferenceSession.create(await fetchXfeatGlueAsset(name,this.signal),{executionProviders:[ep],graphOptimizationLevel:'all'}));
    this.metrics.sharedCpuSoftmax=true;this.metrics.gpuCrossMatMuls=true;
   }
   return this;

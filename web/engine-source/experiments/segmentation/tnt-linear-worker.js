@@ -1,3 +1,4 @@
+import {installFeatureWorker} from './feature-pool-channel.js';
 // One single-thread WASM helper. Each job owns complete output channels;
 // splitting work never splits or reorders a dot product.
 let module, geometry, pointers = [], input, weight, bias, output;
@@ -7,7 +8,7 @@ const allocate = bytes => {
   if (!p) throw Error('TNT linear heap admission');
   pointers.push(p); return p;
 };
-self.onmessage = async ({data}) => {
+installFeatureWorker(self,'tnt-linear',async data=>{
   const {id, kind} = data;
   try {
     if (kind === 'init') {
@@ -24,12 +25,12 @@ self.onmessage = async ({data}) => {
       if (!Number.isInteger(data.first) || !Number.isInteger(data.count) || data.first < 0 || data.count < 1 || data.count > tile || data.first + data.count > co) throw Error('TNT channel range');
       module._tnt_linear(input, weight, bias, rows, ci, co, Number(hasBias), data.first, data.count, output);
       const values = module.HEAPF32.slice(output / 4, output / 4 + data.count * rows);
-      self.postMessage({id, ok: true, values, heapBytes: module.HEAPU8.length}, [values.buffer]); return;
+      return {id, ok: true, values, heapBytes: module.HEAPU8.length};
     } else if (kind === 'clear') clear();
     else throw Error('TNT linear operation');
-    self.postMessage({id, ok: true, heapBytes: module.HEAPU8.length});
+    return {id, ok: true, heapBytes: module.HEAPU8.length};
   } catch (error) {
     if (module) clear();
-    self.postMessage({id, ok: false, error: String(error?.message ?? error)});
+    return {id, ok: false, error: String(error?.message ?? error)};
   }
-};
+});

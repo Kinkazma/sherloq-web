@@ -1,3 +1,21 @@
+// Per successful invocation. Never attach these counts to cached probability
+// grids. The same zone can be present in several views of one analysis.
+function emptyOnnxLifecycle(){
+  return {sessionCreates:0,sessionReuses:0,workerCreates:0,workerReuses:0,priorSessionReuses:0};
+}
+
+function countOnnx(totals,call){
+  if(!call)return;
+  for(const name in totals)totals[name]+=call[name];
+}
+
+function measuredOnnx(totals,inferences,model){
+  const tail=model.family==='vig'||model.family==='tnt';
+  const expectsOnnx=tail||model.id.startsWith('mgcfdn-');
+  return (inferences>0||expectsOnnx)&&totals.workerCreates+totals.workerReuses===inferences
+    ?{onnxLifecycle:totals,...(tail?{onnxScope:'cpu-tail'}:{})}:{};
+}
+
 // Source ownership, independent real crop jobs and cache-only recomposition.
 import {requireValue, checkAbort, controlCheckpoint, EngineError} from '../../src/errors.js';
 import {segmentationZoneConcurrency, runSegmentationZones} from './zone-scheduler.js';
@@ -145,7 +163,7 @@ export function createSegmentationAnalysis({budget, prepare, inference, project,
           const wanted = createLane ? segmentationZoneConcurrency({budget,model,lanes,zones:groups.map(g=>context.zones[g.index]),segmented}) : 1;
           while (lanes.length > wanted) await retireLane(lanes.at(-1));
           while (lanes.length < wanted) lanes.push(createLane());
-          const zoneStarted = performance.now();
+          const zoneStarted = performance.now(),analysisToken={},onnx=emptyOnnxLifecycle();
           const scheduled = await runSegmentationZones({count:groups.length,lanes,signal:job.signal,run:async (groupIndex,lane,signal) => {
             job.check(); const group=groups[groupIndex],i=group.index,zone = context.zones[i], [x0, y0, x1, y1] = zone.bounds, width = x1 - x0, height = y1 - y0;
             let value = budget.get(zone.cacheKey);
@@ -161,7 +179,8 @@ export function createSegmentationAnalysis({budget, prepare, inference, project,
                 timings.cropMs += performance.now() - cropStarted; const prepareStarted = performance.now();
                 prepared = await lane.prepare.run({...input, side: model.side}, {signal, onProgress});
                 timings.preparationMs += performance.now() - prepareStarted; const inferStarted = performance.now();
-                output = await lane.inference.run(prepared.inferenceInput??prepared.tensor, {signal, onProgress, sourceKey:zone.cacheKey,...(context.scientificScope?{scientificScope:{...context.scientificScope,bounds:[...zone.bounds]}}:{})}); job.check();
+                output = await lane.inference.run(prepared.inferenceInput??prepared.tensor, {signal, onProgress, analysisToken, sourceKey:zone.cacheKey,...(context.scientificScope?{scientificScope:{...context.scientificScope,bounds:[...zone.bounds]}}:{})}); job.check();
+                countOnnx(onnx,output.onnxLifecycle);
                 if(output.parameterCache)parameterRuns.push(output.parameterCache);
                 if(output.sessionCache)sessionRuns.push(output.sessionCache);
                 if(model.family?.startsWith('selfdm'))neuralRuns.push({zoneIndex:i,zoneIds:group.indices.map(index=>context.zones[index].id),laneIndex:lanes.indexOf(lane),heapBytes:output.heapBytes,metrics:structuredClone(output.metrics??{})});
@@ -179,7 +198,7 @@ export function createSegmentationAnalysis({budget, prepare, inference, project,
           timings.zoneWallMs = performance.now() - zoneStarted;
           const values = new Array(context.zones.length);
           groups.forEach((group,i)=>group.indices.forEach(index=>{values[index]=scheduled.values[i];}));
-          context.execution = {...(model.splitGraph?{onnxStages:2,stageBackends:model.stageBackends.slice(),intermediateBytes:640*40*40*4+8}:{}),...(values.some(v=>v.sessionCache)?{sessionCache:{enabled:true,...Object.fromEntries(['creations','reuses','pressureEvictions'].map(key=>[key,sessionRuns.reduce((n,v)=>n+(v[key]??0),0)]))}}:{}),...(values.some(v=>v.parameterCache)?{parameterCache:{enabled:true,...Object.fromEntries(['hits','misses','hitBytes','fetchBytes','evictions'].map(key=>[key,parameterRuns.reduce((n,v)=>n+(v[key]??0),0)])),sessionPeakResidentBytes:Math.max(...values.map(v=>v.parameterCache?.sessionPeakResidentBytes??0))}}:{}),backend: inference.backend ?? 'cpu', independentZones: scheduled.concurrency, wasmMaximumBytes: 512 * 1024 ** 2, gpuMaximumBytes: inference.gpuMaximumBytes ?? (inference.backend === 'webgpu-cpu' ? 512 * 1024 ** 2 : 0), observedHeapBytes: Math.max(...values.map(v => v.heapBytes ?? 0)), gpuPeakBufferBytes: Math.max(...values.map(v => v.gpuPeakBufferBytes ?? 0)), ...(model.family === 'vig' ? {graphDistanceBackend:inference.graphDistanceBackend??'wasm-cpu',convolutionWorkerMaximumBytes:64*1024**2, observedConvolutionWorkers:Math.max(...values.map(v=>v.correlationWorkers??0))} : {}), ...(model.family === 'tnt' ? {attentionBackend:inference.attentionBackend??'wasm-cpu',linearWorkerMaximumBytes:64*1024**2, observedLinearWorkers:Math.max(...values.map(v=>v.correlationWorkers??0))} : {}), ...(model.family === 'cmseg' ? {correlationBackend:inference.correlationBackend??'wasm-cpu',correlationWorkerMaximumBytes: 64 * 1024 ** 2, observedCorrelationWorkers: Math.max(...values.map(v => v.correlationWorkers ?? 0)), observedCorrelationHeapBytes: Math.max(...values.map(v => v.correlationHeapBytes ?? 0))} : {})};
+          context.execution = {...measuredOnnx(onnx,inferences,model),...(model.splitGraph?{onnxStages:2,stageBackends:model.stageBackends.slice(),intermediateBytes:640*40*40*4+8}:{}),...(values.some(v=>v.sessionCache)?{sessionCache:{enabled:true,...Object.fromEntries(['creations','reuses','pressureEvictions'].map(key=>[key,sessionRuns.reduce((n,v)=>n+(v[key]??0),0)]))}}:{}),...(values.some(v=>v.parameterCache)?{parameterCache:{enabled:true,...Object.fromEntries(['hits','misses','hitBytes','fetchBytes','evictions'].map(key=>[key,parameterRuns.reduce((n,v)=>n+(v[key]??0),0)])),sessionPeakResidentBytes:Math.max(...values.map(v=>v.parameterCache?.sessionPeakResidentBytes??0))}}:{}),backend: inference.backend ?? 'cpu', independentZones: scheduled.concurrency, wasmMaximumBytes: 512 * 1024 ** 2, gpuMaximumBytes: inference.gpuMaximumBytes ?? (inference.backend === 'webgpu-cpu' ? 512 * 1024 ** 2 : 0), observedHeapBytes: Math.max(...values.map(v => v.heapBytes ?? 0)), gpuPeakBufferBytes: Math.max(...values.map(v => v.gpuPeakBufferBytes ?? 0)), ...(model.family === 'vig' ? {graphDistanceBackend:inference.graphDistanceBackend??'wasm-cpu',convolutionWorkerMaximumBytes:64*1024**2, observedConvolutionWorkers:Math.max(...values.map(v=>v.correlationWorkers??0))} : {}), ...(model.family === 'tnt' ? {attentionBackend:inference.attentionBackend??'wasm-cpu',linearWorkerMaximumBytes:64*1024**2, observedLinearWorkers:Math.max(...values.map(v=>v.correlationWorkers??0))} : {}), ...(model.family === 'cmseg' ? {correlationBackend:inference.correlationBackend??'wasm-cpu',correlationWorkerMaximumBytes: 64 * 1024 ** 2, observedCorrelationWorkers: Math.max(...values.map(v => v.correlationWorkers ?? 0)), observedCorrelationHeapBytes: Math.max(...values.map(v => v.correlationHeapBytes ?? 0))} : {})};
           if(model.family?.startsWith('selfdm'))Object.assign(context.execution,commonNeuralExecution(neuralRuns,values,scheduled.concurrency,budget));
           const result = await finish(context, values, job, {inferences, cacheHits, timings}); complete = true; return result;
         } finally {if (!complete) inserted.forEach(key => budget.remove(key)); pinned.forEach(free => free()); sourceRelease?.();}
@@ -190,6 +209,7 @@ export function createSegmentationAnalysis({budget, prepare, inference, project,
       if(analysisWindowIdentity&&!selected)throw new EngineError('CACHE_MISS','Autonomous window context evicted; explicit analysis required');
       requireValue(!disposed && !closing && selected && analysisId === selected.analysisId && Array.isArray(zoneIds) && zoneIds.length > 0 && new Set(zoneIds).size === zoneIds.length, 'Current analysis and nonempty unique zone subset required');
       const context = structuredClone(selected), selectedIds = new Set(zoneIds); requireValue(zoneIds.every(id => context.allZones.some(zone => zone.id === id)), 'Only cached analysis zones may be requested');
+      if(context.execution?.onnxLifecycle)context.execution.onnxLifecycle=emptyOnnxLifecycle();
       if(context.execution?.sessionCache)for(const key of ['creations','reuses','pressureEvictions'])context.execution.sessionCache[key]=0;
       if(context.execution?.parameterCache)for(const key of ['hits','misses','hitBytes','fetchBytes','evictions'])context.execution.parameterCache[key]=0;
       context.zones = context.allZones.filter(z => selectedIds.has(z.id)); validate(context.width, context.height, context.zones, context.mode, context.layout==='segmented');

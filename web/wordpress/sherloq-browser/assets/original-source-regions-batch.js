@@ -2,7 +2,7 @@ import {assertSourceRegionOperation,sourceRegionDomainShape} from './unified-eng
 import {compileOriginalSourceRegions,createOriginalSourceRegionsState,validateOriginalSourceRegions} from './original-source-regions.js?v=0.33.2';
 import {SCIENTIFIC_SCOPE_POLICY,scopeFingerprint} from './batch-scientific-preparation.js?v=0.33.2';
 import {rectangleComplement,rectanglePolygon} from './batch-scope-geometry.js?v=0.33.2';
-import {batchBlobSha256} from './batch-run-resume.js?v=0.33.2';
+const batchBlobSha256=async(...args)=>(await import('./batch-run-resume.js?v=0.33.2')).batchBlobSha256(...args);
 const copy=value=>structuredClone(value),fail=message=>Object.assign(Error(message),{code:'BATCH_SOURCE_REGIONS_INVALID'});
 
 /** Source bytes, source grid and geometry are bound before the importer mutates its model. */

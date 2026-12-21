@@ -1,3 +1,4 @@
+import {validateInterfaceTextSize} from './interface-text-size.js?v=0.35';
 import {deprecatedToolPreferences} from './deprecated-tools.js?v=0.34';
 import {TOOL_ORGANIZATIONS} from './tool-organization.js?v=0.34';
 import {validateAdaptiveState} from './unified-engine/src/adaptive-runtime.js';
@@ -47,6 +48,10 @@ export function recoverWorkspacePreferences(input={}, {fallback={}}={}){
  for(const key of ['toolsVisible','highlight','allSliders','experimentalTools'])if(input[key]!==undefined){if(typeof input[key]==='boolean')value[key]=input[key];else issues.push({path:key,kind:'incompatible',message:'Invalid '+key});}
  if(input.favorites!==undefined){if(Array.isArray(input.favorites)){value.favorites=[];for(const [index,id]of input.favorites.entries())if(typeof id==='string'&&id.length<=120&&!value.favorites.includes(id))value.favorites.push(id);else issues.push({path:'favorites.'+index,kind:'incompatible',message:'Invalid favorite identity'});}else issues.push({path:'favorites',kind:'incompatible',message:'Invalid favorites'});}
  const base=validateMediaPreferences();
+ if(input.textSize!==undefined){
+  try{value.textSize=validateInterfaceTextSize(input.textSize);}
+  catch(error){issues.push({path:'textSize',kind:'incompatible',message:error.message});}
+ }
  if(input.font!==undefined){if(['iowan','montserrat'].includes(input.font))value.font=input.font;else issues.push({path:'font',kind:'incompatible',message:'Invalid font'});}
  for(const [key,validator]of [['exports',validateExportSettings],['quickExport',validateExportSettings],['loupe',validateLoupeSettings],['placementLoupe',validatePlacementLoupeSettings]]){
   let prior;try{prior=validator(fallback[key]);}catch{prior=base[key];}
@@ -57,7 +62,7 @@ export function recoverWorkspacePreferences(input={}, {fallback={}}={}){
  value.deprecatedTools=recoverObject(input.deprecatedTools,deprecatedToolPreferences(fallback.deprecatedTools),deprecatedToolPreferences,'deprecatedTools',issues);
  const localDeprecated=value=>deprecatedToolPreferences(value,null);
  value.deprecatedToolsOffline=recoverObject(input.deprecatedToolsOffline,localDeprecated(fallback.deprecatedToolsOffline),localDeprecated,'deprecatedToolsOffline',issues);
- const known=new Set([...Object.keys(choices),'deprecatedTools','deprecatedToolsOffline','scopeFallbacks','toolsVisible','highlight','allSliders','experimentalTools','favorites','font','exports','quickExport','loupe','placementLoupe','dependencies']);
+ const known=new Set([...Object.keys(choices),'deprecatedTools','deprecatedToolsOffline','scopeFallbacks','toolsVisible','highlight','allSliders','experimentalTools','favorites','font','textSize','exports','quickExport','loupe','placementLoupe','dependencies']);
  for(const key of Object.keys(input))if(!known.has(key))issues.push({path:key,kind:'unknown',message:'Preserved in recovery backup'});
  return {value,issues};
 }

@@ -1,4 +1,4 @@
-import {createCfResidentPool,cfResidentAdmission} from './ai-detectors-resident-pool.js';
+import {createCfResidentPool,cfResidentAdmission,batchDetectorPlan,batchDetectorPool} from './ai-detectors-resident-pool.js';
 import {createExternalMemoryCache} from './external-memory-cache.js';
 import {prepareAiTensor,aiPreparationPlan,AI_METHODS,AI_PREPARATION_VERSION} from './ai-detectors-prepare.js';
 import {loadAiManifest,aiInferenceAdmission,runAiWorker} from './ai-detectors-runtime.js';
@@ -21,9 +21,10 @@ function retirementFailure(errors,message){
 // source-specific tensors survive a job. Opt-in CF model sessions use a
 // separately funded asynchronous cache. At most four separately funded scalar
 // envelopes are retained; neither input surfaces nor inference tensors are kept.
-export function createAiDetectorsAdapter({budget,scheduler,createResidentPool=createCfResidentPool,...defaults}){
+export function createAiDetectorsAdapter({budget,scheduler,batchModelReuse=false,createResidentPool=createCfResidentPool,...defaults}){
  let config=defaults,configured=false,closed=false,current=null,clearing=null,configRevision=0,nextSourceId=0;
  let cfPool=null,cfPoolIdentity=null,configuring=false;
+ let blockedPlan=null,blockedReason=null;
  async function closeCfPool(){if(!cfPool)return;await cfPool.dispose();cfPool=null;cfPoolIdentity=null;}
  const retirements=new Set();
  const resultCache=new Map(),sourceIds=new WeakMap();
@@ -134,7 +135,7 @@ export function createAiDetectorsAdapter({budget,scheduler,createResidentPool=cr
    else{
    // Bound coexistence on small machines: park CF sessions only across CF calls.
    // A different detector retires that cache before admitting its own ORT heap.
-   if(method!=='community-forensics')await closeCfPool();
+   if(method!=='community-forensics'&&!batchModelReuse)await closeCfPool();
    const loaded=await loadAiManifest(config,method,{signal:controller.signal});check(controller.signal);
    const plan=aiPreparationPlan(method,descriptor.width,descriptor.height);
    let chosenBackend=backend!=='cpu'&&gpuQualified&&globalThis.navigator?.gpu?'webgpu':'cpu',backendFallback=null,admission,gpuInputBackupBytes=0,executionPerformance;
@@ -161,10 +162,24 @@ export function createAiDetectorsAdapter({budget,scheduler,createResidentPool=cr
    check(controller.signal);
    const releaseBackup=async()=>{if(owner.backup){await owner.backup();owner.backup=null;}};
    const releaseLease=async()=>{if(owner.lease){await owner.lease.release();owner.lease=null;}};
+   let batchPlan=null,planId,residency;
    const acquire=async()=>{
     // This credit survives retirement of a failed GPU lease while its owned
     // backup is waiting for CPU admission. It is separate from ORT workspace.
     if(chosenBackend==='webgpu'&&!owner.backup)owner.backup=await reservePhase(prepared.data.byteLength);
+    planId=JSON.stringify([loaded.sha256,configRevision,chosenBackend]);
+    batchPlan=null;
+    if(batchModelReuse&&(method!=='community-forensics'||chosenBackend==='cpu')){
+     const plan=batchDetectorPlan(loaded.manifest,chosenBackend);
+     residency={...(blockedPlan===planId?residency:{}),required:plan?.bytes,limit:budget.limit,groups:plan?.blocks.length,reason:blockedPlan===planId?blockedReason:!plan?'STAGE_SIZE':plan.bytes>=budget.limit?'MEMORY_LIMIT':null};
+     if(plan&&!residency.reason){
+      batchPlan=plan;
+      const policy=aiPerformancePolicy(config,method,chosenBackend);
+      executionPerformance=aiGrantedPerformance(policy,chosenBackend,aiRequestedCpu(policy,chosenBackend,{capacity:scheduler.capacity?.cpu??1}));
+      admission={bytes:plan.bytes,blocks:plan.blocks.length,resident:true};
+      return;
+     }
+    }
     const residentGpu=method==='community-forensics'&&config.cfResident===true&&chosenBackend==='webgpu';
     admission=residentGpu?cfResidentAdmission(loaded.manifest,{backend:chosenBackend}):aiInferenceAdmission(loaded.manifest,{backend:chosenBackend});
     if(residentGpu){executionPerformance={...aiPerformancePolicy(config,method,chosenBackend),cpuThreads:1};return;}
@@ -180,6 +195,28 @@ export function createAiDetectorsAdapter({budget,scheduler,createResidentPool=cr
     backendFallback={from:'webgpu',to:'cpu',reason:'MEMORY_LIMIT'};chosenBackend='cpu';await acquire();
    }
    const runDetector=async(prepared,loaded,runConfig,runHooks)=>{
+    if(batchPlan){
+     if(cfPool&&(cfPoolIdentity!==planId||cfPool.snapshot().closed))await closeCfPool();
+     if(!cfPool){
+      cfPool=batchDetectorPool({budget,scheduler,createMemoryCache:createExternalMemoryCache,workerUrl:new URL('./ai-detectors-resident-worker.js',import.meta.url)},batchPlan);
+      cfPoolIdentity=planId;
+     }
+     try{
+      return await cfPool.infer({dims:prepared.dims,data:prepared.data.slice()},loaded,
+       {...runConfig,contractModuleUrl:new URL('./ai-detectors-runtime.js',import.meta.url).href,gpuPolicyModuleUrl:new URL('./ai-detectors-gpu-policy.js',import.meta.url).href},
+       {signal:controller.signal,backend:chosenBackend,policy:executionPerformance,onProgress:runHooks.onProgress});
+     }catch(error){
+      try{await closeCfPool();}catch(cleanup){throw withCleanup(error,cleanup);}
+      check(controller.signal);
+      if(error.cleanupErrors?.length||!['MEMORY_LIMIT','GPU_MEMORY_LIMIT','CF_CACHE_RECLAIMED','CF_ERROR','CF_WORKER_ERROR'].includes(error.code))throw error;
+      // Preserve the same backend and the original validated execution path
+      // when the complete session set cannot stay resident in this budget.
+      blockedPlan=planId;blockedReason=residency.reason=error.code;
+      if(error.requiredGpuBytes)Object.assign(residency,{blockStart:error.blockStart,requiredGpuBytes:error.requiredGpuBytes});
+      await acquire();
+      return runAiWorker(prepared,loaded,{...runConfig,performance:executionPerformance},runHooks);
+     }
+    }
     if(method!=='community-forensics'||config.cfResident!==true||runHooks.backend!=='webgpu')return runAiWorker(prepared,loaded,runConfig,runHooks);
     const identity=JSON.stringify([loaded.sha256,configRevision,runHooks.backend,runConfig.ortModuleUrl,runConfig.ortWasmPaths,executionPerformance]);
     if(cfPool&&(cfPoolIdentity!==identity||cfPool.snapshot().closed))await closeCfPool();
@@ -209,7 +246,7 @@ export function createAiDetectorsAdapter({budget,scheduler,createResidentPool=cr
    const decision=operator==='>'?answer.score>threshold:answer.score>=threshold;
    result={id:task.id,imageId:task.imageId,operation:task.operation,status:'ok',data:{method,score:answer.score,logit:answer.logit,threshold,decision,decisionOperator:operator,calibrated:false},layers:[],
     provenance:{engine:defaults.engineVersion??'sherloq-ai-detectors/1',operation:task.operation,params:{method},originalSha256:im.sha256,decode:structuredClone(im.provenance??{}),sourceUnchanged:true,sourceDimensions:[descriptor.width,descriptor.height],preparation:plan,preparationVersion:AI_PREPARATION_VERSION,inputTensorSha256:answer.inputSha256,modelManifestSha256:loaded.sha256,model:structuredClone(loaded.manifest.source??{}),backend:chosenBackend,precision:'float32',precisionDeclaration:structuredClone(loaded.manifest.numericalPolicy??loaded.manifest.experimentalNumerics??loaded.manifest.candidate??{}),semantics:'Uncalibrated model index; not an authenticity verdict.'},
-    metrics:{totalMs:performance.now()-started,preparationMs,inferenceMs:answer.callWallMs??answer.totalMs,stages:answer.timings,preparation:preparationMetrics,admission,gpuInputBackupBytes,backend:chosenBackend,backendFallback,gpu:answer.gpu??null,performancePolicy:answer.performancePolicy??executionPerformance,modelCache:answer.modelCache??null,cache:{hit:false,stored:false},temporaryStorageBytes:0,memory:budget.snapshot?.()}};
+    metrics:{totalMs:performance.now()-started,preparationMs,inferenceMs:answer.callWallMs??answer.totalMs,stages:answer.timings,preparation:preparationMetrics,admission,gpuInputBackupBytes,backend:chosenBackend,backendFallback,gpu:answer.gpu??null,performancePolicy:answer.performancePolicy??executionPerformance,modelCache:answer.modelCache??null,...(residency?{batchResidency:residency}:{}),cache:{hit:false,stored:false},temporaryStorageBytes:0,memory:budget.snapshot?.()}};
    }
    hooks.onProgress?.({phase:'complete',fraction:1,cacheHit});
   }catch(error){failed=true;primary=error;throw error;}

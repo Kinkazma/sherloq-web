@@ -17,7 +17,7 @@ export class AcknowledgedPagedGlueAttention extends PagedGlueAttention{
    this.metrics.nativeCpuWeights=true;this.metrics.orderedGpuProducts=true;
   }checkAbort(this.signal);return this;}
  adoptDevice(raw){
-  this.rawDevice=raw;this.transaction.device=raw;const self=this;
+  this.rawDevice=raw;this.ownership.device=raw;this.transaction.device=raw;const self=this;
   return new Proxy(raw,{get(device,name){
    if(name==='createShaderModule')return options=>{const module=nativeGpuSync(()=>device.createShaderModule({...options,code:options.code+nativeWeightsShaderSuffix}),{signal:self.signal});self.orderedShaderModule=module;return module;};
    if(name==='createBuffer')return options=>{const buffer=nativeGpuSync(()=>device.createBuffer(options),{signal:self.signal});self.transaction.buffers.set(buffer,{bytes:options.size,destroyed:false,release:()=>0});return buffer;};

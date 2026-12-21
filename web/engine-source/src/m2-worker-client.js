@@ -1,9 +1,11 @@
+import {resolveComputeProfile,workerAllowance} from './profiles.js';
 import {deserializeEngineError} from './errors.js';
 import {serializeEngineError} from './errors.js';
 import {EngineError,checkAbort} from './errors.js';
 import {installWorkerMessageProtocol,workerMessageFailure} from './worker-message-protocol.js';
 /** Lazy result windows. Configuration contains URLs/data, never callbacks. */
 export async function createM2WorkerClient(config,{workerFactory=url=>new Worker(url,{type:'module'})}={}){
+ config=workerOptions(config,resolveComputeProfile);
  const worker=workerFactory(new URL('./m2-worker.js',import.meta.url)),pending=new Map();let next=1,disposed=false,disposing,gracefulClosing=false,gracefulHostAcknowledged=false,gracefulHostValue,gracefulCompletion;
  const rejectAll=error=>{for(const p of pending.values()){p.cleanup();p.reject(error);}pending.clear();};
  const stop=error=>{disposed=true;protocol.dispose();worker.onerror=null;worker.terminate();rejectAll(error);};
@@ -35,13 +37,18 @@ export async function createM2WorkerClient(config,{workerFactory=url=>new Worker
  let ready;try{ready=await request('initialize',config);}catch(e){stop(e);throw e;}
  // Opt-in dependency retirement: a rejected host ACK must keep the Worker alive.
  function disposeGracefully(afterHostAcknowledged){
-  if(disposing)return disposing;if(disposed)return Promise.resolve();gracefulClosing=true;
+  if(disposing)return disposing;
+  // A transport failure already terminated the worker. Complete its local
+  // borrowed readers before returning the loan, without inventing a host ACK.
+  const terminated=disposed&&protocol.failed;
+  if(disposed&&(!terminated||!(afterHostAcknowledged||gracefulCompletion)))return Promise.resolve();
+  gracefulClosing=true;
   if(afterHostAcknowledged)gracefulCompletion=afterHostAcknowledged;
-  const task=(async()=>{if(!gracefulHostAcknowledged){gracefulHostValue=await request('dispose',{gracefulNativeSources:true});gracefulHostAcknowledged=true;}await gracefulCompletion?.();gracefulCompletion=undefined;stop(new EngineError('CANCELLED','M2 worker disposed.'));return gracefulHostValue;})();
+  const task=(async()=>{if(!terminated&&!gracefulHostAcknowledged){gracefulHostValue=await request('dispose',{gracefulNativeSources:true});gracefulHostAcknowledged=true;}await gracefulCompletion?.();gracefulCompletion=undefined;if(!disposed)stop(new EngineError('CANCELLED','M2 worker disposed.'));return gracefulHostValue;})();
   disposing=task.then(value=>value,error=>{disposing=undefined;throw error;});return disposing;
  }
  return {
-  ready,disposeGracefully,
+  ready,disposeGracefully,exportChannelLost:()=>disposed&&protocol.failed,
   reserveExternalMemory:args=>request('reserveExternalMemory',args),
   releaseExternalMemory:id=>request('releaseExternalMemory',{id}),
   analyze(method,image,params={},options={}){return request('analyze',{method,image,params,backend:options.backend??'auto'},{...options,transfer:options.transferSource?[image.data.buffer]:[]});},
@@ -63,4 +70,15 @@ export async function createM2WorkerClient(config,{workerFactory=url=>new Worker
   release(resultId){return request('releaseResult',{resultId});},clearCache(){return request('clearCache');},memory(){return request('memory');},
   dispose(){if(config.methods?.splicebuster||config.methods?.['trufor-mini'])return disposeGracefully();if(gracefulClosing)return disposeGracefully();if(disposing)return disposing;if(disposed)return Promise.resolve();const cleaned=request('dispose');disposed=true;disposing=cleaned.finally(()=>stop(new EngineError('CANCELLED','M2 worker disposed.')));return disposing;}
  };
+}
+
+// The page can see the screen and pointer. Many workers cannot. Forward
+// the same normalized hints to every model, including independent clients.
+function workerOptions(config,resolve){
+ const hints=config.resourceHints??{};
+ const grant=config.memoryBudgetBytes;
+ const profile=resolve(config.computeProfile??'aggressive',hints,grant);
+ if(!profile.workingSet)return config;
+ return {...config,resourceHints:{...hints,...profile.hints},
+   ...(grant!=null?{memoryBudgetBytes:workerAllowance(profile,grant)}:{})};
 }

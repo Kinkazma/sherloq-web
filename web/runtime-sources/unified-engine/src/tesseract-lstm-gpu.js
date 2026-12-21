@@ -5,7 +5,7 @@ import{getExecutionScheduler}from'./execution-scheduler.js';
 import{gpuTransaction,drainGpuTransactions,attachGpuCleanup}from'./gpu-ack-retirement.js';
 import{nativeLstmStepWgsl}from'./tesseract-lstm-wgsl.js';
 export function createTesseractLstmGpu({budget,signal,onSubmitted,acknowledgeReadback=true}={}){
- const owner={budget,pending:new Set(),deviceDestroyed:false},record=gpuTransaction(owner),scheduler=getExecutionScheduler(budget),fees=new Set(),banks=new Map(),results=new Set(),maxSteps=4096;
+ const owner={budget,pending:new Set(),get device(){return device;},deviceDestroyed:false},record=gpuTransaction(owner),scheduler=getExecutionScheduler(budget),fees=new Set(),banks=new Map(),results=new Set(),maxSteps=4096;
  const stats={calls:0,gpuCalls:0,fallbacks:0,steps:0,initializationMs:0,runMs:0,uploadedBytes:0,readbackBytes:0,banks:0,mapMs:0,fenceMs:0,readbackAcknowledgements:0};
  let device,pipeline,source,ends,output,read,cells,stepBuffer,available,closed=false,tail=Promise.resolve(),closing,retired=false;
  const fee=bytes=>{const free=budget.reserve(bytes);fees.add(free);return free;};

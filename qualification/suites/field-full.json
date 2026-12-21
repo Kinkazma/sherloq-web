@@ -1,0 +1,39 @@
+{
+  "schema": "sherloq.recording-program/1",
+  "name": "field-full",
+  "page": "page-full",
+  "observers": [
+    {
+      "id": "panneaux",
+      "from": "observer-interface",
+      "after": [
+        "admission"
+      ]
+    },
+    {
+      "id": "documents",
+      "from": "observer-files",
+      "after": [
+        "admission"
+      ]
+    },
+    {"id": "commande-lot", "from": "observer-batch", "after": ["admission"]},
+    {"id": "affichage", "from": "observer-display", "after": ["admission"]},
+    {"id": "metadonnees", "from": "observer-metadata", "after": ["admission"]},
+    {"id": "couleurs", "from": "observer-colors", "after": ["admission"]},
+    {
+      "id": "surfaces",
+      "from": "observer-photos",
+      "after": [
+        "admission"
+      ]
+    },
+    {
+      "id": "fronts",
+      "from": "observer-gradients",
+      "after": [
+        "admission"
+      ]
+    }
+  ]
+}

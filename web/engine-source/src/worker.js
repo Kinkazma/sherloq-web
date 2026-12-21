@@ -8,6 +8,9 @@ let sourceSamplesControl;
 const sourceSamplesControlFactory=()=>sourceSamplesControl??=createSourceSamplesControlServer({post:message=>self.postMessage(message)});
 function requestCacheRetirement(request){const ticket=++cacheTicket;return new Promise((resolve,reject)=>{cacheRetirements.set(ticket,{resolve,reject});try{self.postMessage({externalCacheReclaim:{...request,ticket}});}catch(error){cacheRetirements.delete(ticket);reject(error);}});}
 function closeForCancellation(){if(shutdown)return shutdown;shutdown=(async()=>{const diagnostics=engine?.waveletRetirementDiagnostics;let diagnosticScope;try{diagnosticScope=diagnostics?.begin({method:'shutdown'});self.postMessage({shutdownPhase:'closing-storage'});await engine?.dispose();self.postMessage({storageClosed:true});}catch(error){const summary=serializeEngineErrorWithCleanupSummaries(error,diagnostics?.snapshot(diagnosticScope));self.postMessage({storageClosed:false,shutdownError:{...summary,code:error?.code??'INTERNAL'}});}finally{diagnostics?.end(diagnosticScope);}})();return shutdown;}
+let openingLibrary;
+function engineLibrary(){return openingLibrary??=import('./index.js');}
+if(self.name==='sherloq-opening-original')void engineLibrary().catch(()=>{});
 installWorkerMessageProtocol(self,async packet=>{
  if(packet.sourceSamplesControl){sourceSamplesControl?.accept(packet);return;}
  if(neuralWindowControlMessage(packet))return;
@@ -27,7 +30,7 @@ installWorkerMessageProtocol(self,async packet=>{
   if(stopping)return;
   if(method==='init'){
    const moduleURL=new URL('./index.js',import.meta.url).href;let createEngine;
-   try{({createEngine}=await import('./index.js'));}
+   try{({createEngine}=await engineLibrary());}
    catch(cause){
     // Retry evidence belongs to the module loader, never to an arbitrary
     // TypeError during useful work or engine construction.

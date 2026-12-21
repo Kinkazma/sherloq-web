@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {fitHeapBound,copyFitHeap} from './copy-heap.js';
 import {neuralWindowBridgeAvailable} from './neural-window-engine-link.js';
 import {drainClassicSiftRetirements} from './classic-sift-retirement.js';
 import {retireCompositeOwners} from './composite-owner-release.js';
@@ -76,7 +77,18 @@ export class SparseCopyEngine{
   checkAbort(signal);if(p.algorithm==='XFeat'&&hooks.backend==='webgpu'&&!neuralWindowBridgeAvailable(this.budget))throw new EngineError('GPU_UNAVAILABLE','GPU execution is not qualified for Plain XFeat. Select Automatic or CPU.');this.running=true;let finish;this.finished=new Promise(resolve=>{finish=resolve;});const releases=[],admit=n=>{const free=this.budget.reserve(n);releases.push(free);return free;},stageCache={};let kernel,progress=0,freeUnreturned;
   const report=(phase,fraction,detail={})=>{if(detail.phase?.startsWith('resource-')){onProgress?.(detail);return;}progress=Math.max(progress,fraction);const {phase:ignoredPhase,fraction:ignoredFraction,...counts}=detail;onProgress?.({...counts,phase,fraction:progress});};
   const cache=sparseStageCache(this.budget,this.prefix,{signal,byteLength:payloadBytes,hits:stageCache}),memo=(name,compute)=>cache.memo(name,compute);
-  const geometry=async()=>kernel??=await createGeometryKernel({signal,reserveMemory:admit});
+// One owner for direct, reflected and overlap checks. A later pass may
+  // contain more G2NN links than the point limit used for the first fit.
+  let fitBytes=0,releaseFit;
+  const geometry=async pairs=>{
+   const count=Math.max(p.limit,pairs.length/4);
+   if(kernel&&fitBytes>=fitHeapBound(count))return kernel;
+   if(kernel){kernel.dispose();kernel=null;releaseFit();releaseFit=null;}
+   fitBytes=copyFitHeap(this.budget,count);
+   kernel=await createGeometryKernel({signal,heapBytes:fitBytes,
+    reserveMemory:n=>releaseFit=this.budget.reserve(n)});
+   return kernel;
+  };
   try{
    if(['SIFT','RootSIFT',CLASSIC,PANELS].includes(p.algorithm)){this.classicalSiftUsed=true;await this.retireClassicalSift();checkAbort(signal);if(this.disposed)throw new EngineError('CANCELLED','Sparse engine disposed.');}
    let regions=p.regions,excluded=p.excluded,preprocessing=null;const scope=hooks.scientificScope,acquisitionsOnly=scope?.nativePreparation==='acquisitions-only'&&!!scope.nativeSourceRegions;
@@ -107,10 +119,13 @@ export class SparseCopyEngine{
    const base=await extract(false);let desc=base.descriptors;
    if(p.algorithm==='XFeat'&&base.points.length<=100*7)this.lastNativeDistanceMetrics=null;
    if(family==='SIFT')desc=await memo('normalized/'+JSON.stringify([p.algorithm,featureIdentity,matchingIdentity,p.limit,regions,excluded]),()=>normalizeSiftDescriptors(desc,p.algorithm==='RootSIFT',{signal,reserveMemory:admit}));
+   const mirrorGpu=g2nn&&p.reflections&&hooks.backend!=='cpu'?{}:null;
    const match=async(features,descriptors,variants,phase,low,high)=>memo('matches/'+JSON.stringify([p.algorithm,featureIdentity,matchingIdentity,p.limit,regions,excluded,independent,policy,p.minimum,p.threshold,p.compare,p.compact,p.guides,!!variants]),async()=>{this.counts.matchings++;const settings={...features,descriptors,...policy,minimum:p.minimum,ratio:p.threshold,threshold:p.threshold,binary:['ORB','AKAZE','BRISK'].includes(family),compare:p.compare,axes,variants};const control={signal,reserveMemory:admit,budget:this.budget,binaryTransportState:this.binaryTransportState,...(family.startsWith('ALIKED')?{floatDistanceContract:'signed-unit'}:{}),backend:hooks.backend??'auto',onProgress:f=>report(phase,low+(high-low)*f),onGpuSubmitted:detail=>report(phase,progress,{...detail,gpuSubmitted:true,matchingBackend:'webgpu'})};if(p.algorithm==='XFeat'&&!settings.binary&&settings.descriptors instanceof Float32Array&&settings.points.length>100*7){const {spatialCopyMatchesInternal}=await import('./copy-spatial-private.js');const value=await spatialCopyMatchesInternal(settings,{...control,nativeDistance:true,nativeVariant:'simd-ordered'});this.lastNativeDistanceMetrics=value.nativeDistanceMetrics;return value;}
    if(['SIFT','RootSIFT'].includes(p.algorithm)&&this.profile.cpuKernel!=='reference'){const {spatialSiftCopyMatches}=await import('./copy-spatial-sift.js');return spatialSiftCopyMatches(settings,{...control,nativeDistance:true,nativeVariant:'simd-ordered',floatTransportState:this.siftTransportState});}
-   return glue?this.glue.match(settings,{...control,kind:glueKind,model:glueModel,backend:hooks.backend??'auto',imageSize:[this.image.width,this.image.height],...(glueKind==='xfeat'?{windowSource:{sourceId:hooks.sourceOwner?.descriptor?.id??hooks.sourceSha256,sourceSha256:hooks.sourceSha256,sourceWidth:hooks.sourceOwner?.descriptor?.width??hooks.sourceOwner?.width??this.image.width,sourceHeight:hooks.sourceOwner?.descriptor?.height??hooks.sourceOwner?.height??this.image.height,generation:1,family:'xfeat-glue-operator',domainFingerprint:hooks.sourceContextFingerprint??hooks.sourceRegionTask?.sourceRegionDomain?.fingerprint??hooks.scientificScope?.fingerprint??JSON.stringify(['ordinary-native-input/1',hooks.sourceSha256,this.image.width,this.image.height,hooks.sourceRevision??0])}}:{})}):(g2nn?siftG2nnMatch:spatialCopyMatches)(settings,control);});
-   const matched=await match(base,desc,null,'matching',.35,p.reflections ? .48 : .78);
+   return glue?this.glue.match(settings,{...control,kind:glueKind,model:glueModel,backend:hooks.backend??'auto',imageSize:[this.image.width,this.image.height],...(glueKind==='xfeat'?{windowSource:{sourceId:hooks.sourceOwner?.descriptor?.id??hooks.sourceSha256,sourceSha256:hooks.sourceSha256,sourceWidth:hooks.sourceOwner?.descriptor?.width??hooks.sourceOwner?.width??this.image.width,sourceHeight:hooks.sourceOwner?.descriptor?.height??hooks.sourceOwner?.height??this.image.height,generation:1,family:'xfeat-glue-operator',domainFingerprint:hooks.sourceContextFingerprint??hooks.sourceRegionTask?.sourceRegionDomain?.fingerprint??hooks.scientificScope?.fingerprint??JSON.stringify(['ordinary-native-input/1',hooks.sourceSha256,this.image.width,this.image.height,hooks.sourceRevision??0])}}:{})}):(g2nn?siftG2nnMatch:spatialCopyMatches)(settings,mirrorGpu?{...control,mirrorGpu}:control);});
+   let matched,result,pairFailed=false,pairError;
+   try{
+   matched=await match(base,desc,null,'matching',.35,p.reflections ? .48 : .78);
    const groupAndFit=async(features,matched,reflection)=>{
     const groupStart=reflection?.86:p.reflections?.48:.79,groupSpan=reflection?.1:p.reflections?.06:.1;
     report(reflection?'reflection-grouping':'grouping',groupStart);
@@ -118,7 +133,7 @@ export class SparseCopyEngine{
     const model=reflection&&p.model==='None'?'Affine':p.model;
     report(reflection?'reflection-geometry':'fitting',groupStart+groupSpan*.3);
     const fit=async()=>{
-     let verified=await verifyCopyGeometry(features.points,matched.pairs,grouped,{model,threshold:p.geometricThreshold,minimum:p.geometricMinimum,reflection,signal,reserveMemory:admit,boundedCooperation:['ORB','AKAZE','BRISK','XFeat'].includes(family)&&this.profile.cpuKernel!=='reference',kernel:model==='None'?null:await geometry(),onProgress:f=>report(reflection?'reflection-geometry':'fitting',groupStart+groupSpan*(.3+.7*f))});
+     let verified=await verifyCopyGeometry(features.points,matched.pairs,grouped,{model,threshold:p.geometricThreshold,minimum:p.geometricMinimum,reflection,signal,reserveMemory:admit,boundedCooperation:['ORB','AKAZE','BRISK','XFeat'].includes(family)&&this.profile.cpuKernel!=='reference',kernel:model==='None'?null:await geometry(matched.pairs),onProgress:f=>report(reflection?'reflection-geometry':'fitting',groupStart+groupSpan*(.3+.7*f))});
      if(g2nn&&model!=='None')verified=filterSiftModels(verified.groups,verified.models);
      if(reflection){const selected=verified.models.map((m,i)=>m.matrix[0][0]*m.matrix[1][1]-m.matrix[0][1]*m.matrix[1][0]<0?i:-1).filter(i=>i>=0);verified={groups:selected.map(i=>verified.groups[i]),models:selected.map(i=>({...verified.models[i],variant:'reflection'}))};}
      return verified;
@@ -133,7 +148,7 @@ export class SparseCopyEngine{
     const inputId=value=>{let id=this.fitInputs.get(value);if(id===undefined){id=++this.nextFitInput;this.fitInputs.set(value,id);}return id;};
     return memo('fits/'+JSON.stringify([inputId(features.points),inputId(matched.pairs),inputId(grouped),hooks.sourceSha256,this.image.width,this.image.height,scope?.fingerprint??null,p.algorithm,featureIdentity,matchingIdentity,p.limit,regions,excluded,independent,policy,p.minimum,p.threshold,p.compare,p.compact,p.guides,reflection,p.tolerance,model,p.geometricThreshold,p.geometricMinimum]),fit);
    };
-   let fitted=await groupAndFit(base,matched,false),result={points:base.points,pairs:matched.pairs,pair_search_regions:matched.pairSearchRegions,...fitted,total_features:base.totalFeatures,candidate_comparisons:matched.candidateComparisons};
+   const fitted=await groupAndFit(base,matched,false);result={points:base.points,pairs:matched.pairs,pair_search_regions:matched.pairSearchRegions,...fitted,total_features:base.totalFeatures,candidate_comparisons:matched.candidateComparisons};
    report('geometry',p.reflections ? .55 : .9);
    if(p.reflections){
     const mirror=await extract(true),n=base.points.length/7,m=mirror.points.length/7;admit((n+m)*(568+base.zoneCount));
@@ -143,13 +158,18 @@ export class SparseCopyEngine{
     const joined=new Float64Array(result.points.length+points.length),pairs=new Float64Array(result.pairs.length+extra.pairs.length),owners=new Int32Array(result.pair_search_regions.length+extra.pairSearchRegions.length);joined.set(result.points);joined.set(points,result.points.length);pairs.set(result.pairs);pairs.set(extra.pairs,result.pairs.length);for(let i=result.pairs.length;i<pairs.length;i+=4){pairs[i]+=offset;pairs[i+1]+=offset;}owners.set(result.pair_search_regions);owners.set(extra.pairSearchRegions,result.pair_search_regions.length);
     result={...result,points:joined,pairs,pair_search_regions:owners,groups:[...result.groups,...fit.groups.map(g=>Uint32Array.from(g,i=>i+rows))],models:[...(result.models.length?result.models:Array(result.groups.length).fill(null)),...fit.models.map(model=>({...model,source_point_indices:model.source_point_indices.map(i=>i+offset),destination_point_indices:model.destination_point_indices.map(i=>i+offset)}))],total_features:result.total_features+mirror.totalFeatures,candidate_comparisons:result.candidate_comparisons+extra.candidateComparisons,reflection_backend:'cpu'};
    }
+   }catch(error){pairFailed=true;pairError=error;throw error;}
+   finally{
+    // The mirror can be cached, cancelled or completed entirely on the CPU.
+    if(mirrorGpu?.idle)await retireCompositeOwners([()=>mirrorGpu.idle?.dispose()],pairFailed?{primary:pairError}:{});
+   }
    let rejected=[],selfFilter=null;
-   if(p.algorithm===PANELS||['XFeat','XFeat + LighterGlue','ALIKED','ALIKED rotation','ALIKED + LightGlue','ALIKED rotation + LightGlue'].includes(p.algorithm)){const accepted=await rejectSelfCopies(result.points,result.pairs,result.groups,result.models,p.minimum,{signal,reserveMemory:admit,kernel:await geometry()});result={...result,groups:accepted.groups,models:accepted.models};rejected=accepted.rejected;selfFilter={maximum_overlap:.8,metric:'intersection_over_smaller_hull',minimum_model_displacement_px:p.minimum};}
+   if(p.algorithm===PANELS||['XFeat','XFeat + LighterGlue','ALIKED','ALIKED rotation','ALIKED + LightGlue','ALIKED rotation + LightGlue'].includes(p.algorithm)){const accepted=await rejectSelfCopies(result.points,result.pairs,result.groups,result.models,p.minimum,{signal,reserveMemory:admit,kernel:await geometry(result.pairs)});result={...result,groups:accepted.groups,models:accepted.models};rejected=accepted.rejected;selfFilter={maximum_overlap:.8,metric:'intersection_over_smaller_hull',minimum_model_displacement_px:p.minimum};}
    let colors=copyPalette(result.groups,result.pairs,p.threshold,{reserveMemory:admit}),partitions=[];
    if(p.algorithm===PANELS){const refined=await refineCopyBiomes(result.points,result.pairs,result.groups,result.models,colors.colors,colors.bases,p.tolerance,{signal,reserveMemory:admit,pairSearchRegions:result.pair_search_regions});result={...result,groups:refined.groups,models:refined.models};colors={colors:refined.colors,bases:refined.bases};partitions=refined.provenance;}
    const output={status:'ok',...result,...colors,biome_partitions:partitions,params:p,regions,compare:p.compare,backend:base.metadata.provider==='webgpu'||matched.backend==='hybrid'?'hybrid':'cpu',feature_policy:independent?'independent_roi_v2':'global',distance_policy:{radii:policy.radii,comparison_radius:policy.radius,gap:policy.gap,compact_guides:p.compact&&!p.compare?p.guides:[]},preprocessing,self_match_filter:selfFilter,rejected_biomes:rejected,metadata:{extraction:base.metadata,matching:matched.metadata,stageCache,counts:{...this.counts},preflightExecutions:0,coordinates:'original-pixel-centres',colorOrder:'BGR',qualification:'native-comparisons-documented'}};
    const bytes=payloadBytes(output);freeUnreturned=this.budget.reserve(bytes);const owned=structuredClone(output),freeOutput=freeUnreturned;let released=false;checkAbort(signal);report('complete',1);checkAbort(signal);freeUnreturned=null;
    return {...owned,release(){if(!released){released=true;freeOutput();}}};
-  }finally{freeUnreturned?.();kernel?.dispose();releases.forEach(f=>f());cache.finish({publish:!this.disposed});this.running=false;finish();}
+  }finally{freeUnreturned?.();kernel?.dispose();releaseFit?.();releases.forEach(f=>f());cache.finish({publish:!this.disposed});this.running=false;finish();}
  }
 }

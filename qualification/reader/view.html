@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-$js_hash'; style-src 'sha256-$css_hash'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Bilan de qualification · SHERLOQ Web</title>
+  <style>$css</style>
+</head>
+<body>
+  <a class="skip" href="#recherche">Aller aux filtres</a>
+  <header>
+    <div class="top">
+      <strong>SHERLOQ <span>Web</span></strong>
+      <nav id="navigation" aria-label="Sommaire">
+        <a id="link-steps" href="#etapes" hidden>Étapes</a>
+        <a href="#mesures">Mesures</a>
+        <a href="#incidents">Incidents</a>
+        <a href="#resultats">Tâches</a>
+      </nav>
+    </div>
+    <div class="heading">
+      <h1>Bilan de qualification</h1>
+      <p id="context">$decision</p>
+    </div>
+    <p id="perimeter">Le bilan porte sur $selected tâches parmi les $wholePlan du plan complet.</p>
+    <dl id="figures">
+      <div><dt>Terminées</dt><dd>$finished</dd></div>
+      <div><dt>Acceptées</dt><dd>$accepted</dd></div>
+      <div><dt>En attente</dt><dd>$pending</dd></div>
+    </dl>
+    <p id="summary">Une tâche terminée a reçu un verdict. L’acceptation dépend des exigences du profil.</p>
+    <div id="stops"></div>
+  </header>
+  <noscript>Les chiffres de synthèse restent lisibles. Le détail et les filtres demandent JavaScript local.</noscript>
+  <main>
+    <section id="etapes" aria-labelledby="titre-etapes" hidden>
+      <h2 id="titre-etapes" tabindex="-1">Étapes et comparaisons</h2>
+      <p>Les étapes suivent l’ordre du plan. Choisissez une étape pour consulter ses mesures et ses tâches.</p>
+      <ol id="step-list"></ol>
+    </section>
+    <div id="stepbar" hidden>
+      <label>Étape consultée<select id="step-select" aria-controls="detail"></select></label>
+      <a href="#etapes">Revenir aux étapes</a>
+    </div>
+    <div id="detail">
+    <section id="mesures" aria-labelledby="titre-mesures">
+      <h2 id="titre-mesures" tabindex="-1">Mesures sur la sélection</h2>
+      <div id="step-context"></div>
+      <div id="ela"></div>
+      <p id="requirements"></p>
+      <div class="tables">
+        <div id="axes"></div>
+        <div>
+          <div id="routes"></div>
+          <div id="times"></div>
+        </div>
+      </div>
+      <p class="note">Chaque axe est évalué séparément. La validité scientifique porte sur le contrôle décrit pour chaque source. Un accord entre deux voies courantes ne fournit pas de référence indépendante.</p>
+    </section>
+    <section id="incidents" aria-labelledby="titre-incidents">
+      <h2 id="titre-incidents">Points à examiner</h2>
+      <div id="infrastructure"></div>
+      <div id="groups"></div>
+    </section>
+    <section id="resultats" aria-labelledby="titre-resultats">
+      <h2 id="titre-resultats">Détail des tâches</h2>
+      <p>Les filtres s’appliquent à cette liste. Choisir un axe limite la recherche aux tâches terminées.</p>
+      <div class="filters" role="search" aria-label="Filtrer les tâches">
+        <label class="wide">Outil ou cas<input id="recherche" type="search" autocomplete="off" spellcheck="false" placeholder="Nom ou identifiant public"></label>
+        <label>État<select id="status"></select></label>
+        <label>Voie demandée<select id="asked"></select></label>
+        <label>Voie observée<select id="seen"></select></label>
+        <label>Axe<select id="axis"></select></label>
+        <label>Résultat sur l’axe<select id="outcome" disabled></select></label>
+        <label class="wide">Incident ou avertissement<select id="issue"></select></label>
+        <label>Ordre<select id="sort"><option value="plan">Ordre du plan</option><option value="time">Durée décroissante</option></select></label>
+        <button id="clear" type="button">Effacer les filtres</button>
+      </div>
+      <div id="toolbar">
+        <p id="count" tabindex="-1" role="status" aria-live="polite"></p>
+        <div class="pager">
+          <button type="button" id="prev" aria-controls="list">Précédent</button>
+          <button type="button" id="next" aria-controls="list">Suivant</button>
+        </div>
+      </div>
+      <div id="list"></div>
+      <a class="back" href="#recherche">Revenir aux filtres</a>
+    </section>
+    </div>
+  </main>
+  <footer>SHERLOQ Web · Consultation hors ligne du diagnostic vérifié à la génération</footer>
+  <script type="application/json" id="payload">$payload</script>
+  <script>$script</script>
+</body>
+</html>

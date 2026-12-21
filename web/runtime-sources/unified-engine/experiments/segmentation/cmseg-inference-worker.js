@@ -1,3 +1,4 @@
+import {serveCmseg} from './cmseg-messages.js';
 // One bounded ORT heap shared by the two qualified CNN graphs. Correlation is
 // dispatched by the parent through its globally admitted pool, never nested here.
 let ort,runtime,manifest;const sessions={};
@@ -9,12 +10,12 @@ async function read(url,spec){
   const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
   if(at!==spec.bytes||sha!==spec.sha256)throw Error('CMSeg asset identity mismatch');return bytes;
 }
-self.onmessage=async({data})=>{
+serveCmseg(self,'cmseg-cnn',async(data,send)=>{
   const inputs={};let outputs;
   try{
     const started=performance.now();let modelLoadMs=0;
     if(!manifest){
-      self.postMessage({phase:'model-load'});
+      send({phase:'model-load'});
       manifest=JSON.parse(new TextDecoder().decode(await read(data.modelUrl,data.model)));
       if(manifest.id!==data.model.id||manifest.side!==512||manifest.graphs.length!==2||manifest.graphs.reduce((n,g)=>n+g.bytes,0)!==data.model.assetBytes||JSON.stringify(manifest.correlation)!==JSON.stringify(data.model.correlation))throw Error('Pinned CMSeg bundle structure');
       runtime=await import(data.runtimeFactoryUrl);ort=await import(data.ortUrl);
@@ -30,12 +31,12 @@ self.onmessage=async({data})=>{
     else if(data.kind==='bypass'&&data.model.backbone)inputs[sessions.bypass.inputNames[0]]=new ort.Tensor('float32',data.input,[1,16,256,256]);
     else if(data.kind==='decoder')for(const [name,spec]of Object.entries(data.inputs))inputs[name]=new ort.Tensor('float32',spec.data,spec.shape);
     else throw Error('CMSeg stage');
-    self.postMessage({phase:'inference',stage:data.kind});const before=performance.now();outputs=await sessions[data.kind].run(inputs);const inferenceMs=performance.now()-before,copyStarted=performance.now();
+    send({phase:'inference',stage:data.kind});const before=performance.now();outputs=await sessions[data.kind].run(inputs);const inferenceMs=performance.now()-before,copyStarted=performance.now();
     const values={};for(const [name,tensor]of Object.entries(outputs)){
       if(data.kind==='decoder'&&name!=='probability')continue;
       const value=tensor.data.slice();if(!value.every(Number.isFinite))throw Error('Nonfinite CMSeg output');values[name]={data:value,shape:tensor.dims};
     }
-    self.postMessage({ok:true,values,heapBytes:runtime.heapBytes(),ort:ort.env.versions,timings:{modelLoadMs,inferenceMs,outputCopyMs:performance.now()-copyStarted}},Object.values(values).map(v=>v.data.buffer));
-  }catch(error){self.postMessage({ok:false,error:String(error?.message??error)});}
+    return {ok:true,values,heapBytes:runtime.heapBytes(),ort:ort.env.versions,timings:{modelLoadMs,inferenceMs,outputCopyMs:performance.now()-copyStarted}};
+  }
   finally{for(const input of Object.values(inputs))input.dispose();for(const value of Object.values(outputs??{}))value.dispose();}
-};
+});

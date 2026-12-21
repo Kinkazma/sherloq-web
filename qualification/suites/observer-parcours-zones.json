@@ -1,0 +1,20 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-parcours-zones",
+  "steps": [
+    {
+      "id": "parcours-zones",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": [
+          "lesson-resume",
+          "regions-session",
+          "wp-frame",
+          "regions-handles",
+          "regions-multiple"
+        ]
+      }
+    }
+  ]
+}

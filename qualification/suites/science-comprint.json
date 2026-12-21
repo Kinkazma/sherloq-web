@@ -1,0 +1,12 @@
+{
+  "schema":"sherloq.suite/1","name":"science-comprint",
+  "steps":[
+    {"id":"comprint","useInputs":true,"profile":{
+      "schema":"sherloq.profile/1","name":"science-comprint","target":"chromium",
+      "select":{"nativePhotos":["jpeg.comprint-default-1mp"],
+                "samples":["lab35-camera-control"]},
+      "modes":["cpu","auto"],"requirements":{"axes":["functional","cleanup"]},
+      "limits":{"jobsPerSession":1}
+    }}
+  ]
+}

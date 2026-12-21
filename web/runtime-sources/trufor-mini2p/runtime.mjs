@@ -1,3 +1,4 @@
+import { requestNativeWebGpuAdapter } from '../native-webgpu-adapter.js';
 import {installShaderBounds, stats as shaderBoundsStats} from './layernorm-bounds-fix.mjs';
 installShaderBounds();
 /** ONNX executor following the original M2 Noiseprint calculation within the worker. */
@@ -45,18 +46,18 @@ export async function openSingleGraph({ provider = 'webgpu', strict = false, sha
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;
   ort.env.wasm.wasmPaths = {mjs, wasm};
+  let adapterInfo = null;
+  if (provider === 'webgpu') {
+    const adapter = await requestNativeWebGpuAdapter();
+    ort.env.webgpu.adapter = adapter;
+    adapterInfo = {vendor:adapter.info?.vendor, architecture:adapter.info?.architecture,
+      isFallbackAdapter:adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter,
+      maxBufferSize:adapter.limits.maxBufferSize,
+      maxStorageBufferBindingSize:adapter.limits.maxStorageBufferBindingSize};
+  }
   const wasmAsset = await fetch(wasm);
   if (!wasmAsset.ok) throw new Error('required local ONNX WebAssembly missing');
   ort.env.wasm.wasmBinary = await wasmAsset.arrayBuffer();
-  let adapterInfo = null;
-  if (provider === 'webgpu') {
-    const adapter = await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
-    if (!adapter || adapter.info?.isFallbackAdapter) throw new Error('native WebGPU adapter unavailable');
-    ort.env.webgpu.adapter = adapter;
-    adapterInfo = {vendor:adapter.info.vendor, architecture:adapter.info.architecture,
-      isFallbackAdapter:adapter.info.isFallbackAdapter, maxBufferSize:adapter.limits.maxBufferSize,
-      maxStorageBufferBindingSize:adapter.limits.maxStorageBufferBindingSize};
-  }
   const url = new URL(graphURL ?? './graph-dynamic.onnx', import.meta.url);
   if (url.origin !== new URL(import.meta.url).origin) throw new Error('the hybrid graph must be local');
   const settings = {executionProviders:[provider], graphOptimizationLevel:'all'};

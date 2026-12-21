@@ -1,0 +1,9 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "interaction",
+  "target": "chromium",
+  "select": {"sizes": [1], "kinds": ["proxy"]},
+  "modes": ["auto"],
+  "requirements": {"axes": ["functional"]},
+  "limits": {"caseSeconds": 90, "jobsPerSession": 1}
+}

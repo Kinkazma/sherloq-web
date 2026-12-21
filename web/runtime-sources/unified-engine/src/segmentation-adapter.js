@@ -1,3 +1,14 @@
+// Reusing the adapter or an output grid never proves that an ONNX session
+// survived. Mixed multi-lane and partially rebuilt split graphs have counts
+// but no single answer for the entire model.
+function batchReuse(metrics,retainedAdapter){
+  metrics.batchAdapterReused=retainedAdapter;
+  const calls=metrics.execution?.onnxLifecycle;
+  if(!calls||!metrics.inferences||metrics.execution.onnxScope==='cpu-tail')return;
+  if(!calls.priorSessionReuses)metrics.batchModelReused=false;
+  else if(!calls.sessionCreates)metrics.batchModelReused=true;
+}
+
 import "../../runtime-context.js?v=0.33.3";
 import {prepareNeuralScientificScope,emptyScopedNeuralResult,neuralScientificScopeIdentity} from './neural-scientific-scope.js';
 import {createNeuralInput} from './neural-input.js';
@@ -46,13 +57,24 @@ export function createSegmentationAdapter({budget, profile, version, publishResu
     task.then(() => {if (retirementTask === task) retirementTask = null;}, () => {if (retirementTask === task) retirementTask = null;});
     return task;
   };
+  async function releaseImage() {
+    if (!profile.batchModelReuse || !state || retiring()) return clearState();
+    const old = state;
+    try {
+      await old.session.dispose();
+      await old.project.releaseCheckpoint();
+      old.project.setImage(null);
+      old.lastContext = old.lastProvenance = undefined;
+      old.session = old.newSession();
+    } catch (primary) {await retireCompositeOwners([clearState],{primary});throw primary;}
+  }
   async function ensureBackend(backend){
         if (state && state.backend !== backend) await clearState();
         if (!state) {
           const prepareFactory=config.model.family==='selfdm-proposal'?createSelfDMProposalPrepare:config.model.family==='selfdm'?createSelfDMPrepare:createSegmentationPrepare;
           const prepare = prepareFactory({budget}), inference = createSegmentationInference({budget, profile, variant: config.variant, modelUrl: backend === 'webgpu' ? config.gpuModelUrl : config.modelUrl, backend}), spatial = createSpatial({budget, moduleUrl: new URL(config.model.side === 512 ? '../vendor/segmentation/spatial512.js' : '../vendor/d2prl/spatial.js', import.meta.url).href, maxInputSide: config.model.side === 512 ? 512 : 448});
           const createLane = inference.independentZoneWorker ? () => ({prepare:prepareFactory({budget}),inference:createSegmentationInference({budget,profile,variant:config.variant,modelUrl:backend==='webgpu'?config.gpuModelUrl:config.modelUrl,backend})}) : undefined;
-          const project = createNeuralProjector({budget,family:'segmentation',side:config.model.side,kind:config.model.kind,contiguous:createSegmentationZones({budget,spatial})}), session = createSegmentationAnalysis({budget, prepare, inference, project, createLane}); state = {prepare, inference, spatial, project, session, backend};
+          const project = createNeuralProjector({budget,family:'segmentation',side:config.model.side,kind:config.model.kind,contiguous:createSegmentationZones({budget,spatial})}), newSession = () => createSegmentationAnalysis({budget, prepare, inference, project, createLane}); state = {prepare, inference, spatial, project, newSession, session:newSession(), backend};
         }
     return state;
   }
@@ -114,6 +136,7 @@ export function createSegmentationAdapter({budget, profile, version, publishResu
       checkAbort(signal); active = true; let resident, result, hasPrimary=false, primary; const started = performance.now();
       try {
         resident = budget.reserve(knownHeapBytes);
+        const retainedAdapter=state?.backend===backend&&state.used===true;
         await ensureBackend(backend);
         state.project.setImage(image);const hooks = {signal, onProgress: e => onProgress?.({id: task.id, ...e})};
         const zones = effectiveZones;
@@ -126,6 +149,7 @@ export function createSegmentationAdapter({budget, profile, version, publishResu
         state.lastProvenance = structuredClone(provenance);
         const delivered={id: task.id, imageId: task.imageId, operation: 'ai.clones.segmentation', status: 'ok', data, semantics: 'Native sigmoid or target/source/background class probabilities, independent rectangle inference and maximum/OR composition. No D2PRL residual roles or component filter.', layers: [{id: 'union', kind: 'mask', field: 'data.mask', width: data.width, height: data.height, origin: [0, 0], range: [0, 1]}, {id: 'probability', kind: 'scalar', field: 'data.map', width: data.width, height: data.height, origin: [0, 0], range: [0, 1]}, ...(data.target ? ['target', 'source'].map(id => ({id, kind: 'scalar', field: 'data.' + id, width: data.width, height: data.height, origin: [0, 0], range: [0, 1]})) : [])], provenance, metrics: {execution: data.metadata.execution, timings: data.metadata.timings, totalMs: performance.now() - started, inferences: data.metadata.inferences, cache: {rawGrids: data.metadata.cache_hits}, memory: budget.snapshot()}};
         if(image.segmented){const bundle=await publishNeuralResult(result,task.imageId,{...provenance,layout:'segmented'},{budget,publishResult,signal});delivered.metrics.projection=result.metrics;result=null;Object.assign(delivered,bundle);delivered.provenance.layout='segmented';delivered.metrics.memory=budget.snapshot();state.lastProvenance=structuredClone(delivered.provenance);}
+        if(profile.batchModelReuse){batchReuse(delivered.metrics,retainedAdapter);state.used=true;}
         if(nativeWindowIdentity)delivered.metrics.nativeWindowContextRetained=state.session.retainWindowMetadata(nativeWindowIdentity,{lastContext:state.lastContext,lastProvenance:state.lastProvenance});
         return delivered;
       } catch(error){hasPrimary=true;primary=error;throw error;}
@@ -139,8 +163,8 @@ export function createSegmentationAdapter({budget, profile, version, publishResu
       try {const {release, ...data} = result; return {id: resultId, imageId, operation: 'ai.clones.segmentation', status: 'ok', data, layers: [], provenance: {...structuredClone(selected.lastProvenance), output: 'raw-model-probabilities'}, metrics: {inferences: 0, memory: budget.snapshot()}};}
       finally {result.release();}
     },
-    async clearImage(id) {requireValue(!active,'Neural adapter busy');if(state?.lastContext?.imageId===id)await clearState();},
-    async clearImages() {requireValue(!active, 'Segmentation adapter busy'); await clearState();},
+    async clearImage(id) {requireValue(!active,'Neural adapter busy');if(state?.lastContext?.imageId===id)await releaseImage();},
+    async clearImages() {requireValue(!active, 'Segmentation adapter busy'); await releaseImage();},
     async dispose() {requireValue(!active, 'Segmentation adapter busy'); await clearState(); config = null;}
   };
 }

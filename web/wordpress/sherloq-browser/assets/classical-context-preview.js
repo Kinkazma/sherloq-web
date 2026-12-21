@@ -1,5 +1,11 @@
 import{compileOriginalSourceRegions}from'./unified-engine/src/source-region-geometry.js';
-import{cloningParams}from'./unified-engine/src/cloning.js';
+import {parameters} from './unified-engine/src/pixel-utils.js';
+import {requireValue} from './unified-engine/src/errors.js';
+function cloningParams(input={}){
+  const p=parameters(input,{response:90,matching:20,distance:15,minimum:5,showPoints:false,hideLines:false,maskImageId:null},{minimum:[1,20]},{},['showPoints','hideLines']);
+  for(const [key,low]of [['response',0],['matching',1],['distance',1]])requireValue(Number.isFinite(p[key])&&p[key]>=low&&p[key]<=100,`Invalid ${key}.`);
+  requireValue(p.maskImageId===null||typeof p.maskImageId==='string'&&p.maskImageId.length>0&&p.maskImageId.length<=128&&!p.maskImageId.includes('\0'),'Invalid mask image id.');return p;
+}
 import{createCooperator,checkAbort,EngineError}from'./unified-engine/src/errors.js';
 // Optional presenter metadata only; the historical draw limits remain2048
 // matches/8192group memberships (and4096points when showPoints is requested).

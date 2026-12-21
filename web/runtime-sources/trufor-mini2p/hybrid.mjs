@@ -29,7 +29,7 @@ function field(data, width, height, released) {
   });
 }
 
-function liveNoiseprint({noiseprint, budget, segments, computeProfile, resourceHints, spatialFma}) {
+function liveNoiseprint({batchModelReuse, noiseprint, budget, segments, computeProfile, resourceHints, spatialFma}) {
   if (!noiseprint?.asset?.program || noiseprint.runtime.executor !== 'noiseprint-plus') {
     throw new Error('The hybrid requires the verified original Web Noiseprint++ configuration');
   }
@@ -62,8 +62,7 @@ function liveNoiseprint({noiseprint, budget, segments, computeProfile, resourceH
           getTemporarySession,
         });
         const {executions} = await noiseprintPlusSurface(surface, store, {budget, pool, backend, signal, onProgress});
-        pool.clear();
-        poolCleared = true;
+        if (!batchModelReuse) { pool.clear(); poolCleared = true; }
         const nppMs = performance.now() - start;
         lease = budget.reserve(4 * width * height);
         const values = await store.readInto(new Float32Array(width * height), 0, {signal});
@@ -74,6 +73,7 @@ function liveNoiseprint({noiseprint, budget, segments, computeProfile, resourceH
         const copyMs = performance.now() - start - nppMs;
         const readbackLease = lease;
         lease = null;
+        poolCleared = true; // Keep successful batch workers until reclamation or disposal.
         return {values, nppMs, copyMs, executions, release: readbackLease};
       } finally {
         try { await store?.dispose(); } finally {

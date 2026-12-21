@@ -1,0 +1,13 @@
+{
+  "schema":"sherloq.suite/1",
+  "name":"exercises",
+  "steps":[
+    {"id":"base","profile":"smoke"},
+    {"id":"pca","profile":"pca","after":["base"]},
+    {"id":"workspace","profile":"studio","after":["base"]},
+    {"id":"ela","profile":"ela-panorama","after":["base"]},
+    {"id":"archive","profile":"archive","after":["base"]},
+    {"id":"combined","profile":"archive-combined","after":["archive"]},
+    {"id":"residence","profile":"residence","after":["base"]}
+  ]
+}

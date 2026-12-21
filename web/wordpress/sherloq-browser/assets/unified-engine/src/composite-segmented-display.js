@@ -1,15 +1,16 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {retireCompositeOwners} from './composite-owner-release.js';
 import {createNumericBank} from './numeric-bank.js';
 import {requireValue,checkAbort} from './errors.js';
 const MiB=1024**2;
+import {displayWorkspace} from './composite-source-noise.js';
 export function nearestRange(range,coordinate){let lo=0,hi=range.length-1;while(lo<hi){const mid=Math.floor((lo+hi)/2);if(coordinate>(range[mid]+range[mid+1])*.5)lo=mid+1;else hi=mid;}return lo;}
-export async function compositeNoiseDisplay(noise,{budget,statistics,getTemporarySession,signal,onProgress,storage='auto'}={}){
+export async function compositeNoiseDisplay(noise,{budget,statistics,stage,getTemporarySession,signal,onProgress,storage='auto'}={}){
  const {width,height}=noise,n=width*height,step=Math.max(1,Math.min(128,Math.floor(8*MiB/(width*16)))),interior=Math.min(width,height)>68,border=interior?34:0;let low=Infinity,high=-Infinity,output;
  try{
   for(let y=border;y<height-border;y+=step){const rows=Math.min(step,height-border-y),part=await noise.readRows(y,rows,{signal});try{for(let row=0;row<rows;row++)for(let x=border;x<width-border;x++){const v=part.data[row*width+x];low=Math.min(low,v);high=Math.max(high,v);}}finally{await part.release();}}
   output=await createNumericBank(Uint8Array,[height,width,3],{budget,signal,storage:storage==='auto'?(n*3>budget.limit/12?'temporary':'memory'):storage,getTemporarySession});
-  for(let y=0;y<height;y+=step){const rows=Math.min(step,height-y),part=await noise.readRows(y,rows,{signal});let r,failed=false,primary;try{r=await statistics.run('bank:noise-display',{noise:{data:part.data,dims:[rows,width]},range:{data:Float64Array.of(low,high),dims:[2]}},{signal,onProgress,workspaceBytes:rows*width*24,outputBytes:rows*width*3});await output.writeRows(y,rows,r.result.noise_rgb.data,{signal});}catch(error){failed=true;primary=error;throw error;}finally{await retireCompositeOwners([()=>r?.release(),()=>part.release()],failed?{primary}:{});}}
+  for(let y=0;y<height;y+=step){const rows=Math.min(step,height-y),part=await noise.readRows(y,rows,{signal});let r,failed=false,primary;try{r=await statistics.run('bank:noise-display',{noise:{data:part.data,dims:[rows,width]},range:{data:Float64Array.of(low,high),dims:[2]}},{signal,onProgress,workspaceBytes:displayWorkspace(rows*width,stage,budget,statistics),outputBytes:rows*width*3});await output.writeRows(y,rows,r.result.noise_rgb.data,{signal});}catch(error){failed=true;primary=error;throw error;}finally{await retireCompositeOwners([()=>r?.release(),()=>part.release()],failed?{primary}:{});}}
   checkAbort(signal);return output;
  }catch(e){await retireCompositeOwners([()=>output?.dispose()],{primary:e});throw e;}
 }

@@ -1,3 +1,28 @@
+// Worker-local. Work already queued must finish before an old buffer stops
+// being charged. No polling, simulated credit, forced collection or timeout.
+async function makeGraphRoom(ledger,cache,modelBytes){
+ if(!ledger)return;
+ let state=ledger.snapshot();
+ async function drain(){
+  while(state.pendingBufferBytes>0){
+   const pending=state.pendingBufferBytes;
+   state=await ledger.settle();
+   if(state.pendingBufferBytes>=pending)break;
+  }
+ }
+ await drain();
+ // Do not touch the active graph or the incoming cache hit. The latter is
+ // removed by take() first. Evict one inactive session at a time, in LRU order.
+ while(state.maximumBytes-state.bufferBytes<modelBytes){
+  const before=state.bufferBytes;
+  if(!await cache.evictIdle())break;
+  state=ledger.snapshot();
+  await drain();
+  // Some runtime allocators keep a reusable arena even after release.
+  if(state.bufferBytes>=before)break;
+ }
+}
+
 import {installUsefulGpuDispatchEvidence} from './useful-gpu-dispatch-evidence.js';
 const usefulGpuDispatches=installUsefulGpuDispatchEvidence();
 import {alikedNativeSessionOptions,alikedNativeOutputTransfer} from './aliked-native-output-transport.js';
@@ -17,9 +42,28 @@ import {neuralModelSessionIdentity,adaptNeuralScopedModel} from './neural-scoped
 const reusable=new Map(),sessions=createNeuralSessionCache();
 let session,ort,runtime,asset,cfaModule,cfaProgram,cfaWeights,cfaGPU,execute,resourceReady,graphTransformReceipt,gpuLedger;
 let jobActive=false,disposeRequested=false,disposal;const alikedRetirement={};
+let microSupply,activeCharge,keepActive=true;
 const runtimeLifecycle={runtimeInitializations:0,modelInitializations:0,modelSwitches:0};
-function waitForExecution(initializationMs,heapBytes){
- return new Promise(resolve=>{execute=resolve;self.postMessage({executionReady:true,initializationMs,heapBytes});});
+async function replayMicroGraph(graph,asset){
+  if(!(graph instanceof Uint8Array)||!(graph.buffer instanceof ArrayBuffer)||
+     graph.byteLength!==asset.bytes||graph.buffer.byteLength!==asset.bytes)
+    throw new EngineError('MODEL_IDENTITY','Invalid cached graph length.');
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',graph)),
+    byte=>byte.toString(16).padStart(2,'0')).join('');
+  if(digest!==asset.sha256)throw new EngineError('MODEL_IDENTITY','Invalid cached graph digest.');
+  return graph;
+}
+function waitForExecution(initializationMs,heapBytes,microGraph){
+ return new Promise(resolve=>{execute=resolve;if(microGraph){
+    const ready={executionReady:true,initializationMs,heapBytes,microGraph};
+    try{self.postMessage(ready,microGraph.graph?[microGraph.graph.buffer]:[]);}
+    catch(error){
+     // Un refus synchrone de sérialisation précède l'envoi. Ne jamais
+     // réémettre le calcul ni un message dont l'envoi reste incertain.
+     if(!microGraph.graph||error?.name!=='DataCloneError')throw error;
+     delete microGraph.graph;microGraph.captureFailed=true;self.postMessage(ready);
+    }
+   }else self.postMessage({executionReady:true,initializationMs,heapBytes});});
 }
 function acquireResource(kind){return new Promise(resolve=>{resourceReady=resolve;self.postMessage({executionResource:kind});});}
 async function modelBytes(spec){
@@ -37,6 +81,10 @@ function actualGpuDeviceLimits(){
   return {maxStorageBufferBindingSize,maxBufferSize};
 }
 installWorkerMessageProtocol(self,async data=>{
+  if(data.command==='micro-input'){
+    if(!jobActive||!microSupply)throw workerMessageFailure('neural-endpoint','message','unexpected-graph');
+    const resolve=microSupply;microSupply=undefined;resolve(data.graph);return;
+  }
   if(data.command==='dispose'){
     if(Object.keys(data).some(key=>key!=='command'&&key!=='retryableAliked')||data.retryableAliked!==undefined&&data.retryableAliked!==true)throw workerMessageFailure('neural-endpoint','message','invalid-dispose');
     if(jobActive||execute||resourceReady){self.postMessage({error:serializeEngineError(new EngineError('BUSY','An active neural job cannot use idle cooperative disposal.'))});return;}
@@ -55,6 +103,8 @@ installWorkerMessageProtocol(self,async data=>{
   jobActive=true;let usefulGpuStart;
   try{
   const trackingGpu=data.trackGpuMemory===true&&data.provider==='webgpu';
+  const observeBuffers=data.observeBuffers===true&&data.provider==='webgpu';
+  if(observeBuffers&&!trackingGpu)gpuLedger??=installGpuBufferLedger();
   const initializationStart=performance.now();let initialized=false,phase='initialization';
   const timings={modelLoadMs:0,modelReleaseMs:0,inputPreparationMs:0,inferenceMs:0,outputCopyMs:0,initializationMs:0};
   const feeds={};let outputs;
@@ -93,10 +143,17 @@ installWorkerMessageProtocol(self,async data=>{
     const queryBatch=queryBatchShape(data),nativeAlikedOptions=alikedNativeSessionOptions(data.asset,data.provider);
     if(trackingGpu){gpuLedger??=installGpuBufferLedger();gpuLedger?.setMaximumBytes(data.gpuMaximumBytes);}
     const incoming=(!session||neuralModelSessionIdentity(asset)!==neuralModelSessionIdentity(data.asset))?sessions.take(neuralModelSessionIdentity(data.asset)):null;
+    const micro=data.microGraph;
+    if(micro&&(micro.sha256!==data.asset.sha256||data.asset.graphTransform!==undefined))
+      throw new EngineError('MODEL_IDENTITY','Invalid micro graph identity.');
+    // Le cache de sessions GPU exige le suivi effectif des tampons dans
+    // ce worker. Sans cette mesure, le modèle est libéré à chaque changement.
+    const retain=data.microRetain===undefined||data.microRetain===true&&(!trackingGpu||!!gpuLedger);
+    const receipt=micro?{sha256:micro.sha256,source:incoming?'session':'active'}:undefined;
     if(session&&neuralModelSessionIdentity(asset)!==neuralModelSessionIdentity(data.asset)){
       self.postMessage({phase:'model-release'});
       for(const cached of reusable.values())cached.tensor.dispose();reusable.clear();
-      const releaseStarted=performance.now(),old={session,asset,graphTransformReceipt};session=null;await sessions.put(neuralModelSessionIdentity(asset),old,asset.bytes*(data.provider==='webgpu'?3:2),data.sessionCacheBytes??0);timings.modelReleaseMs=performance.now()-releaseStarted;asset=null;graphTransformReceipt=null;runtimeLifecycle.modelSwitches++;
+      const releaseStarted=performance.now(),old={session,asset,graphTransformReceipt};session=null;await sessions.put(neuralModelSessionIdentity(asset),old,activeCharge??asset.bytes*(data.provider==='webgpu'?3:2),keepActive?(data.sessionCacheBytes??0):0);timings.modelReleaseMs=performance.now()-releaseStarted;asset=null;graphTransformReceipt=null;runtimeLifecycle.modelSwitches++;
     }
     if(!ort){
       initialized=true;
@@ -106,17 +163,35 @@ installWorkerMessageProtocol(self,async data=>{
       if(data.provider==='webgpu')ort.env.webgpu.powerPreference='high-performance';
       runtimeLifecycle.runtimeInitializations++;
     }
+    keepActive=retain;
+    activeCharge=data.mobileMicro&&trackingGpu&&gpuLedger&&data.microCharge===Math.ceil(3*data.asset.bytes/2)
+      ?data.microCharge:undefined;
+    if(data.mobileMicro&&trackingGpu&&!session&&!incoming)
+      await makeGraphRoom(gpuLedger,sessions,data.asset.bytes);
     if(!session&&incoming){session=incoming.session;asset=incoming.asset;graphTransformReceipt=incoming.graphTransformReceipt;}
     if(!session){
       initialized=true;asset=data.asset;
       self.postMessage({phase:'model-load'});
-      const loadStarted=performance.now(),originalBytes=await modelBytes(asset),adaptation=await adaptNeuralScopedModel(originalBytes,asset);
+      const loadStarted=performance.now();
+      if(micro?.defer){
+       micro.graph=await new Promise(resolve=>{microSupply=resolve;self.postMessage({microNeeded:micro.sha256});});
+      }
+      const originalBytes=micro?.graph?await replayMicroGraph(micro.graph,asset):await modelBytes(asset);
+      if(receipt){
+       receipt.source=micro.graph?'cache':'verified';
+       receipt.loadMs=performance.now()-loadStarted;
+       // La vérification est achevée. Utiliser le second tampon hôte déjà
+       // admis puis le transférer à l'issue de l'initialisation de la session.
+       if(micro.save&&!micro.graph)try{receipt.graph=originalBytes.slice();}
+       catch(error){if(!(error instanceof RangeError))throw error;receipt.captureFailed=true;}
+      }
+      const adaptation=await adaptNeuralScopedModel(originalBytes,asset),creationStart=receipt?performance.now():0;
       session=await ort.InferenceSession.create(adaptation.bytes,nativeAlikedOptions??{executionProviders:[data.provider==='webgpu'&&asset.preferredLayout?{name:'webgpu',preferredLayout:asset.preferredLayout}:data.provider],graphOptimizationLevel:asset.graphOptimizationLevel??'all',enableCpuMemArena:false,enableMemPattern:false});
-      graphTransformReceipt=adaptation.receipt;
+      if(receipt)receipt.creationMs=performance.now()-creationStart;graphTransformReceipt=adaptation.receipt;
       timings.modelLoadMs=performance.now()-loadStarted;runtimeLifecycle.modelInitializations++;
     }
     if(neuralModelSessionIdentity(asset)!==neuralModelSessionIdentity(data.asset))throw Error('Worker model changed');
-    timings.initializationMs=initialized?performance.now()-initializationStart:0;await waitForExecution(timings.initializationMs,cfaModule?.HEAPU8.byteLength??runtime?.heapBytes?.());phase='inference';usefulGpuStart=usefulGpuDispatches?.snapshot();const preparationStarted=performance.now();
+    timings.initializationMs=initialized?performance.now()-initializationStart:0;await waitForExecution(timings.initializationMs,cfaModule?.HEAPU8.byteLength??runtime?.heapBytes?.(),receipt);phase='inference';usefulGpuStart=usefulGpuDispatches?.snapshot();const preparationStarted=performance.now();
     for(const [name,cached]of reusable)if(!Object.hasOwn(data.reusableInputs??{},name)){cached.tensor.dispose();reusable.delete(name);}
     for(const [name,key]of Object.entries(data.reusableInputs??{})){
       let cached=reusable.get(name);
@@ -132,19 +207,22 @@ installWorkerMessageProtocol(self,async data=>{
     }
     for(const [name,item]of Object.entries(data.inputs))if(!feeds[name])feeds[name]=new ort.Tensor(item.type??'float32',item.data,item.dims);
     timings.inputPreparationMs=performance.now()-preparationStarted;self.postMessage({phase:'inference'});const inferenceStarted=performance.now();
+    // RITA admits one largest input window per job. Each awaited run and
+    // disposal finishes before the next fill. A short tail has its own stride.
+    const queryScratch=queryBatch?new Float32Array(queryBatch.channels*Math.max(...queryBatch.counts)):null;
     if(queryBatch&&trackingGpu){
       const {input,output,counts,channels,total}=queryBatch,device=ort.env.webgpu.device,bytes=channels*total*4,original=feeds[input].data;
       let assembledBuffer,scratchBuffer,readbackBuffer,mapped=false,assembled,cause;
       device.pushErrorScope('validation');device.pushErrorScope('out-of-memory');
       try{
         assembledBuffer=device.createBuffer({size:bytes,usage:GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST});
-        scratchBuffer=device.createBuffer({size:channels*Math.max(...counts)*4,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST});
+        scratchBuffer=device.createBuffer({size:queryScratch.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST});
         readbackBuffer=device.createBuffer({size:bytes,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
         let offset=0;
         for(const count of counts){
           let subInput,subOutput,subOutputs;
           try{
-            const part=new Float32Array(channels*count);for(let c=0;c<channels;c++)part.set(original.subarray(c*total+offset,c*total+offset+count),c*count);
+            const part=queryScratch.length===channels*count?queryScratch:queryScratch.subarray(0,channels*count);for(let c=0;c<channels;c++)part.set(original.subarray(c*total+offset,c*total+offset+count),c*count);
             subInput=new ort.Tensor('float32',part,[1,channels,1,count]);
             // The batch owns scratchBuffer. Tensor disposal must not destroy it
             // before the queued copy or the next identical native graph run.
@@ -172,7 +250,7 @@ installWorkerMessageProtocol(self,async data=>{
       for(const count of counts){
         let subInput,subOutputs;
         try{
-          const part=new Float32Array(channels*count);
+          const part=queryScratch.length===channels*count?queryScratch:queryScratch.subarray(0,channels*count);
           for(let c=0;c<channels;c++)part.set(original.subarray(c*total+offset,c*total+offset+count),c*count);
           subInput=new ort.Tensor('float32',part,[1,channels,1,count]);
           const subFeeds={...feeds,[input]:subInput};
@@ -196,9 +274,9 @@ installWorkerMessageProtocol(self,async data=>{
       const failure=await closeGpuErrorScopes(device,{cause,label:'neural-inference',validationCode:'NEURAL_EXECUTION'});if(failure)throw failure;
     }else outputs=await session.run(feeds);
     timings.inferenceMs=performance.now()-inferenceStarted;phase='output';const outputStarted=performance.now(),{result,transfers,copiedOutputBytes}=nativeAlikedOptions?await alikedNativeOutputTransfer(outputs,feeds,data.outputBytes,nativeAlikedOptions):neuralOutputTransfer(outputs,feeds,data.outputBytes);timings.outputCopyMs=performance.now()-outputStarted;
-    const gpuMemory=trackingGpu?await gpuLedger?.settle():undefined;
-    self.postMessage({result,timings,copiedOutputBytes,...(queryBatch?{logicalExecutions:queryBatch.counts.length}:{}),heapBytes:runtime.heapBytes(),...(trackingGpu?{gpuBytes:gpuMemory?.bufferBytes,gpuMemory,gpuDeviceLimits:actualGpuDeviceLimits()}:{}),runtime:ort.env.versions,runtimeLifecycle:{...runtimeLifecycle,sessionCache:{...sessions.snapshot(),currentHit:!!incoming}},provider:data.provider,gpuExecution:usefulGpuDispatches?.since(usefulGpuStart),...(graphTransformReceipt?{graphTransform:graphTransformReceipt}:{})},transfers);
-  }catch(error){error=(trackingGpu?gpuLedger?.failure():null)??error;const gpuMemory=trackingGpu?gpuLedger?.snapshot():undefined;self.postMessage({...(trackingGpu?{gpuBytes:gpuMemory?.bufferBytes,gpuMemory,gpuDeviceLimits:actualGpuDeviceLimits()}:{}),error:serializeEngineError(neuralRuntimeError(error,{provider:data.provider,phase,heapBytes:cfaModule?.HEAPU8.byteLength??runtime?.heapBytes?.()??0,maximumBytes:data.memoryMaximumBytes}),'NEURAL_EXECUTION')});}
+    const gpuMemory=trackingGpu?await gpuLedger?.settle():observeBuffers?gpuLedger?.snapshot():undefined;
+    self.postMessage({result,timings,copiedOutputBytes,...(queryBatch?{logicalExecutions:queryBatch.counts.length}:{}),heapBytes:runtime.heapBytes(),...(trackingGpu?{gpuBytes:gpuMemory?.bufferBytes,gpuMemory,gpuDeviceLimits:actualGpuDeviceLimits()}:observeBuffers?{gpuMemory}:{}),runtime:ort.env.versions,runtimeLifecycle:{...runtimeLifecycle,...(data.microAux&&{sessionCreated:initialized}),sessionCache:{...sessions.snapshot(),currentHit:!!incoming}},provider:data.provider,gpuExecution:usefulGpuDispatches?.since(usefulGpuStart),...(graphTransformReceipt?{graphTransform:graphTransformReceipt}:{})},transfers);
+  }catch(error){error=(trackingGpu?gpuLedger?.failure():null)??error;const gpuMemory=trackingGpu||observeBuffers?gpuLedger?.snapshot():undefined;self.postMessage({...(trackingGpu?{gpuBytes:gpuMemory?.bufferBytes,gpuMemory,gpuDeviceLimits:actualGpuDeviceLimits()}:observeBuffers?{gpuMemory}:{}),error:serializeEngineError(neuralRuntimeError(error,{provider:data.provider,phase,heapBytes:cfaModule?.HEAPU8.byteLength??runtime?.heapBytes?.()??0,maximumBytes:data.memoryMaximumBytes}),'NEURAL_EXECUTION')});}
   finally{for(const [name,t]of Object.entries(feeds))if(reusable.get(name)?.tensor!==t)t.dispose();for(const t of Object.values(outputs??{}))t.dispose();}
   }finally{jobActive=false;}
 },{label:'neural-endpoint',onFailure:error=>self.postMessage({error:serializeEngineError(error)})});

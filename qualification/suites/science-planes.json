@@ -1,0 +1,12 @@
+{
+  "schema":"sherloq.suite/1","name":"science-planes",
+  "steps":[
+    {"id":"mini","useInputs":true,"profile":{
+      "schema":"sherloq.profile/1","name":"science-planes","target":"chromium",
+      "select":{"nativePhotos":["m2.trufor-mini2p-default-1mp"],
+                "samples":["lab35-camera-control"]},
+      "modes":["auto"],"requirements":{"axes":["functional","cleanup"]},
+      "limits":{"jobsPerSession":1}
+    }}
+  ]
+}

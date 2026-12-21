@@ -1,3 +1,4 @@
+import {applyInterfaceTextSize,readStartupInterfaceTextSize} from './interface-text-size.js?v=0.35';
 import {startupPhase} from './startup-diagnostics.js?v=0.33.2';
 import {sessionLog} from './session-log.js?v=0.33.2';
 import {diagnostic} from './runtime-context.js?v=0.33.2';
@@ -11,6 +12,7 @@ const messages=preferred==='fr'?{
  installing:'Préparation de SHERLOQ…',slow:'Le premier chargement prend un peu de temps. L’application s’ouvrira automatiquement dès qu’elle sera prête.',waiting:'Préparation des ressources de cette fenêtre… Les autres fenêtres restent ouvertes.',opening:'Ouverture des outils…',retrying:'Connexion interrompue. Nouvelle tentative automatique…',failed:'Impossible de terminer le chargement.',retry:'Réessayer',reload:'Recharger'
 }:{installing:'Preparing SHERLOQ…',slow:'The first load is taking a little longer. The application will open automatically when ready.',waiting:'Preparing this window’s resources… Other windows remain open.',opening:'Opening tools…',retrying:'Connection interrupted. Retrying automatically…',failed:'Unable to finish loading.',retry:'Retry',reload:'Reload'};
 document.documentElement.lang=preferred;
+applyInterfaceTextSize(document,readStartupInterfaceTextSize());
 const show=key=>{diagnostic({level:'info',kind:'startup',stage:key});if(notice)notice.textContent=messages[key]||key;};
 let running=false;
 async function start(){
@@ -24,7 +26,7 @@ async function start(){
    try{config=await startupPhase('dependencies',()=>prepareDependencies({onStatus:show}));break;}
    catch(error){if(attempt>=2)throw error;show('retrying');await new Promise(resolve=>setTimeout(resolve,1000*2**attempt));}
   }
-  stage='workspace';show('opening');const {mountWorkspace}=await startupPhase('workspace-modules',()=>import('./workspace.js?v=0.33.2'));
+  stage='workspace';show('opening');const {mountWorkspace}=await startupPhase('workspace-modules',()=>import('./workspace.js?v=0.35'));
   // Online WordPress has no local installation to manage. Offline variants
   // still apply their persisted feature policy before any tools are mounted.
   let localManagement;

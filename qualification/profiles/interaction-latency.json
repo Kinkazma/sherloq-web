@@ -1,0 +1,18 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "interaction-latency",
+  "target": "chromium",
+  "select": {
+    "sizes": [1],
+    "kinds": ["proxy"],
+    "configurations": ["inspection.adjust", "detail.gradient", "detail.echo", "ela.classic"]
+  },
+  "modes": ["auto"],
+  "repeat": 3,
+  "requirements": {
+    "axes": ["functional", "performance"],
+    "maxFirstPreviewMs": 1000,
+    "maxFinalRenderMs": 2000
+  },
+  "limits": {"caseSeconds": 120, "startupSeconds": 45, "jobsPerSession": 1, "reserveSeconds": 15}
+}

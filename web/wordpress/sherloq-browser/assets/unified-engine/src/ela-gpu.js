@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {finishOwnerQueue} from './fin-gpu.mjs';
 import {createElaUsefulBackendPolicy} from './ela-useful-backend.js';
 import {EngineError,requireValue,checkAbort,controlCheckpoint} from './errors.js';
 import {getExecutionScheduler} from './execution-scheduler.js';
@@ -71,20 +72,34 @@ export class ElaGpu{
    checkAbort(signal);return{prepared:true,...state(),initializationMilliseconds,compileMilliseconds,compiledPipelines,imageComputeCalls:0};
   }finally{this.busy=false;lease?.release();}
  }
- async run(original,recompressed,width,height,params,table,{signal,onSubmitted,onProgress}={}){
+ async run(original,recompressed,width,height,params,table,{signal,onSubmitted,onProgress,bands}={}){
   const p=validateParams(params),pair=recompressed!==null;
   requireValue(Number.isInteger(width)&&Number.isInteger(height)&&width>0&&height>0&&width<=65500&&height<=65500&&original instanceof Uint8Array&&original.length===width*height*3&&(!pair||recompressed instanceof Uint8Array&&recompressed.length===original.length)&&table instanceof Uint8Array&&table.length===65536,'Complete native ELA RGB inputs and table required.');checkAbort(signal);if(this.busy)throw new EngineError('BUSY','ELA GPU already running.');if(this.closed)throw new EngineError('DISPOSED','ELA GPU closed.');this.busy=true;this.fallbackFailures=new WeakSet();
-  const started=performance.now(),scheduler=getExecutionScheduler(this.budget),transaction=elaGpuTransaction(this);let workspace,outputFree,owned,published=false,failed=false,primary;
+  const started=performance.now(),scheduler=getExecutionScheduler(this.budget),transaction=elaGpuTransaction(this);let band,workspace,outputFree,owned,published=false,failed=false,primary;
   const api=operation=>{try{return nativeGpuSync(operation,{signal});}catch(error){throw this.nativeFailure(error);}},asyncApi=async operation=>{try{return await nativeGpuAsync(operation,{signal});}catch(error){throw this.nativeFailure(error);}};
   try{
+
+   if(this.bandSeries&&this.bandSeries!==bands)this.bandSeries.clear();
+   this.bandSeries=pair?bands:undefined;
    if(this.pending.size>1||this.lost||this.orphanPipelineFees.size){this.pending.delete(transaction);await this.retireDevice();this.pending.add(transaction);}
    transaction.lease=await scheduler.acquire({cpu:0,gpu:1,signal,resourceOwner:'ela',label:pair?'ela-native-residual-GPU':'ela-native-ISLOW420-GPU'});const initializationStarted=performance.now(),initializationCold=!this.ready;await this.initialize(signal);const initializationMilliseconds=initializationCold?performance.now()-initializationStarted:0,pipelineCold=!this.pipelines.has(pair?'residual':'render')||!pair&&!this.pipelines.has('codec');transaction.device=this.device;checkAbort(signal);const compileStarted=performance.now(),codec=pair?null:await this.pipeline('codec',signal),render=await this.pipeline(pair?'residual':'render',signal),compileMs=performance.now()-compileStarted,device=this.device,pixels=width*height,yCols=Math.ceil(width/8),yRows=Math.ceil(height/8),cCols=Math.ceil(width/16),cRows=Math.ceil(height/16),blocks=yCols*yRows+2*cCols*cRows,sourceBytes=Math.ceil(original.byteLength/4)*4,outBytes=sourceBytes,outputs=pair?1:2,planeBytes=pair?0:blocks*64*4,readBytes=outBytes*outputs;
    const maximum=device.limits.maxBufferSize,binding=device.limits.maxStorageBufferBindingSize,axis=device.limits.maxComputeWorkgroupsPerDimension,codecGroups=Math.ceil(blocks/32),codecX=Math.min(codecGroups,axis),codecY=Math.ceil(codecGroups/codecX),renderGroups=Math.ceil(pixels/256),renderX=renderGroups<=axis?renderGroups:Math.min(axis,Math.ceil(Math.sqrt(renderGroups))),renderY=Math.ceil(renderGroups/renderX);
    if(!Number.isSafeInteger(pixels)||pixels<=0||[sourceBytes,outBytes,planeBytes].some(n=>!Number.isSafeInteger(n)||n>maximum||n>binding)||readBytes>maximum||codecY>axis||renderY>axis)throw this.nativeFailure(new EngineError('GPU_LIMIT','One complete native ELA context exceeds GPU transport.'));
    // Upload, outputs, readback, mapping and final RGB arrays coexist. Fees
    // include conservative staging; published RGB retains its own split grant.
-   workspace=this.reserveGpu(sourceBytes*(pair?4:2)+planeBytes+readBytes*6+2*MiB);transaction.workspace=workspace;outputFree=workspace.split(original.byteLength*outputs);transaction.outputFree=outputFree;api(()=>device.pushErrorScope('validation'));transaction.scopes++;api(()=>device.pushErrorScope('out-of-memory'));transaction.scopes++;
-   const make=(size,usage,label)=>{const buffer=api(()=>device.createBuffer({size,usage})),entry={bytes:size,destroyed:false,release:null};transaction.buffers.set(buffer,entry);entry.release=this.budget.registerBacking?.('gpu',size,{owner:'ela',label});return buffer;},source=make(sourceBytes,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST,'ELA-source'),output=make(outBytes,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC,'ELA-result'),tone=make(65536,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST,'ELA-native-LUT'),uniform=make(48,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST,'ELA-parameters'),read=make(readBytes,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ,'ELA-readback'),upload=(buffer,bytes)=>{const prefix=Math.floor(bytes.byteLength/4)*4;if(prefix)api(()=>device.queue.writeBuffer(buffer,0,bytes,0,prefix));if(prefix<bytes.byteLength){const tail=new Uint8Array(4);tail.set(bytes.subarray(prefix));api(()=>device.queue.writeBuffer(buffer,prefix,tail));}};
+   
+   const needed=sourceBytes*(pair?4:2)+planeBytes+readBytes*6+2*MiB;
+   if(pair&&bands){
+    band=bands.take(device,width+'/'+height,needed,n=>this.reserveGpu(n));
+    workspace=band.release;
+    for(const e of band.entries)transaction.buffers.set(e.buffer,e);
+   }else workspace=this.reserveGpu(needed);
+   transaction.workspace=workspace;outputFree=workspace.split(original.byteLength*outputs);transaction.outputFree=outputFree;api(()=>device.pushErrorScope('validation'));transaction.scopes++;api(()=>device.pushErrorScope('out-of-memory'));transaction.scopes++;
+   const make=(size,usage,label)=>{
+    if(band?.reused)return band.next(size,usage);
+    const buffer=api(()=>device.createBuffer({size,usage})),entry={bytes:size,destroyed:false,release:null};transaction.buffers.set(buffer,entry);entry.release=this.budget.registerBacking?.('gpu',size,{owner:'ela',label});
+    if(band){entry.buffer=buffer;entry.usage=usage;band.entries.push(entry);}
+    return buffer;},source=make(sourceBytes,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST,'ELA-source'),output=make(outBytes,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC,'ELA-result'),tone=make(65536,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST,'ELA-native-LUT'),uniform=make(48,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST,'ELA-parameters'),read=make(readBytes,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ,'ELA-readback'),upload=(buffer,bytes)=>{const prefix=Math.floor(bytes.byteLength/4)*4;if(prefix)api(()=>device.queue.writeBuffer(buffer,0,bytes,0,prefix));if(prefix<bytes.byteLength){const tail=new Uint8Array(4);tail.set(bytes.subarray(prefix));api(()=>device.queue.writeBuffer(buffer,prefix,tail));}};
    upload(source,original);api(()=>device.queue.writeBuffer(tone,0,table));api(()=>device.queue.writeBuffer(uniform,0,Uint32Array.of(width,height,yCols,yRows,cCols,cRows,blocks,codecX,Number(p.grayscale),renderX,Number(!pair),0)));
    let pairSource,planes,q,raw;if(pair){pairSource=make(sourceBytes,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST,'ELA-native-recompressed');upload(pairSource,recompressed);}else{planes=make(planeBytes,GPUBufferUsage.STORAGE,'ELA-native-components');q=make(512,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST,'ELA-native-quantization');raw=make(outBytes,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC,'ELA-recompressed-RGB');api(()=>device.queue.writeBuffer(q,0,elaJpegQuantization(p.quality)));}
    const encoder=api(()=>device.createCommandEncoder()),bind=(pipeline,entries)=>api(()=>device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:entries.map(([binding,buffer])=>({binding,resource:{buffer}}))})),kernelStarted=performance.now();let pass;
@@ -93,7 +108,10 @@ export class ElaGpu{
    const oom=await asyncApi(()=>device.popErrorScope());transaction.scopes--;const validation=await asyncApi(()=>device.popErrorScope());transaction.scopes--;if(oom||validation)throw this.nativeFailure(new EngineError(oom?'GPU_OUT_OF_MEMORY':'GPU_FAILED',(oom??validation).message));checkAbort(signal);await asyncApi(()=>read.mapAsync(GPUMapMode.READ));transaction.mapping={buffer:read,mapped:true,release:null};checkAbort(signal);const mapped=api(()=>read.getMappedRange());transaction.mapping.release=this.budget.registerBacking?.('gpu-mapped',readBytes,{owner:'ela',label:'ELA-result-mapping',identity:mapped});const views=[new Uint8Array(mapped,0,original.length),...(pair?[]:[new Uint8Array(mapped,outBytes,original.length)])],arrays=views.map(()=>allocateTypedArray(Uint8Array,original.length,{label:'ELA-GPU-RGB'})),owners=[];let stamp=performance.now();
    for(let start=0;start<original.length;start+=1048576){checkAbort(signal);if(performance.now()-stamp>=8){await controlCheckpoint(signal);stamp=performance.now();}const end=Math.min(original.length,start+1048576);for(let k=0;k<views.length;k++)arrays[k].set(views[k].subarray(start,end),start);onProgress?.(end/original.length);}
    api(()=>read.unmap());transaction.mapping.mapped=false;await transaction.mapping.release?.();transaction.mapping=null;checkAbort(signal);const free=outputFree;owned=ownedResult(arrays[0],arrays[1]??null,free,owners,this.budget,width,height,{backend:'webgpu-native-islow420',kernel:pair?'native-ELA-residual-LUT':'native-ISLOW420-pixel-composition-and-ELA-LUT',codec:pair?'native-recompressed-RGB-input':'libjpeg-turbo-3.0.3-integer-ISLOW420-composition',entropy:pair?'native-preserved':'lossless-identity-fused-pixel-only',pipelineCompileMs:compileMs,initializationMilliseconds,setupMilliseconds:initializationMilliseconds+(pipelineCold?compileMs:0),cold:initializationCold||pipelineCold,kernelMs,totalMs:performance.now()-started,maximumAbsoluteError:0},this.pendingResults);outputFree=null;transaction.outputFree=null;this.pendingResults.add(owned);
-   for(const a of arrays)owners.push({bytes:a.byteLength,release:this.budget.registerBacking?.('array-buffer',a.byteLength,{owner:'ela',label:'ELA-native-RGB-result',identity:a.buffer})});published=true;return owned;
+   for(const a of arrays)owners.push({bytes:a.byteLength,release:this.budget.registerBacking?.('array-buffer',a.byteLength,{owner:'ela',label:'ELA-native-RGB-result',identity:a.buffer})});
+   if(band&&transaction.drained&&!transaction.scopes&&!transaction.mapping&&
+      !signal?.aborted&&!this.lost&&band.keep())transaction.buffers.clear();
+   published=true;return owned;
   }catch(error){failed=true;primary=error;throw error;}
   finally{
    let cleanupFailed=false,cleanup;try{await retireElaGpuTransaction(this,transaction);}catch(error){cleanupFailed=true;cleanup=error;}
@@ -103,11 +121,13 @@ export class ElaGpu{
  }
  async retireDevice(){
   const device=this.device;let failed=false,primary;const attempt=async operation=>{try{await operation();}catch(error){if(!failed){failed=true;primary=error;}}};let acknowledged=!device;
+
+  if(this.bandSeries)await attempt(()=>{this.bandSeries.clear();this.bandSeries=undefined;});
   if(device&&!this.deviceDestroyed)await attempt(()=>{nativeGpuSync(()=>device.destroy());this.deviceDestroyed=true;});
   await attempt(()=>drainElaGpuTransactions(this));
   // Live published RGB is not in this set; retry only failed retirements.
   for(const result of [...this.pendingResults])await attempt(()=>result.release());
-  if(device)await attempt(async()=>{try{await nativeGpuAsync(()=>device.queue.onSubmittedWorkDone());}catch(error){if(!this.deviceDestroyed||!device.lost)throw error;await device.lost;}acknowledged=this.deviceDestroyed;});
+  if(device)await attempt(async()=>{await finishOwnerQueue(this,device,()=>nativeGpuAsync(()=>device.queue.onSubmittedWorkDone()));acknowledged=this.deviceDestroyed;});
   if(acknowledged&&!this.pending.size){
    this.device=null;this.ready=null;this.module=null;this.lost=false;
    for(const[name,entry]of this.pipelines)await attempt(async()=>{await entry.free();this.pipelines.delete(name);});for(const free of this.orphanPipelineFees)await attempt(async()=>{await free();this.orphanPipelineFees.delete(free);});

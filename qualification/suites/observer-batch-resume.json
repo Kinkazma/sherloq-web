@@ -1,0 +1,14 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-batch-resume",
+  "steps": [
+    {
+      "id": "lot-reprise",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": ["batch-resume"]
+      }
+    }
+  ]
+}

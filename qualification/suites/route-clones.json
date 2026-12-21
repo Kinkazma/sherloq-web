@@ -1,0 +1,36 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "route-clones",
+  "steps": [
+    {
+      "id": "clones",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "route-clones",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "clone-14-default-1mp",
+            "clone-0-default-1mp"
+          ],
+          "samples": [
+            "lab35-lossless-translate"
+          ]
+        },
+        "modes": [
+          "auto"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "jobsPerSession": 1
+        }
+      }
+    }
+  ]
+}

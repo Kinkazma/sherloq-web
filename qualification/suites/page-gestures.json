@@ -1,0 +1,5 @@
+{
+  "schema":"sherloq.suite/1",
+  "name":"page-gestures",
+  "steps":[{"id":"gestes","profile":"interaction"}]
+}

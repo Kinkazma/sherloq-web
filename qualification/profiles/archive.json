@@ -1,0 +1,36 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "archive",
+  "target": "chromium",
+  "select": {
+    "families": [
+      "archives"
+    ],
+    "sizes": [
+      1,
+      10,
+      30
+    ]
+  },
+  "rotation": {
+    "sampling": "sample",
+    "seed": 112
+  },
+  "modes": [
+    "cpu"
+  ],
+  "requirements": {
+    "axes": [
+      "functional",
+      "cleanup"
+    ]
+  },
+  "limits": {
+    "caseSeconds": 2400,
+    "startupSeconds": 75,
+    "reserveSeconds": 45,
+    "minFreeMiB": 3072,
+    "jobsPerSession": 1,
+    "attempts": 2
+  }
+}

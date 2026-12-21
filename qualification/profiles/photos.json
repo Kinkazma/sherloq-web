@@ -1,0 +1,13 @@
+{
+  "schema":"sherloq.profile/1",
+  "name":"photos",
+  "target":"chromium",
+  "select":{"nativePhotos":[
+    "file.digest-default-1mp","file.hex-default-1mp","inspection.histogram-default-1mp",
+    "colors.pca-distance-0-1mp","noise.planes-default-1mp",
+    "ela.classic-default-1mp","detail.gradient-sobel-1mp"
+  ]},
+  "modes":["cpu"],
+  "requirements":{"axes":["functional","cleanup"]},
+  "limits":{"caseSeconds":180,"startupSeconds":60,"jobsPerSession":7,"reserveSeconds":15}
+}

@@ -7,7 +7,7 @@ import {preparePagedEligibility} from './dense-paged-regions.js';
 import {preparePagedZernike} from './dense-paged-zernike.js';
 import {preparePagedSift} from './dense-paged-sift.js';
 import {runPagedDenseField} from './dense-paged.js';
-import {tryRunStoredDensePmGpu} from './dense-pm-stored.js';
+import {withStoredDensePmSequence,trackDenseField} from './dense-pm-stored.js';
 import {runPagedDenseCoherence} from './dense-paged-coherence.js';
 import {samplePagedDenseLinks} from './dense-paged-links.js';
 import {createSegmentedBytes,markColdStoredResults} from './segmented-bytes.js';
@@ -66,7 +66,7 @@ export class PagedDenseImageEngine{
    if(this.selection&&this.selection.key!==JSON.stringify([p,hooks.backend??null])){await this.retireSlot('selection');}
    const outputPlan=planDenseOutputStorage(jobs,{coherence:p.coherence,availableBytes:this.budget.limit-this.budget.retained-this.budget.active}),{storage}=outputPlan;
    const options={budget:this.budget,storage:'auto',temporarySession:this.image.session,getTemporarySession:this.image.ensureTemporarySession,signal,onProgress:hooks.onProgress,maxWorkers:this.profile.maxWorkers??globalThis.navigator?.hardwareConcurrency??1};
-   const fieldOptions={...options,storage,backend:hooks.backend??'auto',enableDenseGpu:this.profile.enableDenseGpu===true&&hooks.backend!=='cpu'};
+   const fieldOptions={...options,storage,backend:hooks.backend??'auto',denseForm:this.profile.workingSet?.form,enableDenseGpu:this.profile.enableDenseGpu===true&&hooks.backend!=='cpu'};
    if(cached)raw=this.cached;
    else{
     if(this.cached)await this.retireSlot('cached');
@@ -89,6 +89,7 @@ export class PagedDenseImageEngine{
     const releaseDescriptors=async request=>{for(const id of request.ids){const entry=descriptors.get(id);if(entry.remaining>0)entry.remaining--;if(entry.remaining===0&&entry.value){await retireDescriptor(entry);entry.value=null;}}};
     const waitForRoom=async ticket=>{if(pending.size){ticket?.setState('waiting-child',{dependencies:[...pending].map(task=>task.resourceOperation).filter(Boolean)});try{await Promise.race(pending);}finally{ticket?.setState('ready');}}if(hasFirstError)throw firstError;checkAbort(signal);};
     try{
+     await withStoredDensePmSequence(options,fieldOptions.enableDenseGpu&&jobs.length>1,async runStoredField=>{
      for(const [jobIndex,job] of jobs.entries()){
       if(hasFirstError)throw firstError;checkAbort(signal);if(fields[jobIndex])continue;const pass=job.pass,support=Math.max(pass.patch,pass.targetPatch),region=[job.crop.x,job.crop.y,job.width,job.height],request=requests[jobIndex];let eligibility=state.masks.get(jobIndex),resourceOperation,ticketTransferred=false;
       try{
@@ -100,7 +101,8 @@ export class PagedDenseImageEngine{
        else{first=source.first;second=pass.reflection?source.second:source.first;}
        resourceOperation=this.budget.beginOperation?.({owner:'patchmatch',id:'dense-image-field:'+jobIndex});
        const input={first,second,mask:eligibility.mask,width:eligibility.width,height:eligibility.height,dimensions:eligibility.dimensions,axes:job.options.axes?.map(plane)},settings={...fieldOptions,...job.options,resourceOperation};
-       let operation;if(state.owners.has(jobIndex))operation=Promise.resolve(state.owners.get(jobIndex));else{const gpuField=await tryRunStoredDensePmGpu(input,settings);operation=gpuField?Promise.resolve(gpuField):pool.start(input,settings);}
+       trackDenseField(settings,pass,jobIndex,jobs.length,first);
+       let operation;if(state.owners.has(jobIndex))operation=Promise.resolve(state.owners.get(jobIndex));else{const gpuField=await runStoredField(input,settings);operation=gpuField?Promise.resolve(gpuField):pool.start(input,settings);}
        while(!operation&&pending.size){await waitForRoom(resourceOperation);operation=pool.start(input,settings);}
        if(!operation){resourceOperation?.setState('io');try{await this.budget.reclaim?.(64*1024**2,{signal,owner:'patchmatch',operation:resourceOperation});}finally{resourceOperation?.setState('ready');}operation=pool.start(input,settings);}
        const localField=async()=>{const lease=await getExecutionScheduler(this.budget,{maxWorkers:options.maxWorkers}).acquire({cpu:1,signal,label:'dense-paged-local-memory-limited',resourceOwner:'patchmatch',operation:resourceOperation});try{return await runPagedDenseField(input,settings);}finally{lease.release();}};
@@ -130,6 +132,7 @@ export class PagedDenseImageEngine{
        finish.resourceOperation=resourceOperation;pending.add(finish);finish.then(()=>pending.delete(finish),error=>{pending.delete(finish);rememberError(error);});
       }finally{if(!ticketTransferred)resourceOperation?.release();if(eligibility&&!state.masks.has(jobIndex))await eligibility.dispose();}
      }
+     });
      await Promise.all(pending);if(hasFirstError)throw firstError;complete=true;
     }catch(error){const failure=hasFirstError?firstError:error;hooks.onProgress?.({phase:'resource-draining',error:failure===0||failure===false?failure:serializeEngineError(failure),activeFields:pending.size,completedFields:completed,totalFields:jobs.length,checkpointRetained:keep()});throw failure;}finally{
      if(!complete&&!keep())this.stop?.abort();await Promise.allSettled(pending);await pool.drain();state.workerJobs+=pool.jobs;state.peakWorkers=Math.max(state.peakWorkers,pool.peakWorkers);state.resourceRetries=resourceRetries;

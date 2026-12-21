@@ -1,0 +1,11 @@
+{
+  "schema":"sherloq.profile/1",
+  "name":"archive-combined",
+  "target":"chromium",
+  "select":{"families":["archives"],"sizes":[1,10,30]},
+  "rotation":{"archiveMode":"combined","seed":112},
+  "modes":["cpu"],
+  "requirements":{"axes":["functional","cleanup"]},
+  "limits":{"caseSeconds":2400,"startupSeconds":75,"reserveSeconds":45,
+            "minFreeMiB":4096,"jobsPerSession":1,"attempts":2}
+}

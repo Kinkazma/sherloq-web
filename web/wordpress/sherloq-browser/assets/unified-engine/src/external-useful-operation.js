@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.33.1";
+import "../../runtime-context.js?v=0.33.3";
 import {unknownOwner,configuredShas,stageCacheHit} from './useful-owner-facts.js';
 import {usefulOperationMethod,usefulScientificParameters} from './useful-operation-method.js';
 import {createUsefulOperationEvidence} from './useful-operation-evidence.js';
@@ -12,7 +12,7 @@ export function externalUsefulOwner(task,ctx={}){
  const modelShas=configuredShas(configuration),parameters=usefulScientificParameters(task.operation,task.params??{});
  parameters.nativeTask={regions:structuredClone(task.regions??null),scientificScope:structuredClone(task.scientificScope??null),cloneWindowMode:task.cloneWindowMode??null};
  const gpu=!automatic&&(pp||m2==='cfa'||!!configuration?.runtimes?.webgpu)&&task.params?.prepareOnly!==true;
- return unknownOwner(task,{...ctx,method,parameters,precision:pp?'Official PP-OCRv6 Medium f32/BGR/CTC with Native text preprocessing':automatic?'Registered CPU automatic detector composition with Native complete groups':'Native M2 '+m2+' registered preprocessing/model/statistics protocol',modelShas,requiresModels:true,gpu,ownerClass:pp?'PP-OCR-Medium':automatic?'automatic-complete-CPU':'M2/'+m2,historicalBackend:'cpu',context:{codeSha256:USEFUL_WORK_CODE_IDENTITY.sha256}});
+ return unknownOwner(task,{...ctx,method,parameters,precision:pp?'Official PP-OCRv6 Medium f32/BGR/CTC with Native text preprocessing':automatic?'Registered CPU automatic detector composition with Native complete groups':'Native M2 '+m2+' registered preprocessing/model/statistics protocol',modelShas,requiresModels:true,gpu,ownerClass:pp?'PP-OCR-Medium':automatic?'automatic-complete-CPU':'M2/'+m2,historicalBackend:m2&&m2!=='composite'&&gpu&&globalThis.navigator?.gpu?null:'cpu',context:{codeSha256:USEFUL_WORK_CODE_IDENTITY.sha256}});
 }
 // Only metadata created by completed execution paths is visited. Numeric
 // outputs, model bytes, source pixels and requested-backend provenance are not.

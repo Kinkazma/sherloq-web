@@ -1,0 +1,29 @@
+{
+  "schema":"sherloq.suite/1",
+  "name":"page-sample",
+  "steps":[
+    {"id":"admission","profile":"smoke"},
+    {"id":"photos","useInputs":true,"after":["admission"],"profile":{
+      "schema":"sherloq.profile/1","name":"photo-pixels","target":"chromium",
+      "select":{"nativePhotos":["inspection.histogram-default-1mp","noise.planes-default-1mp"]},
+      "modes":["cpu"],"requirements":{"axes":["functional","scientific","decoding","cleanup"]},
+      "limits":{"caseSeconds":180,"startupSeconds":60,"reserveSeconds":15,"jobsPerSession":8}
+    }},
+    {"id":"octets","after":["admission"],"profile":"photos-light","useInputs":true},
+    {"id":"atelier","after":["admission"],"profile":{
+      "schema":"sherloq.profile/1","name":"atelier","target":"chromium",
+      "select":{"families":["pca","last-bit","ela","gradient","workspace"],"sizes":[1]},
+      "rotation":{"sampling":"sample","seed":112,
+                  "take":{"workspace":3},"picks":{"ela":["jpeg","jxl","energy","biomes"]}},
+      "modes":["auto"],"requirements":{"axes":["functional"]},
+      "limits":{"caseSeconds":480,"startupSeconds":75,"reserveSeconds":45,"minFreeMiB":3072,"attempts":2}
+    }},
+    {"id":"exports","after":["admission"],"profile":{
+      "schema":"sherloq.profile/1","name":"archive-courte","target":"chromium",
+      "select":{"families":["archives"],"sizes":[1]},
+      "rotation":{"sampling":"sample","seed":112},"modes":["cpu"],
+      "requirements":{"axes":["functional","cleanup"]},
+      "limits":{"caseSeconds":480,"startupSeconds":75,"reserveSeconds":45,"minFreeMiB":3072,"attempts":2}
+    }}
+  ]
+}

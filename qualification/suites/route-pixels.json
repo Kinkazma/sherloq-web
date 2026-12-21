@@ -1,0 +1,35 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "route-pixels",
+  "steps": [
+    {
+      "id": "pixels",
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "route-pixels",
+        "target": "chromium",
+        "select": {
+          "cases": [
+            "ela.energy-default-1mp",
+            "noise.noisesniffer-default-1mp",
+            "noise.separation-default-1mp",
+            "various.stereogram-disparity-1mp",
+            "comparison.image-ssim-1mp"
+          ]
+        },
+        "modes": [
+          "auto"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "jobsPerSession": 1
+        }
+      }
+    }
+  ]
+}

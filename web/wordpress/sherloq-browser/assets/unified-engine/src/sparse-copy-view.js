@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {copyRenderHeap} from './copy-heap.js';
 import {biomeAreaReferences,alignedParent,biomeAreaWorkingBytes} from './sparse-biome-area.js';
 import {biomeMethod,pairedBiomeMethod,needsBiomeFormation,biomeFormationSelectionCounts,formCorrespondenceBiomes} from './sparse-biome-correspondence.js';
 import {retireDenseOwners} from './dense-owner-retirement.js';
@@ -14,17 +15,26 @@ export function sparseCopyViewParams(input={}){
  for(const name of ['chosen','hidden'])requireValue(Array.isArray(p[name])&&p[name].every(i=>Number.isSafeInteger(i)&&i>=0),'Invalid sparse selected group.');
  for(const name of ['circles','lines','points','areas','textExclusions'])requireValue(typeof p[name]==='boolean','Invalid sparse drawing switch.');return p;
 }
-export async function renderSparseCopy(image,result,input={}, {signal,reserveMemory,tracePrefixCache,traceCommands,analysisImage=image}={}){
+export async function renderSparseCopy(image,result,input={}, {signal,reserveMemory,budget,tracePrefixCache,traceCommands,analysisImage=image}={}){
  const p=sparseCopyViewParams(input),nativeMask=result.params?.algorithm==='SSG'&&result.mask!==undefined,formation=!nativeMask&&needsBiomeFormation(p);requireValue(typeof reserveMemory==='function','Sparse presentation requires shared admission.');
+// Use the same heap for optional retention and the real renderer. A
+ // worst-case workspace affects only the preferred ceiling. Reservations
+ // still use the actual selection and the live owner, including cancellation.
+ const rgbBytes=image.data.byteLength;
+ let outside=result.pairs.length/4*112+8192+rgbBytes*4;
+ if(traceCommands||budget){
+  outside+=traceSelectionWorkingBytes(result);
+  if(formation)outside+=biomeAreaWorkingBytes(result,analysisImage,
+   traceCommands?biomeFormationSelectionCounts(result,p):undefined);
+ }
+ const heapBytes=copyRenderHeap(rgbBytes,result,budget,outside);
  if(traceCommands){
-  // Before the historical geometry/frame reservations can reclaim anything,
-  // discard optional storage if it would make this SAME frame inadmissible.
-  const heap=Math.ceil(Math.max(256*1024**2,image.data.byteLength*2+result.points.length*8+result.pairs.byteLength*5+result.colors.byteLength+32*1024**2)/65536)*65536;
-  const full=heap+8*1024**2+result.pairs.length/4*112+8192+image.data.byteLength*4+traceSelectionWorkingBytes(result,result.groups.map((rows,index)=>({rows,index})));
-  requireValue(Number.isSafeInteger(full),'Sparse presentation admission bound');await traceCommands.prepareFrame(full+(formation?biomeAreaWorkingBytes(result,analysisImage,biomeFormationSelectionCounts(result,p)):0));checkAbort(signal);
+  const full=heapBytes+8*1024**2+outside;
+  requireValue(Number.isSafeInteger(full),'Sparse presentation admission bound');
+  await traceCommands.prepareFrame(full);checkAbort(signal);
  }
  if(nativeMask)requireValue(result.mask instanceof Uint8Array&&result.mask.length===image.width*image.height&&result.width===image.width&&result.height===image.height,'SSG localization must use original image coordinates.');
- reserveMemory(result.pairs.length/4*112+4096);const kernel=await createGeometryKernel({signal,reserveMemory,heapBytes:Math.ceil(Math.max(256*1024**2,image.data.byteLength*2+result.points.length*8+result.pairs.byteLength*5+result.colors.byteLength+32*1024**2)/65536)*65536}),visible=[],legend=[],selectedGroups=[];let renderer,trace,hasPrimary=false;
+ reserveMemory(result.pairs.length/4*112+4096);const kernel=await createGeometryKernel({signal,reserveMemory,heapBytes}),visible=[],legend=[],selectedGroups=[];let renderer,trace,hasPrimary=false;
  try{
   renderer=kernel.renderer(image,result.points,result.pairs,result.colors,{circleScale:p.circleScale,clipLinesToCircles:p.clipLinesToCircles,circles:p.circles});
   const chosen=new Set(p.chosen),hidden=new Set(p.hidden),flags=(p.circles?1:0)|(p.lines?2:0)|(p.points?4:0)|(p.areas&&!nativeMask?8:0);

@@ -42,7 +42,7 @@ export class Budget {
   while(this.total()+bytes>this.limit&&this.cache.size) this.remove(this.cache.keys().next().value);
   if(this.total()+bytes>this.limit) throw new EngineError('MEMORY_LIMIT','Image or task exceeds the memory budget.',{details:{requestedBytes:bytes,availableBytes:Math.max(0,this.limit-this.total()),shortfallBytes:this.total()+bytes-this.limit,budgetBytes:this.limit}});
  }
- registerReclaimer(reclaim,options={}){this.reclaimers.add(reclaim);this.reclaimerOptions.set(reclaim,options);return()=>{this.reclaimers.delete(reclaim);this.reclaimerOptions.delete(reclaim);};}
+ registerReclaimer(reclaim,options={}){if(options.owner==='forgeryscope'&&options.label==='micro-graphs')this.reclaimers=new Set([reclaim,...this.reclaimers]);else this.reclaimers.add(reclaim);this.reclaimerOptions.set(reclaim,options);return()=>{this.reclaimers.delete(reclaim);this.reclaimerOptions.delete(reclaim);};}
  registerAsyncReclaimer(reclaim,options={}){requireValue(typeof reclaim==='function','An asynchronous reclaimer is required.');this.asyncReclaimers.add(reclaim);this.reclaimerOptions.set(reclaim,options);this.notifyReclaimable();return()=>{this.asyncReclaimers.delete(reclaim);this.reclaimerOptions.delete(reclaim);};}
  reclaim(bytes,{signal,owner,operation}={}){
   requireValue(Number.isSafeInteger(bytes)&&bytes>=0,'Invalid reclaim request.');requireValue(operation===undefined||this.resources.has(operation),'Invalid reclaim operation.');

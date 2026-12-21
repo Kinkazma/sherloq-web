@@ -26,7 +26,7 @@ export function gradientToneLut(histogram,n,p){
 // Derivatives are stored before global maxima, lengths or histograms are used.
 export async function segmentedGradient(image,p,{budget,signal,onProgress,rowsPerBlock,cacheKey,maxWorkers=1,backend='auto',cpuKernel='auto'}={}){
  p=gradientParams(p);const method=p.method,cooperate=createCooperator(signal);
- if(isGradientField(p))return gradientFieldSurface(image,p,{budget,signal,onProgress,rowsPerBlock,cacheKey,backend});
+ if(isGradientField(p))return gradientFieldSurface(image,p,{budget,signal,onProgress,rowsPerBlock,cacheKey,backend,simdGradient:cpuKernel==='auto'||cpuKernel==='single'});
  requireValue(['cpu','auto','webgpu'].includes(backend),'Unknown gradient backend.');
  if(backend==='webgpu'&&cpuKernel!=='reference'&&method!=='sobel')throw new EngineError('UNSUPPORTED_BACKEND','Krawetz direction retains its qualified native CPU trigonometry.');
  if(backend==='webgpu'&&cpuKernel!=='reference'&&!globalThis.navigator?.gpu)throw new EngineError('GPU_UNAVAILABLE','Native gradient WebGPU rendering is unavailable.');

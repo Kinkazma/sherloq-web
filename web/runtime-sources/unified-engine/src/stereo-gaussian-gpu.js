@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {finishOwnerQueue} from './fin-gpu.mjs';
 import {stereoGaussianResident} from './stereo-gaussian-resident.js';
 import {drainGpuTransactions} from './gpu-ack-retirement.js';
 import {nativeGpuSync,nativeGpuAsync,gpuFallbackError} from './gpu-native-boundary.js';
@@ -68,6 +69,8 @@ export class StereoGaussianGpu{
   try{
    checkAbort(signal);for(const prior of [...this.pending])if(prior!==retirement)await retireStereoGpuOperation(this,prior);if(this.residentOwner)await drainGpuTransactions(this.residentOwner);await this.initialize(signal);device=this.device;retirement.device=device;
    if(this.profile.stereoGpuTransport==='resident'&&await stereoGaussianResident(this,input,output,width,height,weights,{signal,channels,kernelKind})){retirement.drained=true;return true;}
+   // No second staging strategy after a refused optional resident plan.
+   if(!required&&this.profile.stereoSegmentedGpuAdmitted&&this.profile.stereoGpuTransport==='resident')return false;
    const radius=kernelKind==='image'?(weights.length-1)/2:weights.length-1,stride=width*channels,limit=Math.min(64*1024**2,device.limits.maxStorageBufferBindingSize),rows=Math.max(1,Math.min(height,Math.floor(limit/(stride*4))-radius*2,Math.floor(262144/stride))),inputRows=Math.min(height,rows+radius*2),inputBytes=stride*inputRows*4,outputBytes=stride*rows*4;
    if(inputBytes>limit||outputBytes>limit||Math.ceil(stride/16)>device.limits.maxComputeWorkgroupsPerDimension)throw this.nativeFailure(new EngineError('UNSUPPORTED_BACKEND','Complete Gaussian row stencils exceed the current WebGPU limits.'));
    lease=this.reserve(inputBytes*2+outputBytes*3+weights.byteLength+32);retirement.release=lease;
@@ -101,6 +104,6 @@ export class StereoGaussianGpu{
    if(cleanup){if(failed)attachStereoGpuCleanup(primary,cleanup);else throw cleanup;}
   }
  }
- async disposeDevice(){const device=this.device;if(device&&!this.deviceDestroyed){device.destroy();this.deviceDestroyed=true;}if(this.residentOwner)await drainGpuTransactions(this.residentOwner);await drainStereoGpuOperations(this);if(device){try{await device.queue.onSubmittedWorkDone();}catch(error){if(!device.lost)throw error;await device.lost;}}this.device=null;this.pipeline=null;this.pipelineLease?.();this.pipelineLease=null;this.unregister?.();this.unregister=null;}
+ async disposeDevice(){const device=this.device;if(device&&!this.deviceDestroyed){device.destroy();this.deviceDestroyed=true;}if(this.residentOwner)await drainGpuTransactions(this.residentOwner);await drainStereoGpuOperations(this);if(device){await finishOwnerQueue(this,device,()=>device.queue.onSubmittedWorkDone());}this.device=null;this.pipeline=null;this.pipelineLease?.();this.pipelineLease=null;this.unregister?.();this.unregister=null;}
  async dispose(){this.closed=true;return this.disposal??=(async()=>{if(this.completion)await this.completion;await this.disposeDevice();})().catch(error=>{this.disposal=null;throw error;});}
 }

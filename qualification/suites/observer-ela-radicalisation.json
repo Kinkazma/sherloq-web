@@ -1,0 +1,16 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-ela-radicalisation",
+  "steps": [
+    {
+      "id": "ela-radicalisation",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": [
+          "ela-radicalisation"
+        ]
+      }
+    }
+  ]
+}

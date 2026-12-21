@@ -1,0 +1,10 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "coverage",
+  "target": "chromium",
+  "select": {"sizes": [1,10,30], "tiers": ["core","extended"], "eligibleOnly": true},
+  "modes": ["cpu","accelerated","auto"],
+  "requirements": {"axes": ["functional","cleanup","scientific","acceleration"]},
+  "limits": {"caseSeconds": 2400, "reserveSeconds": 60, "minFreeMiB": 4096,
+             "attempts": 2, "jobsPerSession": 12, "quarantineAfter": 5}
+}

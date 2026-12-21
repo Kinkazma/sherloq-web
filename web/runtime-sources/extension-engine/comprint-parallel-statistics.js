@@ -9,6 +9,7 @@ const tensor=(data,dims=[data.length])=>({data,dims});
 export function createComprintParallelStatistics({runtimeURL=new URL('pyodide/',BASE).href,budget,scheduler,acquireExecution,maxWorkers=4,mainHeapBytes=768*MiB,fitHeapBytes=256*MiB,getTemporarySession,workerFactory=url=>new Worker(url,{type:'module'})}={}){
  scheduler??=budget?getExecutionScheduler(budget):null;let slots=[],active=false,next=1,tail=Promise.resolve(),generation=0,disposed=false,pendingJobs=0;
  const acquire=acquireExecution??(scheduler?({signal})=>scheduler.acquire({cpu:1,signal,resourceOwner:'comprint-statistics',label:'comprint-SPAM-PCA-EM'}):async()=>({release(){}}));
+ const residentBytes=()=>slots.reduce((n,s)=>n+s.resident,0);
  function slot(role,overrideHeapBytes){
   const heapBytes=overrideHeapBytes??(role==='main'?mainHeapBytes:fitHeapBytes),downloadBound=role==='fit'?96*MiB:200*MiB,resident=heapBytes+downloadBound*2+8*MiB;
   if(budget)budget.retain(resident);
@@ -49,15 +50,19 @@ export function createComprintParallelStatistics({runtimeURL=new URL('pyodide/',
  }
 
  function rows(t,indices){const stride=t.data.length/t.dims[0],data=new t.data.constructor(indices.length*stride);for(let j=0;j<indices.length;j++)data.set(t.data.subarray(indices[j]*stride,(indices[j]+1)*stride),j*stride);return tensor(data,[indices.length,...t.dims.slice(1)]);}
- async function analyzeNow(luminance,fingerprint,width,height,{signal,onProgress,maxWorkers:requestedWorkers=maxWorkers,segmented=width*height>2*1024**2,getTemporarySession:temporaryProvider=getTemporarySession,temporarySession,storage='temporary',featureBlockColumns=256,chunkedEM=true}={}){
+ async function analyzeNow(luminance,fingerprint,width,height,{signal,onProgress,maxWorkers:requestedWorkers=maxWorkers,segmented=width*height>2*1024**2,getTemporarySession:temporaryProvider=getTemporarySession,temporarySession,storage='temporary',featureBlockColumns=256,chunkedEM=true,serialEm=false}={}){
   if(active)throw Error('Comprint statistics busy');if(!(luminance instanceof Float32Array)||!(fingerprint instanceof Float32Array)||luminance.length!==width*height||fingerprint.length!==width*height)throw Error('Matching full-image Comprint luminance/fingerprint required');active=true;signal?.addEventListener('abort',clearWorkers,{once:true});const started=performance.now();let hostReservation;
   try{
    if(!Number.isFinite(requestedWorkers)||requestedWorkers<1)throw Error('Comprint maxWorkers must be positive');
    const admittedWorkers=Math.min(Math.max(1,Math.trunc(requestedWorkers)),Math.max(1,Math.trunc(maxWorkers)),scheduler?.capacity?.cpu??6,6);
    if(segmented){
     retireFits();const main=slots.find(s=>s.role==='main')??slot('main');
-    const result=await analyzeComprintStreaming({luminance,fingerprint,width,height,main,call,fitSlots,retireFits:()=>retireIdleRole('fit',{signal,onProgress}),featureSlots,retireFeatures:()=>retireIdleRole('feature',{signal,onProgress}),resourceSnapshot:()=>({budget:budget?.snapshot(),workers:slots.map(s=>({role:s.role,maximumHeapBytes:s.heapBytes,materializedHeapBytes:s.actualHeapBytes??null,residentBytes:s.resident}))}),budget,getTemporarySession:temporaryProvider,temporarySession,storage,signal,onProgress,maxWorkers:admittedWorkers,blockColumns:featureBlockColumns,chunkedEM});
-    result.metadata.resourceAdmission={boundedHeaps:true,mainHeapBytes,fitHeapBytes:slots.filter(s=>s.role==='fit').map(s=>s.heapBytes),retainedUntilClear:Boolean(budget),residentBytes:slots.reduce((n,s)=>n+s.resident,0),scheduler:Boolean(acquireExecution||scheduler)};return result;
+    const result=await analyzeComprintStreaming({luminance,fingerprint,width,height,main,call,serialEm,
+      retireMain:async()=>{
+       await call(main,'release_state',{},{signal,onProgress});
+       retire(main);
+      },fitSlots,retireFits:()=>retireIdleRole('fit',{signal,onProgress}),featureSlots,retireFeatures:()=>retireIdleRole('feature',{signal,onProgress}),resourceSnapshot:()=>({budget:budget?.snapshot(),workers:slots.map(s=>({role:s.role,maximumHeapBytes:s.heapBytes,materializedHeapBytes:s.actualHeapBytes??null,residentBytes:s.resident}))}),budget,getTemporarySession:temporaryProvider,temporarySession,storage,signal,onProgress,maxWorkers:admittedWorkers,blockColumns:featureBlockColumns,chunkedEM});
+    result.metadata.resourceAdmission={boundedHeaps:true,mainHeapBytes,fitHeapBytes:slots.filter(s=>s.role==='fit').map(s=>s.heapBytes),retainedUntilClear:Boolean(budget),residentBytes:residentBytes(),scheduler:Boolean(acquireExecution||scheduler)};return result;
    }
    hostReservation=budget?.reserve(width*height*128+64*MiB);
    let main=slots.find(s=>s.role==='main')??slot('main');
@@ -75,7 +80,7 @@ export function createComprintParallelStatistics({runtimeURL=new URL('pyodide/',
    const result=await call(main,'finish',{mu:pick(part.mu),Sigma:pick(part.Sigma),prior:pick(part.prior),outlier:tensor(Float64Array.of(part.outlier.data[at]))},{signal,onProgress});
    result.metadata.timings_seconds.covariance_parallel=covarianceSeconds;result.metadata.timings_seconds.em_parallel=emSeconds;result.metadata.timings_seconds.total=(performance.now()-started)/1000;
    result.metadata.parallel={workers,initial_indices:Array.from(basis.outputs.initial_indices.data),winning_replicate:best,likelihoods:candidates.map(c=>c.score),em_fit_seconds:batches.map(b=>b.metadata.fit_seconds),covariance_rows:cov.map(c=>c.metadata.rows),covariance_seconds:cov.map(c=>c.metadata.seconds),basis_runtime_load_seconds:basis.metadata.runtimeLoadSeconds};
-   result.metadata.resourceAdmission={boundedHeaps:true,mainHeapBytes,fitHeapBytes,retainedUntilClear:Boolean(budget),residentBytes:slots.reduce((n,s)=>n+s.resident,0),scheduler:Boolean(acquireExecution||scheduler)};return result;
+   result.metadata.resourceAdmission={boundedHeaps:true,mainHeapBytes,fitHeapBytes,retainedUntilClear:Boolean(budget),residentBytes:residentBytes(),scheduler:Boolean(acquireExecution||scheduler)};return result;
   }catch(error){clearWorkers();throw error;}finally{hostReservation?.();active=false;signal?.removeEventListener('abort',clearWorkers);}
  }
  function clear(){generation++;clearWorkers();}
@@ -103,9 +108,9 @@ export function createComprintParallelStatistics({runtimeURL=new URL('pyodide/',
     retireFits();const main=slots.find(s=>s.role==='main')??slot('main');
     const result=await analyzeComprintNativePopulation({...options,contexts,main,call,fitSlots,retireFits:()=>retireIdleRole('fit',options),featureSlots,retireFeatures:()=>retireIdleRole('feature',options),resourceSnapshot:()=>({budget:budget?.snapshot(),workers:slots.map(s=>({role:s.role,maximumHeapBytes:s.heapBytes,materializedHeapBytes:s.actualHeapBytes??null,residentBytes:s.resident}))}),budget,getTemporarySession:options.getTemporarySession??getTemporarySession,maxWorkers:admittedWorkers});
     if(disposed||expectedGeneration!==generation||options.signal?.aborted)throw new DOMException('Comprint native population cancelled','AbortError');
-    result.metadata.resourceAdmission={boundedHeaps:true,mainHeapBytes,retainedUntilClear:Boolean(budget),residentBytes:slots.reduce((n,s)=>n+s.resident,0),scheduler:Boolean(acquireExecution||scheduler)};result.metadata.timings_seconds.queue_wait=(performance.now()-requested)/1000-result.metadata.timings_seconds.total;return result;
+    result.metadata.resourceAdmission={boundedHeaps:true,mainHeapBytes,retainedUntilClear:Boolean(budget),residentBytes:residentBytes(),scheduler:Boolean(acquireExecution||scheduler)};result.metadata.timings_seconds.queue_wait=(performance.now()-requested)/1000-result.metadata.timings_seconds.total;return result;
    }catch(error){clearWorkers();throw error;}finally{active=false;options.signal?.removeEventListener('abort',clearWorkers);}
   }).finally(()=>{pendingJobs--;});tail=job.catch(()=>{});return job;
  }
- return {analyze,analyzeContexts,clear,dispose(){disposed=true;clear();}};
+ return {analyze,analyzeContexts,get residentBytes(){return residentBytes();},clear,dispose(){disposed=true;clear();}};
 }

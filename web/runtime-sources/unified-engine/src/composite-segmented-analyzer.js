@@ -1,8 +1,8 @@
 import "../../runtime-context.js?v=0.33.3";
 import {retireCompositeOwners} from './composite-owner-release.js';
-import {COMPOSITE_STATISTICS_POLICY,COMPOSITE_STATISTICS_REVISION,compositePolicyMetadata} from './composite-policy.js';
+import {COMPOSITE_STATISTICS_POLICY,COMPOSITE_STATISTICS_REVISION,compositePolicyMetadata,resolveCompositeBackend} from './composite-policy.js';
 import {createTemporarySession} from './temporary-storage.js';
-import {compositeSourceGray,noiseprintSurface} from './composite-source-noise.js';
+import {compositeSourceGray,noiseprintSurface,retainPreparation} from './composite-source-noise.js';
 import {compositeNoiseDisplay,compositeRasterBanks} from './composite-segmented-display.js';
 import {compositeBankedStatistics} from './composite-banked-statistics.js';
 import {requireValue,EngineError,checkAbort} from './errors.js';
@@ -33,10 +33,12 @@ export function createCompositeSegmentedAnalyzer({assets,pool,statistics,profile
     checkAbort(signal);if(cached?.cacheReleaseRequested)await clearCache();const hit=cached?.key===key&&(stage==='noise'||cached.mapped?.revision===mapRevision);
     if(cached?.key===key){item=cached;item.refs++;}
     else{
-     await clearCache();const hints={budget,statistics,pool,profile,getTemporarySession,signal,onProgress:options.onProgress,backend:options.backend??'auto',storage};
-     const prepared=await compositeSourceGray(image.surface,{...hints,quality});gray=prepared.gray;const model=prepared.model;if(!assets[String(model)])throw new EngineError('MODEL_UNAVAILABLE',`Estimated quality ${model} has no installed Noiseprint model. Choose 51–100 or 101.`);statistics.clear();
-     residual=await noiseprintSurface(gray,model,hints);pool.clear();display=await compositeNoiseDisplay(residual.noise,hints);statistics.clear();lease=budget.reserve(16384);
-     item={key,refs:1,lease,banks:[gray,residual.noise,display],session:()=>session,getTemporarySession,data:{width,height,segmented:true,gray:readonly(gray),noise:readonly(residual.noise),noise_rgb:readonly(display),model,...(prepared.curve?{curve:prepared.curve}:{}),metadata:{method:'noiseprint',quality:model,automatic:quality===0,coordinateSpace:'source-pixels',nativeOverlap:34,memorySubdivisions:residual.subdivisions,segmented:true}},provenance:{originalSourceSha256:image.sha256??null,sourceSurfaceIdentity:id+'/'+revision,modelSha256:assets[String(model)].sha256,checkpointSha256:assets[String(model)].checkpointSha256,statisticsSourceSha256:statistics.runtime.sourceSha256,qualification:'native segmented statistics; dimension-specific proofs required'},execution:{noiseprint:residual.executions,noiseprintWorkers:residual.workers,noiseprintStep:residual.step}};
+     const backend=await resolveCompositeBackend(options.backend??'auto',signal);
+     await clearCache();const hints={budget,statistics,pool,profile,getTemporarySession,signal,onProgress:options.onProgress,backend,storage};
+     const prepared=await compositeSourceGray(image.surface,{...hints,quality,stage});gray=prepared.gray;const model=prepared.model;if(!assets[String(model)])throw new EngineError('MODEL_UNAVAILABLE',`Estimated quality ${model} has no installed Noiseprint model. Choose 51–100 or 101.`);
+     if(!retainPreparation(gray,model,hints))statistics.clear();
+     residual=await noiseprintSurface(gray,model,hints);pool.clear();display=await compositeNoiseDisplay(residual.noise,{...hints,stage});if(stage!=='map')statistics.clear();lease=budget.reserve(16384);
+     item={key,refs:1,lease,banks:[gray,residual.noise,display],session:()=>session,getTemporarySession,data:{width,height,segmented:true,gray:readonly(gray),noise:readonly(residual.noise),noise_rgb:readonly(display),model,...(prepared.curve?{curve:prepared.curve}:{}),metadata:{method:'noiseprint',quality:model,automatic:quality===0,coordinateSpace:'source-pixels',nativeOverlap:34,memorySubdivisions:residual.subdivisions,segmented:true}},provenance:{originalSourceSha256:image.sha256??null,sourceSurfaceIdentity:id+'/'+revision,modelSha256:assets[String(model)].sha256,checkpointSha256:assets[String(model)].checkpointSha256,statisticsSourceSha256:statistics.runtime.sourceSha256,qualification:'native segmented statistics; dimension-specific proofs required'},execution:{noiseprint:residual.executions,noiseprintWorkers:residual.workers,noiseprintStep:residual.step,noiseprintRecovery:residual.recovery}};
      gray=null;residual=null;display=null;lease=null;cached=item;item.refs++;
     }
     let mapError;
@@ -49,7 +51,7 @@ export function createCompositeSegmentedAnalyzer({assets,pool,statistics,profile
     }
     checkAbort(signal);return acquire(item,stage,hit,mapError,image);
    }finally{
-    try{await gray?.dispose();await residual?.noise.dispose();await display?.dispose();lease?.();if(item)await unpin(item);else await session?.dispose();}finally{active=null;activeDone=null;finishActive();options.signal?.removeEventListener('abort',abort);}
+    try{if(statistics.worker&&!statistics.busy)statistics.clear();await gray?.dispose();await residual?.noise.dispose();await display?.dispose();lease?.();if(item)await unpin(item);else await session?.dispose();}finally{active=null;activeDone=null;finishActive();options.signal?.removeEventListener('abort',abort);}
    }
   },clearCache,dispose(){if(disposed)return Promise.resolve();if(disposal)return disposal;closing=true;active?.abort();const task=(async()=>{await activeDone;await clearCache();disposed=true;})();disposal=task.finally(()=>{disposal=null;});return disposal;}
  };

@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {copyFitHeap} from './copy-heap.js';
 import {roundEven,nativeTraceCircle,traceCircleScale,clipTraceLineToCircles} from './copy-draw-geometry.js';
 export {roundEven} from './copy-draw-geometry.js';
 import {allocateWasmMemory,copyTypedArray,wasmAllocationFailure} from './allocation.js';
@@ -118,13 +119,13 @@ export async function createGeometryKernel({signal,reserveMemory,heapBytes=256*1
   };
 }
 
-export async function verifyCopyGeometry(points,pairs,groups,{model='Similarity',threshold=3,minimum=6,reflection=false,signal,onProgress,reserveMemory,kernel=null,boundedCooperation=false}={}){
+export async function verifyCopyGeometry(points,pairs,groups,{model='Similarity',threshold=3,minimum=6,reflection=false,signal,onProgress,reserveMemory,budget,kernel=null,boundedCooperation=false}={}){
   requireValue(COPY_GEOMETRY_MODELS.includes(model)&&Number.isFinite(threshold)&&threshold>0&&Number.isSafeInteger(minimum)&&minimum>=4,'Invalid geometric verification settings.');
   requireValue(typeof reserveMemory==='function','Copy geometry requires shared memory admission.');
   requireValue((points instanceof Float32Array||points instanceof Float64Array)&&points.length%7===0&&pairs instanceof Float64Array&&pairs.length%4===0,'Invalid copy geometry points or pairs.');
   checkAbort(signal);if(model==='None')return {groups,models:[],hypotheses:0};
   reserveMemory(pairs.length/4*256+4096);
-  const own=!kernel;if(own)kernel=await createGeometryKernel({signal,reserveMemory});
+  const own=!kernel;if(own)kernel=await createGeometryKernel({signal,reserveMemory,heapBytes:copyFitHeap(budget,pairs.length/4)});
   // Keep the same hypothesis/order and abort checks, but batch tiny native fits
   // before a control-message task; a clamped timer per fit can dominate work.
   const cooperate=boundedCooperation?createCooperator(signal):()=>controlCheckpoint(signal);
@@ -162,9 +163,9 @@ export function filterSiftModels(groups,models){
   });return {groups:accepted,models:fitted};
 }
 
-export async function rejectSelfCopies(points,pairs,groups,models,minimum,{signal,reserveMemory,kernel=null}={}){
+export async function rejectSelfCopies(points,pairs,groups,models,minimum,{signal,reserveMemory,budget,kernel=null}={}){
   requireValue(typeof reserveMemory==='function','Overlap filtering requires shared memory admission.');
-  reserveMemory(pairs.length/4*128+4096);const own=!kernel;if(own)kernel=await createGeometryKernel({signal,reserveMemory});
+  reserveMemory(pairs.length/4*128+4096);const own=!kernel;if(own)kernel=await createGeometryKernel({signal,reserveMemory,heapBytes:copyFitHeap(budget,pairs.length/4)});
   const accepted=[],fitted=[],rejected=[];
   try{for(let i=0;i<groups.length;i++){
     await controlCheckpoint(signal);const group=groups[i],{a,b}=biomeSides(points,pairs,group),ratio=kernel.overlap(a,b),record={candidate_biome:i,overlap_fraction:ratio,pair_indices:Array.from(group)};

@@ -52,7 +52,7 @@ export async function loadSegmentedJpeg(blob,{budget,signal,onProgress,temporary
    fits=n*3+decodeAllowance<=budget.limit-budget.retained-budget.active;
   if(!fits)await ensureTemporarySession({signal});
   store=await createSegmentedBytes(n*3,{budget,storage:fits?'memory':'temporary',temporarySession:session,signal});
-  const started=performance.now(),decode=paged?await decodePagedJpegRows(source,header,store,{budget,signal,getTemporarySession:()=>ensureTemporarySession({signal}),onProgress}):await decodeJpegRows(source,header,store,{budget,signal,onProgress:f=>onProgress?.({phase:'decode',fraction:f})}),decodeMs=performance.now()-started;
+  const started=performance.now(),decode=paged?await decodePagedJpegRows(source,header,store,{budget,signal,getTemporarySession:()=>ensureTemporarySession({signal}),onProgress}):await decodeJpegRows(source,header,store,{directRaster:true,budget,signal,onProgress:f=>onProgress?.({phase:'decode',fraction:f})}),decodeMs=performance.now()-started;
   checkAbort(signal);
   surface=createRgbSurface(store,{width:header.sourceWidth,height:header.sourceHeight,orientation:header.orientation,budget});
   const oriented=await prepareOrientedSourceCache(surface,{budget,temporarySession:session,signal,onProgress});surface=oriented.surface;
@@ -92,7 +92,7 @@ export async function loadSegmentedPng(blob,{header,animationDetected=false,budg
   if(needsPngColorDisplay8(header))colorDisplay=await createPngColorDisplay8(header,{budget,signal,backend:colorBackend});
   const n=header.sourceWidth*header.sourceHeight,plan=pngStreamPlan(header.sourceWidth,header.sourceHeight),fits=n*3+plan.workingBytes+2*1024**2<=budget.limit-budget.retained-budget.active;
   if(!fits)await ensureTemporarySession({signal});store=await createSegmentedBytes(n*3,{budget,storage:fits?'memory':'temporary',temporarySession:session,signal});
-  const started=performance.now(),decode=await decodePngRows(source,header,store,{budget,signal,...(colorDisplay?{transformBand:bytes=>colorDisplay.convertInPlace(bytes)}:{}),onProgress:f=>onProgress?.({phase:'decode',fraction:f})}),decodeMs=performance.now()-started;
+  const started=performance.now(),decode=await decodePngRows(source,header,store,{directRaster:!colorDisplay&&header.interlace===0,budget,signal,...(colorDisplay?{transformBand:bytes=>colorDisplay.convertInPlace(bytes)}:{}),onProgress:f=>onProgress?.({phase:'decode',fraction:f})}),decodeMs=performance.now()-started;
   if(colorDisplay){colorProvenance=colorDisplay.provenance();await colorDisplay.dispose();colorDisplay=null;}
   checkAbort(signal);
   // decodePngRows has flushed RGB and retired its last encoded read in finally.

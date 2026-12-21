@@ -1,0 +1,17 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "night",
+  "target": "chromium",
+  "select": {"sizes": [1], "tiers": ["core"], "kinds": ["analysis"], "onePerConfig": true},
+  "modes": ["auto"],
+  "schedule": {
+    "timezone": "Europe/Paris",
+    "windows": [{"days": ["mon","tue","wed","thu","fri","sat","sun"], "start": "23:00", "end": "07:00"}]
+  },
+  "limits": {
+    "caseSeconds": 2400, "sessionSeconds": 10800, "startupSeconds": 90,
+    "reserveSeconds": 90, "minFreeMiB": 3072, "attempts": 2, "jobsPerSession": 8
+  },
+  "overrides": {"file.digest": {"caseSeconds": 120}, "file.hex": {"caseSeconds": 60}},
+  "requirements": {"axes": ["functional","cleanup"]}
+}

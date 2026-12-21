@@ -28,6 +28,7 @@ const codes={
  CANCELLED:['Calcul annulé.','Calculation cancelled.'],
  MEMORY_LIMIT:['La mémoire disponible ne suffit pas pour cette étape.','Available memory is insufficient for this step.'],
  MEMORY_ALLOCATION:['Le navigateur a refusé une allocation de mémoire.','The browser refused a memory allocation.'],
+ GPU_UNAVAILABLE:['WebGPU est indisponible dans ce navigateur. Vérifiez que l’accélération graphique est activée, puis relancez le calcul.','WebGPU is unavailable in this browser. Check that graphics acceleration is enabled, then run the calculation again.'],
  GPU_OUT_OF_MEMORY:['La mémoire graphique disponible ne suffit pas.','Available graphics memory is insufficient.'],
  UNSUPPORTED_BACKEND:['Ce mode de calcul n’est pas disponible pour cet outil. Choisissez Automatique ou CPU.','This computation mode is unavailable for this tool. Choose Automatic or CPU.'],
  METHOD_DIMENSIONS_UNQUALIFIED:['Cette version expérimentale nécessite une image ou un rectangle de 512 × 512 pixels. Aucune réduction automatique n’est appliquée.','This experimental version requires a 512 × 512 image or rectangle. No automatic downscale is applied.'],

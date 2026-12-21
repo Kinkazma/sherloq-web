@@ -58,19 +58,25 @@ export class SparseFeatureEngine{
    const largest=jobs.reduce((n,j)=>Math.max(n,j.rectangle.width*j.rectangle.height*(family==='SIFT-G2NN'?j.scale*j.scale:1)),0);
    if(family.startsWith('SIFT')&&largest*180>Math.min(512*MiB,this.budget.limit*.6))return await paged.extractPlan(image,plan,zoneCount,{family,limit,independent,reflected,backend,storageContext,checkpointKey,signal,onProgress});
    if(family==='AKAZE'&&largest*180>Math.min(512*MiB,this.budget.limit*.6))return await this.pagedAkaze.extract(image,{limit,regions,excluded,storageContext,signal,onProgress});
-   admit(16*MiB+jobs.length*1024);
+   const batch=sparseWasmBatches.get(signal),stageBytes=16*MiB+jobs.length*1024;
+   const shared=batch?.budget===this.budget?batch:null;
+   if(shared)releases.push(shared.enter(stageBytes));else admit(stageBytes);
+   const read=(pin,load)=>shared?shared.read(pin,load):load();
+   const wasm=await read(SPARSE_EXTRACT_WASM,async()=>{
    const response=await fetch(new URL('../vendor/sparse-extract/sparse-extract.wasm',import.meta.url),{signal});if(!response.ok)throw new EngineError('CODEC_UNAVAILABLE','Feature kernel could not load.');
    const reader=response.body.getReader(),parts=[];let bytes=0;
    try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>SPARSE_EXTRACT_WASM.bytes)throw new EngineError('ASSET_INTEGRITY','Feature kernel size mismatch.');parts.push(value);}}finally{await reader.cancel();}
    const wasm=new Uint8Array(bytes);let at=0;for(const part of parts){wasm.set(part,at);at+=part.length;}
    const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',wasm)),x=>x.toString(16).padStart(2,'0')).join('');
    if(bytes!==SPARSE_EXTRACT_WASM.bytes||sha!==SPARSE_EXTRACT_WASM.sha256)throw new EngineError('ASSET_INTEGRITY','Feature kernel identity mismatch.');
+   return wasm;
+   });
    let optimizedWasm=null;const arithmeticModes=new Set(),precisionFallbacks=[];
    // Keep the verified original bytes for the exact reference fallback. Only
    // ordinary AKAZE and SIFT use equivalent independent SIMD lanes. The SIFT
    // coefficients, row/column tap order and reference resource stay unchanged.
    if(['AKAZE','SIFT','SIFT-G2NN'].includes(family)&&this.profile.cpuKernel!=='reference'){
-    try{admit(SPARSE_EXTRACT_SIMD_WASM.bytes*3);optimizedWasm=await fetchM3Asset(new URL('../vendor/sparse-extract-simd/sparse-extract.wasm',import.meta.url),SPARSE_EXTRACT_SIMD_WASM,signal);
+    try{admit(SPARSE_EXTRACT_SIMD_WASM.bytes*3);optimizedWasm=await read(SPARSE_EXTRACT_SIMD_WASM,()=>fetchM3Asset(new URL('../vendor/sparse-extract-simd/sparse-extract.wasm',import.meta.url),SPARSE_EXTRACT_SIMD_WASM,signal));
      if(!WebAssembly.validate(optimizedWasm)){optimizedWasm=null;precisionFallbacks.push({code:'SIMD_UNAVAILABLE',message:'Original scalar feature extraction retained'});}
     }catch(error){checkAbort(signal);if(error.code==='ASSET_INTEGRITY')throw error;optimizedWasm=null;precisionFallbacks.push({code:error.code??'SIMD_UNAVAILABLE',message:'Optional exact SIMD feature extraction unavailable; original scalar retained'});}
    }
@@ -131,4 +137,62 @@ export class SparseFeatureEngine{
    return {points,descriptors,members,zoneCount,descriptorSize,totalFeatures,release(){if(!released){released=true;freeResult();}},metadata:{family,opencv:'4.11.0',featurePolicy:perRegion?'independent_roi_v2':'global',reflectedPixels:reflected,workers:maxWorkers,peakWorkerHeapBytes:peakHeapBytes,executions,retries,recovery,preflightExecutions:0,inputLayout:'source-rows-gray',...(['AKAZE','SIFT','SIFT-G2NN'].includes(family)?{arithmeticModes:[...arithmeticModes],precisionFallbacks}:{}),qualification:['ORB','AKAZE','BRISK'].includes(family)?'native-point-descriptor-bytes-qualified':'native arithmetic differences unresolved'}};
   }catch(error){hasPrimary=true;primary=error;throw error;}finally{signal?.removeEventListener('abort',abort);this.stop();try{if(['SIFT','SIFT-G2NN'].includes(family))await classicSiftRetireAll([...releases,...freeOutputs.slice(0,returned?-1:undefined)].map(f=>()=>f()));else{releases.forEach(f=>f());freeOutputs.slice(0,returned?-1:undefined).forEach(f=>f());}}catch(cleanup){if(hasPrimary)attachClassicSiftCleanup(primary,cleanup);else throw cleanup;}finally{this.running=false;finish();}}
  }
+}
+
+// Le signal combiné est propre à une extraction stricte et commun à ses voies.
+// Le worker reçoit toujours sa copie structurée. Aucun transfert des originaux.
+const sparseWasmBatches=new WeakMap();
+export function shareSparseWasm(signal,budget){
+ const entries=new Map();
+ let users=0,idle;
+ function clear(){
+  if(users)return;
+  for(const entry of entries.values()){
+   const released=entry.backing?.();
+   if(released)budget.notifyBackingRelease?.('array-buffer',released);
+  }
+  entries.clear();idle?.();idle=null;
+ }
+ const unregister=budget.registerReclaimer?.(clear,{owner:'sift',label:'sparse-wasm',allocationKind:'array-buffer'});
+ sparseWasmBatches.set(signal,{
+  budget,
+  enter(bytes){
+   // Chaque appel garde exactement l'admission d'origine de 16 Mio au moins.
+   // Le premier emprunt absorbe le crédit inactif, sans réservation en double.
+   const previous=idle;
+   let free;
+   users++;
+   try{free=budget.reserve(bytes-(previous?.bytes??0));}
+   catch(error){users--;clear();throw error;}
+   idle=null;
+   for(const e of entries.values())e.backing?.setReclaimable(false);
+   return ()=>{
+    if(!free)return;
+    if(--users===0){
+     let size=0;
+     for(const e of entries.values())size+=e.bytes;
+     if(size&&size<=free.bytes&&free.split&&unregister&&!signal.aborted&&!budget.recovering&&
+        !budget.isBackingUnderPressure?.('array-buffer')){
+      idle=free.split(size);
+      for(const e of entries.values())e.backing?.setReclaimable(true);
+     }else clear();
+    }
+    previous?.();free();free=null;
+   };
+  },
+  read(pin,load){
+   const key=pin.sha256;
+   if(entries.has(key))return entries.get(key).pending;
+   const entry={bytes:pin.bytes};
+   entry.pending=load().then(data=>{
+    checkAbort(signal);
+    entry.backing=budget.registerBacking?.('array-buffer',data.byteLength,
+      {owner:'sift',label:'sparse-wasm',identity:data.buffer});
+    return data;
+   }).catch(error=>{entries.delete(key);throw error;});
+   entries.set(key,entry);
+   return entry.pending;
+  }
+ });
+ return ()=>{sparseWasmBatches.delete(signal);unregister?.();clear();};
 }

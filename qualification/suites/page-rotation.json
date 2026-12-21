@@ -1,0 +1,7 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "page-rotation",
+  "steps": [
+    {"id": "variantes", "profile": "rotation"}
+  ]
+}

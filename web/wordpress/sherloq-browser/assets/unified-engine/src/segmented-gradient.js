@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.33.1";
+import "../../runtime-context.js?v=0.33.3";
 import {createPixelStoreCache} from './pixel-store-cache.js';import {WaveletStripPool} from './wavelet-strip-pool.js';
 import {EngineError,requireValue,checkAbort,controlCheckpoint,createCooperator,normalizeResourceError} from './errors.js';
 import {createSegmentedBytes} from './segmented-bytes.js';import {createRgbSurface} from './rgb-surface.js';import {equalizeHistogramLut} from './pixel-utils.js';
@@ -26,7 +26,7 @@ export function gradientToneLut(histogram,n,p){
 // Derivatives are stored before global maxima, lengths or histograms are used.
 export async function segmentedGradient(image,p,{budget,signal,onProgress,rowsPerBlock,cacheKey,maxWorkers=1,backend='auto',cpuKernel='auto'}={}){
  p=gradientParams(p);const method=p.method,cooperate=createCooperator(signal);
- if(isGradientField(p))return gradientFieldSurface(image,p,{budget,signal,onProgress,rowsPerBlock,cacheKey,backend});
+ if(isGradientField(p))return gradientFieldSurface(image,p,{budget,signal,onProgress,rowsPerBlock,cacheKey,backend,simdGradient:cpuKernel==='auto'||cpuKernel==='single'});
  requireValue(['cpu','auto','webgpu'].includes(backend),'Unknown gradient backend.');
  if(backend==='webgpu'&&cpuKernel!=='reference'&&method!=='sobel')throw new EngineError('UNSUPPORTED_BACKEND','Krawetz direction retains its qualified native CPU trigonometry.');
  if(backend==='webgpu'&&cpuKernel!=='reference'&&!globalThis.navigator?.gpu)throw new EngineError('GPU_UNAVAILABLE','Native gradient WebGPU rendering is unavailable.');

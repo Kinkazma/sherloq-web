@@ -1,0 +1,9 @@
+# The runner and the selectors are identified by their exact bytes on every OS.
+*.py text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.example text eol=lf

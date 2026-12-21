@@ -2,10 +2,37 @@ import {requireValue,checkAbort} from './errors.js';
 /** Full-resolution DnCNN over source windows; all 17 convolution halos and
  * global bias positions are preserved on both axes. The destination is an
  * owned, lossless float32 tensor store, not a tile-local detector result. */
-export async function noiseprintPlusSurface(surface,target,{budget,pool,signal,onProgress,backend='auto'}={}){
+export async function noiseprintPlusSurface(surface,target,{budget,pool,signal,onProgress,backend='auto',reuseIdleWorkers=false}={}){
  const {width,height}=surface.descriptor;requireValue(target.width===width&&target.height===height&&target.channels===1,'Noiseprint++ target shape differs from source.');
- const available=Math.max(0,budget.limit-budget.total()),perWorker=Math.max(32*1024**2,Math.min(128*1024**2,Math.floor(available/Math.max(1,pool.profile.maxWorkers)/3))),step=Math.max(32,Math.floor(Math.sqrt(perWorker/800))-34),jobs=[],executions=[];
+ // Geometry only. Idle workers still own their full reservation. The
+ // regular pool checks every allocation and may reclaim idle workers.
+ let reusable=0;
+ if(reuseIdleWorkers&&pool.slots.length&&!pool.slots.some(s=>s.busy||s.retiring)){
+   for(const s of pool.slots){
+     if(s.name==='noiseprint-plus'&&s.provider==='webgpu')reusable+=s.bytes;
+   }
+   // First-fit admission must not assign a large workspace to a small
+   // border tile if a smaller compatible worker is already available.
+   pool.slots.sort((a,b)=>a.workspaceCap-b.workspaceCap);
+ }
+ const available=Math.max(0,budget.limit-budget.total()+reusable),
+   trackedTablet=budget.v3Measured===true&&backend!=='wasm',
+   // Geometry targets the lanes that can actually run. Per lane keep
+   // the existing three workspace shares plus the worker's fixed heap,
+   // halo allowance, allocation rounding and the model copies.
+   laneBytes=(3*128+64+2*16+16+4)*1024**2+5*(pool.assets?.['noiseprint-plus']?.bytes??0),
+   widthHint=trackedTablet?Math.max(1,Math.min(pool.profile.maxWorkers,Math.floor(available/laneBytes))):pool.profile.maxWorkers,perWorker=Math.max(32*1024**2,Math.min(128*1024**2,Math.floor(available/Math.max(1,widthHint)/3))),step=Math.max(32,Math.floor(Math.sqrt(perWorker/800))-34),jobs=[],executions=[];
  for(let y=0;y<height;y+=step)for(let x=0;x<width;x+=step)jobs.push({x,y,width:Math.min(step,width-x),height:Math.min(step,height-y)});
+ let lanes=pool.profile.maxWorkers;
+ // The single-photo V3 GPU route couples each lane to a separate device
+ // and a full model. Fit the largest halo first so a border never forces
+ // that lane to replace a smaller worker. No change to tile geometry.
+ if(trackedTablet||(reuseIdleWorkers&&backend!=='wasm'&&budget.limit<=2*1024**3)){
+   lanes=trackedTablet?widthHint:Math.min(lanes,available<=1024**3?1:2);
+   const area=r=>(Math.min(width,r.x+r.width+17)-Math.max(0,r.x-17))*
+                 (Math.min(height,r.y+r.height+17)-Math.max(0,r.y-17));
+   jobs.sort((a,b)=>area(b)-area(a));
+ }
  const controller=new AbortController(),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();let next=0,completed=0;
  async function compute(rect){
   checkAbort(controller.signal);const {x,y,width:w,height:h}=rect,x0=Math.max(0,x-17),y0=Math.max(0,y-17),x1=Math.min(width,x+w+17),y1=Math.min(height,y+h+17),tw=x1-x0,th=y1-y0,n=tw*th;let part,lease,output,coreLease;
@@ -20,5 +47,5 @@ export async function noiseprintPlusSurface(surface,target,{budget,pool,signal,o
    if(w>=h&&w>1){const cut=Math.floor(w/2);await compute({...rect,width:cut});await compute({...rect,x:x+cut,width:w-cut});}else{const cut=Math.floor(h/2);await compute({...rect,height:cut});await compute({...rect,y:y+cut,height:h-cut});}
   }finally{coreLease?.();output?.release();lease?.();await part?.release();}
  }
- try{const outcomes=await Promise.allSettled(Array.from({length:Math.min(jobs.length,pool.profile.maxWorkers)},async()=>{while(next<jobs.length){try{await compute(jobs[next++]);}catch(e){controller.abort();throw e;}}}));const failure=outcomes.find(x=>x.status==='rejected');if(failure)throw failure.reason;checkAbort(signal);await target.flush();return {executions};}finally{signal?.removeEventListener('abort',abort);}
+ try{const outcomes=await Promise.allSettled(Array.from({length:Math.min(jobs.length,lanes)},async()=>{while(next<jobs.length){try{await compute(jobs[next++]);}catch(e){controller.abort();throw e;}}}));const failure=outcomes.find(x=>x.status==='rejected');if(failure)throw failure.reason;checkAbort(signal);await target.flush();return {executions};}finally{signal?.removeEventListener('abort',abort);}
 }

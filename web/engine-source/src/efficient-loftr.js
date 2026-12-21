@@ -1,3 +1,4 @@
+import {copyFitHeap} from './copy-heap.js';
 import {createNeuralWindowEfficientPool} from './neural-window-efficient-pool.js';
 import {neuralWindowBridgeAvailable} from './neural-window-engine-link.js';
 import {neuralWindowDomainIdentity} from './neural-window-domain-identity.js';
@@ -138,7 +139,7 @@ export class EfficientLoFtrEngine{
    const groups=await pairedBiomes(keptPoints,keptPairs,p.tolerance,{signal,reserveMemory:admit,pairSearchRegions:keptOwners,onProgress:f=>report('eloftr-grouping',.77+.07*f)});
    let fitted={groups,models:[]},rejected=[];
    if(groups.length){
-    if(p.model!=='None'||cropsOverlap(crops[0],crops[1]))kernel=await createGeometryKernel({signal,reserveMemory:admit});
+    if(p.model!=='None'||cropsOverlap(crops[0],crops[1]))kernel=await createGeometryKernel({signal,reserveMemory:admit,heapBytes:copyFitHeap(this.budget,keptPairs.length/4)});
     fitted=await verifyCopyGeometry(keptPoints,keptPairs,groups,{model:p.model,threshold:p.geometricThreshold,minimum:p.geometricMinimum,reflection:p.reflections,signal,reserveMemory:admit,kernel,onProgress:f=>report('eloftr-geometry',.84+.1*f)});
     if(cropsOverlap(crops[0],crops[1])){const accepted=await rejectSelfCopies(keptPoints,keptPairs,fitted.groups,fitted.models,p.minimum,{signal,reserveMemory:admit,kernel});fitted=accepted;rejected=accepted.rejected;}
    }

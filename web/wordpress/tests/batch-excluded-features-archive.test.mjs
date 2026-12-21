@@ -5,7 +5,7 @@ import {batchArchive} from '../sherloq-browser/assets/batch-export.js';
 import {readBatchZip,writeBatchZip} from '../sherloq-browser/assets/batch-zip.js';
 import {automaticAnalysisPlan} from '../../engine-source/src/automatic-analysis-plan.js';
 
-const hash='a'.repeat(64),sourceSha256='b'.repeat(64),id='image-'+hash.slice(0,24),blob=new Blob(['source'],{type:'image/png'});
+const hash='a'.repeat(64),sourceSha256='41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d',id='image-'+hash.slice(0,24),blob=new Blob(['source'],{type:'image/png'});
 const excluded=[{id:'ai.clones.d2prl',title:'D2PRL — désinstallé',operation:'ai.clones.d2prl',state:'feature-uninstalled',scientificResult:false},{id:'m2.forgeryscope',operation:'m2.forgeryscope',state:'feature-uninstalled',context:'automatic',scientificResult:false}];
 const requests=['m2.forgeryscope','ai.clones.d2prl','m2.forgeryscope'];
 function model(){return {engine:{version:'pinned',commit:'fixed'},configuration:{recipes:[{id:'automatic',operation:'analysis.clones',params:{excludedFeatures:requests}}]},excludedFeatures:structuredClone(excluded),studies:[{id:'study',kind:'image',name:'source.png',blob,errors:[]}],images:[{id,hash,sourceSha256,width:8,height:8,name:'source.png',blob,thumbnail:blob,encoding:'original',family:'microscopy',selected:true,state:'ready',runs:[],occurrences:[{studyId:'study',page:null}],preparation:{sourceSha256,width:8,height:8,fingerprint:'c'.repeat(64),regions:[{x0:0,y0:0,x1:8,y1:8}],excluded:[[[1,1],[2,1],[2,2],[1,2]]]}}],artifacts:new Map(),errors:[],importedBatchContexts:[{id:'previous-run',engine:{version:'older'},configuration:{recipes:[{operation:'analysis.complete',params:{excludedFeatures:requests}}]},excludedFeatures:[excluded[0]]}]};}

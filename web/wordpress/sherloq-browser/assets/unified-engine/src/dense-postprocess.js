@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {createPagedDetailSampler} from './dense-paged-detail.js';
 import {pagedGuideLabels} from './dense-paged-regions.js';
 import {requireValue,checkAbort,controlCheckpoint} from './errors.js';
@@ -37,7 +37,34 @@ export async function verifyDenseEvidence(evidence,image,{budget,geometry,model=
  const cpu=async(name,execute)=>{const child=budget.beginOperation?.({owner:'patchmatch',id:'dense-geometry/'+name,parent:operation});try{return await scheduler.run({cpu:1,signal,resourceOwner:'patchmatch',operation:child,label:'dense-geometry/'+name},async()=>{const result=await execute();child?.commit();return result;});}finally{child?.release();}};
  try{
   packed=await cpu('correspondences',()=>packDenseCorrespondences(evidence,image,{budget,signal}));
-  if(model!=='None')kernel=await cpu('kernel',()=>geometry.createGeometryKernel({signal,reserveMemory}));
+  if(model!=='None'){
+    const settings={signal,reserveMemory};
+    // Keep the native heap maximum whenever the budget admits it. The
+    // packed groups, JS fit workspace and current output coexist.
+    let pairs=0,held=0,concurrent=0;
+    for(const pass of packed.passes){
+      const n=pass.pairs.length/4;
+      pairs=Math.max(pairs,n);
+      held+=n*256+4096;
+      concurrent=Math.max(concurrent,held+n*(1024+256)+pass.points.length/7*8+8192);
+    }
+    const MiB=1024**2,normal=264*MiB+concurrent;
+    let room=typeof budget.total==='function'?budget.limit-budget.total():Infinity;
+    if(room<normal&&budget.limit>=normal&&budget.room){
+      try{budget.room(normal);}catch(e){if(e?.code!=='MEMORY_LIMIT')throw e;}
+      room=budget.limit-budget.total();
+    }
+    if(room<normal){
+      // The growth allowance is an estimate. Every allocation still goes
+      // through the normal owner, including the minimum native 16 MiB.
+      const target=16*MiB+Math.ceil((pairs*256+72)/65536)*65536;
+      const capacity=Math.floor((room-8*MiB-concurrent)/65536)*65536;
+      settings.heapBytes=Math.max(16*MiB,Math.min(256*MiB,target,capacity));
+      onProgress?.({phase:'dense-geometry-heap',pairs,heapBytes:settings.heapBytes,
+        availableBytes:room,concurrentBytes:concurrent});
+    }
+    kernel=await cpu('kernel',()=>geometry.createGeometryKernel(settings));
+   }
   const needsDetail=model!=='None'&&packed.passes.some(p=>p.pass.requireDetail);
   const needsGuides=model!=='None'&&evidence.profile.passes.some(p=>p.stage==='mirror')&&!evidence.params.compare&&evidence.params.guides.length;
   if(needsDetail||needsGuides)await cpu('detail-preparation',async()=>{if(image.surface){if(needsDetail){sampler=await (detailSamplerFactory??createPagedDetailSampler)(image,{budget,signal});detail=sampler.detail;}}else{reserveMemory(48*1024**2+image.width*image.height*32);preparation=await createDenseRegions();checkAbort(signal);if(needsDetail){detail=preparation.detail(image);sampler=preparation.sampler(detail);}}});

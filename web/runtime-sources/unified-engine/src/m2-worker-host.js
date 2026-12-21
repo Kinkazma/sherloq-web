@@ -10,7 +10,7 @@ import {Budget} from './cache.js';
 import {jpegCodec} from './jpeg.js';
 import {loadM2SegmentedOriginal,disposeSegmentedImage} from './image-sources.js';
 import {createM2NpzStream} from './m2-npz-stream.js';
-import {resolveComputeProfile} from './profiles.js';
+import {resolveComputeProfile,workerAllowance} from './profiles.js';
 import {EngineError,requireValue,checkAbort,serializeEngineError} from './errors.js';
 import {createForgeryscopeAnalyzer} from './forgeryscope-analyzer.js';
 import {createTruforSourceRegionRouter} from './trufor-source-region-router.js';
@@ -34,7 +34,7 @@ async function retireM2Owners(actions,options={}){
 /** One shared budget across M2 families. Numeric arrays stay in the host worker. */
 export function createM2WorkerHost({post,loadFactory=async url=>(await import(url)).default,analyzerFactories={},loadOriginal=loadM2SegmentedOriginal}={}){
  let config,budget,profile,disposed=false,closing=false,next=1,codecBytes=0;const externalMemory=new Map(),analyzers=new Map(),pending=new Map(),results=new Map(),exports=new Map(),operations=new Set(),cfaSourceRetirements=new Set();
- const memory=()=>({...budget.snapshot(),residentCodecBytes:codecBytes});
+ const memory=()=>({...budget.snapshot(),residentCodecBytes:codecBytes,...(retirementFailures?{retirementFailures,retirementDetailsOmitted:retirementFailures-refused.size}:{})});
  function alive(operation){if(disposed||closing&&!['dispose','memory'].includes(operation))throw new EngineError('DISPOSED','M2 worker host disposed.');requireValue(budget,'Initialize the M2 host first.');}
  async function analyzer(method){
   if(analyzers.has(method))return analyzers.get(method);requireValue(config.methods[method],'M2 method is not configured.');
@@ -49,8 +49,76 @@ export function createM2WorkerHost({post,loadFactory=async url=>(await import(ur
   const task=(async()=>{if(!r.valueReleased){await r.value.release();r.valueReleased=true;}if(!r.imageReleased){await r.imageLease();r.imageReleased=true;}if(!r.metadataReleased){await r.metadataLease();r.metadataReleased=true;}r.retired=true;if(results.get(r.id)===r)results.delete(r.id);})();
   r.retiring=task.finally(()=>{r.retiring=null;});return r.retiring;
  }
- async function unpin(r){if(--r.references===0){if(resultRetirementOwner(r))await retireCfaResult(r);else try{await r.value.release();}finally{try{await r.imageLease();}finally{r.metadataLease();}}}}
- async function releaseResult(id){const r=results.get(id);if(!r)return;if(!resultRetirementOwner(r)){results.delete(id);await unpin(r);return;}if(!r.releaseRequested){r.releaseRequested=true;r.references--;}if(r.references===0)await retireCfaResult(r);}
+// A callback that threw may already have returned its credit. Only owners
+ // with an explicit retirement protocol can safely retry individual stages.
+ const refused=new Map(),expired={result:0,export:0};
+ let retirementFailures=0;
+ function remember(id,kind,error){
+  const info=serializeEngineError(error,'M2_WORKER');
+  retirementFailures++;
+  if(refused.size>=32){
+   const [key,old]=refused.entries().next().value;
+   expired[old.kind]=Math.max(expired[old.kind],key);
+   refused.delete(key);
+  }
+  refused.set(id,{kind,code:info.code,message:String(info.message).slice(0,320)});
+ }
+ function priorRefusal(id,kind){
+  const failed=refused.get(id);
+  if(failed?.kind===kind)throw new EngineError(failed.code,failed.message,
+   {details:{retirement:kind,repeat:true}});
+  if(Number.isSafeInteger(id)&&id>0&&id<=expired[kind])
+   throw new EngineError('RELEASE_HISTORY_EXPIRED','No retained receipt for this earlier release.');
+ }
+ // Irreversible releases discard their payload and remember a bounded
+ // refusal. Drain the other owners, then propagate that refusal on every
+ // graceful close. Owners supporting retries stay in their respective map.
+ async function drainPublished(records,release){
+  let blocked;
+  for(const key of [...records.keys()]){
+   try{await release(key);}
+   catch(error){
+    if(records.has(key)||!refused.has(key))blocked??={error};
+   }
+  }
+  if(blocked)throw blocked.error;
+ }
+ function checkCloseReceipt(){
+  if(refused.size){
+   const [key,record]=refused.entries().next().value;
+   priorRefusal(key,record.kind);
+  }
+ }
+
+ function retireOnce(records,kind,owner,actions){
+  if(owner.retiring)return owner.retiring;
+  // Publish the shared completion before invoking any callback. Drop the
+  // image, stream and tensors on settlement, keeping a short refusal only.
+  owner.retiring=Promise.resolve().then(()=>retireM2Owners(actions)).catch(error=>{
+   remember(owner.id,kind,error);
+   throw error;
+  }).finally(()=>{if(records.get(owner.id)===owner)records.delete(owner.id);});
+  return owner.retiring;
+ }
+ function finishResult(r){
+  return resultRetirementOwner(r)?retireCfaResult(r):
+   retireOnce(results,'result',r,[()=>r.value.release(),()=>r.imageLease(),()=>r.metadataLease()]);
+ }
+ async function unpin(r){if(--r.references===0)await finishResult(r);}
+ async function releaseResult(id){
+  const r=results.get(id);if(!r)return priorRefusal(id,'result');
+  if(!r.releaseRequested){r.releaseRequested=true;r.references--;}
+  if(r.references===0)await finishResult(r);
+ }
+ function finishExport(e){
+  return exportRetirementOwner(e)?retireCompositeExport(e):retireOnce(exports,'export',e,[()=>e.release()]);
+ }
+ async function unpinExport(e){if(--e.references===0)await finishExport(e);}
+ async function releaseExport(id){
+  const e=exports.get(id);if(!e)return priorRefusal(id,'export');
+  if(!e.releaseRequested){e.releaseRequested=true;e.references--;}
+  if(e.references===0)await finishExport(e);
+ }
  function retainCfaSource({api,value,imageLease,metadataLease}){
   const owner={api,value,imageLease,metadataLease,apiAcknowledged:!api,retiring:null};cfaSourceRetirements.add(owner);return owner;
  }
@@ -70,15 +138,16 @@ export function createM2WorkerHost({post,loadFactory=async url=>(await import(ur
   let streamReleased=false,resultUnpinned=false;
   return{id,references:unpublished?0:1,releaseRequested:unpublished,length:stream.length,read:stream.read,splicebusterNativeOwner:true,async release(){if(!streamReleased){await stream.release();streamReleased=true;}if(!resultUnpinned){resultUnpinned=true;r.references--;}if(r.references===0)await retireCfaResult(r);}};
  }
- async function unpinExport(e){if(--e.references===0)await(exportRetirementOwner(e)?retireCompositeExport(e):e.release());}
- async function releaseExport(id){const e=exports.get(id);if(!e)return;if(!exportRetirementOwner(e)){exports.delete(id);await unpinExport(e);return;}if(!e.releaseRequested){e.releaseRequested=true;e.references--;}if(e.references===0)await retireCompositeExport(e);}
  const send=(id,value,transfer=[])=>post({id,value},transfer);
  const window=(length,offset,count,itemBytes=1)=>{requireValue(Number.isSafeInteger(offset)&&Number.isSafeInteger(count)&&offset>=0&&count>0&&offset+count<=length&&count*itemBytes<=MAX_WINDOW,'Result window exceeds bounds or 4 MiB.');};
  async function handle(message){
   const {id,operation,args={}}=message;let release,finish;const completed=new Promise(resolve=>finish=resolve);operations.add(completed);
   try{
    if(operation==='initialize'){
-    requireValue(!config&&!disposed,'M2 host already initialized.');config=structuredClone(args);profile=resolveComputeProfile(config.computeProfile??'aggressive',config.resourceHints);const limit=config.memoryBudgetBytes??profile.memoryBudgetBytes;requireValue(Number.isSafeInteger(limit)&&limit>0,'Invalid memory budget.');budget=new Budget(limit);send(id,{profile,memory:memory(),windowBytes:MAX_WINDOW});return;
+    requireValue(!config&&!disposed,'M2 host already initialized.');config=structuredClone(args);profile=resolveComputeProfile(config.computeProfile??'aggressive',config.resourceHints,config.memoryBudgetBytes);
+    const limit=profile.workingSet?workerAllowance(profile,config.memoryBudgetBytes):
+      (config.memoryBudgetBytes??profile.memoryBudgetBytes);
+    if(profile.workingSet){config.memoryBudgetBytes=limit;config.resourceHints=profile.hints;}requireValue(Number.isSafeInteger(limit)&&limit>0,'Invalid memory budget.');budget=new Budget(limit);send(id,{profile,memory:memory(),windowBytes:MAX_WINDOW});return;
    }
    alive(operation);
    if(operation==='analyze'||operation==='analyzeBlob'||operation==='analyzeNativeSource'){
@@ -121,15 +190,15 @@ export function createM2WorkerHost({post,loadFactory=async url=>(await import(ur
      information.provenance=value.provenance;const usefulAfter=neuralUsefulExecutionSnapshot(budget);information.metrics={...value.metrics,...(value.execution?{nativeExecution:value.execution}:{}),providerExecutions:{observed:true,wasm:usefulAfter.wasm-usefulBefore.wasm,webgpu:usefulAfter.webgpu-usefulBefore.webgpu,unknown:usefulAfter.unknown-usefulBefore.unknown}};if(value.mapError)information.mapError=value.mapError;
      const json=JSON.stringify(information);metadataLease=budget.reserve(json.length*3);const metadata=new TextEncoder().encode(json),resultId=next++;
      results.set(resultId,{id:resultId,method,value,api,image,imageLease:release,metadata,metadataLease,references:1,cfaNativeOwner,compositeNativeOwner:compositeSelection?.regional===true,splicebusterNativeOwner:['splicebuster','trufor-mini'].includes(method)});release=null;value=null;metadataLease=null;
-     send(id,{id:resultId,method,width:data.width,height:data.height,fields,metadataBytes:metadata.byteLength,memory:memory(),...(compositeSelection?.regional?{sourceRegionDomain:compositeSelection.domain.descriptor,sourceRegionOrigin:[...compositeSelection.domain.origin]}:{})});
+     try{send(id,{id:resultId,method,width:data.width,height:data.height,fields,metadataBytes:metadata.byteLength,memory:memory(),...(compositeSelection?.regional?{sourceRegionDomain:compositeSelection.domain.descriptor,sourceRegionOrigin:[...compositeSelection.domain.origin]}:{})});}catch(primary){await retireM2Owners([()=>releaseResult(resultId)],{primary});throw primary;}
     }catch(error){analysisFailed=true;analysisFailure=error;if(operation==='analyzeNativeSource'&&!nativeSourceAdopted){try{args.image?.port?.postMessage({type:'close'});}catch{}try{args.image?.port?.close?.();}catch{}}if((cfaNativeOwner||['splicebuster','trufor-mini'].includes(method)||method==='composite'&&args.sourceRegionDomain)&&release){retainCfaSource({api,value,imageLease:release,metadataLease});release=null;value=null;metadataLease=null;}throw error;}finally{try{await retireM2Owners([()=>value?.release(),()=>metadataLease?.()],analysisFailed?{primary:analysisFailure}:{});}finally{pending.delete(id);}}
    }else if(operation==='cancel'){pending.get(args.requestId)?.abort();send(id,true);}
    else if(operation==='readArray'){
-    const r=result(args.resultId),data=r.value,values=(data.data??data)[args.field],segmented=typeof values?.readInto==='function';requireValue(ArrayBuffer.isView(values)||segmented,'Unknown numeric field.');const Type=segmented?({Float32Array,Float64Array,Uint8Array}[values.elementType??'Float32Array']):values.constructor;requireValue(Type,'Unknown numeric field type.');const itemBytes=Type.BYTES_PER_ELEMENT;window(values.length,args.offset,args.count,itemBytes);release=budget.reserve(args.count*itemBytes);r.references++;try{const copy=segmented?await values.readInto(new Type(args.count),args.offset):values.slice(args.offset,args.offset+args.count);send(id,copy,[copy.buffer]);}finally{await unpin(r);}
+    const r=result(args.resultId),data=r.value,values=(data.data??data)[args.field],segmented=typeof values?.readInto==='function';requireValue(ArrayBuffer.isView(values)||segmented,'Unknown numeric field.');const Type=segmented?({Float32Array,Float64Array,Uint8Array}[values.elementType??'Float32Array']):values.constructor;requireValue(Type,'Unknown numeric field type.');const itemBytes=Type.BYTES_PER_ELEMENT;window(values.length,args.offset,args.count,itemBytes);release=budget.reserve(args.count*itemBytes);r.references++;let copy,cleanup;try{copy=segmented?await values.readInto(new Type(args.count),args.offset):values.slice(args.offset,args.offset+args.count);}catch(primary){cleanup={primary};throw primary;}finally{if(cleanup)await retireM2Owners([()=>unpin(r)],cleanup);else await unpin(r);}send(id,copy,[copy.buffer]);
    }else if(operation==='readMetadata'){
     const bytes=result(args.resultId).metadata;window(bytes.length,args.offset,args.count);release=budget.reserve(args.count);const copy=bytes.slice(args.offset,args.offset+args.count);send(id,copy,[copy.buffer]);
    }else if(operation==='readDisplay'){
-    const r=result(args.resultId),dimensions=r.value.data??r.value;displayGeometry(dimensions,args.tile);r.references++;let rendered,frame;
+    const r=result(args.resultId),dimensions=r.value.data??r.value;displayGeometry(dimensions,args.tile);r.references++;let rendered,frame,display,cleanup;
     try{
      if(r.method==='forgeryscope')throw new EngineError('UNAVAILABLE','Forgeryscope exposes masks and polygons for the existing clone viewer.');
      if(r.method==='rita')frame=dimensions.metadata?.fragmented?await r.api.sampleWindow(r.image,r.value,args.view,args.tile,{...args.options,budget}):await sampleRitaWindow(r.image,r.value,args.view,args.tile,{...args.options,budget});
@@ -140,25 +209,31 @@ export function createM2WorkerHost({post,loadFactory=async url=>(await import(ur
       rendered=await (['catnet','cfa','rita'].includes(r.method)?r.api.render(r.image,r.value,args.view,args.options):r.api.render(r.value,args.view,args.options));
       frame=await samplePixels({...rendered,format:'rgb8'},args.tile,{budget});
      }
-     send(id,{pixels:frame.pixels,metrics:frame.metrics},[frame.pixels.data.buffer]);
-    }finally{frame?.release();rendered?.release();await unpin(r);}
+     display={pixels:frame.pixels,metrics:frame.metrics};
+    }catch(primary){cleanup={primary};throw primary;}
+    finally{
+     try{
+      await retireM2Owners([()=>rendered?.release(),()=>unpin(r)],cleanup);
+      if(display)send(id,display,[display.pixels.data.buffer]);
+     }finally{frame?.release();}
+    }
    }else if(operation==='render'){
     const r=result(args.resultId);r.references++;let rendered;
     try{
      if(r.method==='forgeryscope')throw new EngineError('UNAVAILABLE','Forgeryscope exposes masks and polygons for the existing clone viewer.');
      rendered=await (args.rect&&r.api.renderWindow?r.api.renderWindow(r.image,r.value,args.view,args.rect,args.options):['catnet','cfa','rita'].includes(r.method)?r.api.render(r.image,r.value,args.view,args.options):r.api.render(r.value,args.view,args.options));
-     const exportId=next++;exports.set(exportId,{id:exportId,references:1,bytes:rendered.data,release:rendered.release,compositeNativeOwner:r.compositeNativeOwner,splicebusterNativeOwner:r.splicebusterNativeOwner});send(id,{id:exportId,type:'rgb8',width:rendered.width,height:rendered.height,origin:rendered.origin??[0,0],bytes:rendered.data.byteLength});rendered=null;
-    }finally{rendered?.release();await unpin(r);}
+    }catch(primary){await retireM2Owners([()=>unpin(r)],{primary});throw primary;}
+    const exportId=next++;exports.set(exportId,{id:exportId,references:1,bytes:rendered.data,release:rendered.release,compositeNativeOwner:r.compositeNativeOwner,splicebusterNativeOwner:r.splicebusterNativeOwner});try{await unpin(r);send(id,{id:exportId,type:'rgb8',width:rendered.width,height:rendered.height,origin:rendered.origin??[0,0],bytes:rendered.data.byteLength});}catch(primary){await retireM2Owners([()=>releaseExport(exportId)],{primary});throw primary;}
    }else if(operation==='beginExport'){
     if(pending.size)throw new EngineError('BUSY','M2 host already has an active operation.');
     const r=result(args.resultId),controller=new AbortController();r.references++;pending.set(id,controller);let output,retained=false,failedOutputRetirement,exportFailed=false,exportFailure;
     try{
      output=await createM2NpzStream(r.method,r.value,{budget,signal:controller.signal,onProgress:event=>post({id,progress:event}),...(['splicebuster','trufor-mini'].includes(r.method)?{onCleanupError:(_error,retry)=>{failedOutputRetirement={release:retry};}}:{})});checkAbort(controller.signal);
-     const stream=output,exportId=next++;let streamReleased=false,resultUnpinned=false;exports.set(exportId,['splicebuster','trufor-mini'].includes(r.method)?splicebusterExportOwner(r,stream,exportId):{id:exportId,references:1,length:stream.length,read:stream.read,compositeNativeOwner:r.compositeNativeOwner,release(){if(!r.compositeNativeOwner){stream.release();return unpin(r);}return(async()=>{if(!streamReleased){await stream.release();streamReleased=true;}if(!resultUnpinned){resultUnpinned=true;r.references--;}if(r.references===0)await retireCfaResult(r);})();}});retained=true;
-     send(id,{id:exportId,mime:stream.mime,bytes:stream.length});
-    }catch(error){exportFailed=true;exportFailure=error;throw error;}finally{pending.delete(id);if(!retained){if(['splicebuster','trufor-mini'].includes(r.method)&&(output||failedOutputRetirement)){const exportId=next++,owner=splicebusterExportOwner(r,output??failedOutputRetirement,exportId,{unpublished:true});exports.set(exportId,owner);await retireM2Owners([()=>retireCompositeExport(owner)],exportFailed?{primary:exportFailure}:{});}else if(['splicebuster','trufor-mini'].includes(r.method))await retireM2Owners([()=>unpin(r)],exportFailed?{primary:exportFailure}:{});else{output?.release();await unpin(r);}}}
+     const stream=output,exportId=next++;let streamReleased=false,resultUnpinned=false;exports.set(exportId,['splicebuster','trufor-mini'].includes(r.method)?splicebusterExportOwner(r,stream,exportId):{id:exportId,references:1,length:stream.length,read:stream.read,compositeNativeOwner:r.compositeNativeOwner,release(){if(!r.compositeNativeOwner)return retireM2Owners([()=>stream.release(),()=>unpin(r)]);return(async()=>{if(!streamReleased){await stream.release();streamReleased=true;}if(!resultUnpinned){resultUnpinned=true;r.references--;}if(r.references===0)await retireCfaResult(r);})();}});retained=true;
+     try{send(id,{id:exportId,mime:stream.mime,bytes:stream.length});}catch(primary){await retireM2Owners([()=>releaseExport(exportId)],{primary});throw primary;}
+    }catch(error){exportFailed=true;exportFailure=error;throw error;}finally{pending.delete(id);if(!retained){if(['splicebuster','trufor-mini'].includes(r.method)&&(output||failedOutputRetirement)){const exportId=next++,owner=splicebusterExportOwner(r,output??failedOutputRetirement,exportId,{unpublished:true});exports.set(exportId,owner);await retireM2Owners([()=>retireCompositeExport(owner)],exportFailed?{primary:exportFailure}:{});}else if(['splicebuster','trufor-mini'].includes(r.method))await retireM2Owners([()=>unpin(r)],exportFailed?{primary:exportFailure}:{});else await retireM2Owners([()=>output?.release(),()=>unpin(r)],exportFailed?{primary:exportFailure}:{});}}
    }else if(operation==='readExport'){
-    const e=exports.get(args.exportId);requireValue(e&&!e.releaseRequested,'Released or unknown export.');window(e.length??e.bytes.length,args.offset,args.count);release=budget.reserve(args.count);e.references++;try{const copy=e.read?await e.read(args.offset,args.count):e.bytes.slice(args.offset,args.offset+args.count);send(id,copy,[copy.buffer]);}finally{await unpinExport(e);}
+    const e=exports.get(args.exportId);requireValue(e&&!e.releaseRequested,'Released or unknown export.');window(e.length??e.bytes.length,args.offset,args.count);release=budget.reserve(args.count);e.references++;let copy,cleanup;try{copy=e.read?await e.read(args.offset,args.count):e.bytes.slice(args.offset,args.offset+args.count);}catch(primary){cleanup={primary};throw primary;}finally{if(cleanup)await retireM2Owners([()=>unpinExport(e)],cleanup);else await unpinExport(e);}send(id,copy,[copy.buffer]);
    }else if(operation==='releaseResult'){await releaseResult(args.resultId);send(id,true);}
    else if(operation==='releaseExport'){await releaseExport(args.exportId);send(id,true);}
    else if(operation==='clearCache'){if(pending.size)throw new EngineError('BUSY','Cannot clear M2 model caches during an active analysis or export.');await retireCompositeExports();const acknowledged=await retireCfaSources();await retireM2Owners(Array.from(analyzers.values()).filter(api=>!acknowledged.has(api)).map(api=>()=>api.clearCache()));send(id,memory());}
@@ -169,11 +244,12 @@ export function createM2WorkerHost({post,loadFactory=async url=>(await import(ur
     if(args.gracefulNativeSources===true||config.methods?.splicebuster||config.methods?.['trufor-mini']){
      closing=true;await Promise.all([...operations].filter(p=>p!==completed));
      // These records may still read their source while refusing an ACK.
-     for(const key of [...exports.keys()])await releaseExport(key);
-     for(const key of [...results.keys()])await releaseResult(key);
+     await retireM2Owners([()=>drainPublished(exports,releaseExport),
+                           ()=>drainPublished(results,releaseResult)]);
      await retireCfaSources();
      for(const [method,api]of [...analyzers]){await api.dispose();analyzers.delete(method);}
      for(const [key,free]of [...externalMemory]){await free();externalMemory.delete(key);}
+     checkCloseReceipt();
      disposed=true;send(id,memory());return;
     }
     disposed=true;await retireM2Owners([...Array.from(externalMemory.values(),release=>()=>release()),()=>externalMemory.clear(),()=>{for(const controller of pending.values())controller.abort();},()=>Promise.all([...operations].filter(p=>p!==completed)),()=>retireM2Owners(Array.from(analyzers.values(),api=>()=>api.dispose())),()=>retireM2Owners(Array.from(results.keys(),key=>()=>releaseResult(key))),()=>retireM2Owners(Array.from(exports.keys(),key=>()=>releaseExport(key)))]);send(id,memory());

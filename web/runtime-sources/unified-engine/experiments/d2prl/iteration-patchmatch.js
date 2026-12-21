@@ -18,7 +18,24 @@ async function settleAll(actions,onFailure){const failures=[];for(const action o
 export async function createIterationPatchMatch(factory,{budget,operation=direct,arithmetic='mps',progressMode,onRetirementOwner,retireOutput,randomFactory,...historicalOptions}={}){
  requireValue(budget?.reserve&&typeof onRetirementOwner==='function'&&typeof retireOutput==='function','Iteration facade requires parent and output debt registry');
  const life=new AbortController(),debts=new Set(),constructionLossErrors=new WeakSet(),constructionUnavailableErrors=new WeakSet();let retirementFailures=[],omittedRetirementFailures=0;const attemptAll=actions=>settleAll(actions,failures=>{for(const error of failures)if(!retirementFailures.some(previous=>Object.is(previous,error))){if(retirementFailures.length<64)retirementFailures.push(error);else omittedRetirementFailures=Math.min(Number.MAX_SAFE_INTEGER,omittedRetirementFailures+1);}});let state,historical,busy=false,closed=false,retired=false,closing,runDone=Promise.resolve();
- const snapshotStats=s=>{const result={...s.retiredStats};for(const[k,v]of Object.entries(s.gpu?.stats??{}))result[k]=(result[k]??0)+v;return result;};
+ // Numeric counters include retired work. Keep the current context's
+ // settings typed, with ordered settings per context only after a restart.
+ const setting=k=>k==='halfConversion'||k.startsWith('f16')||k.startsWith('f32')||k.startsWith('packed');
+ const contextSettings=stats=>Object.fromEntries(Object.entries(stats).filter(([k])=>setting(k)));
+ const snapshotStats=s=>{
+  const prior=s.retiredStats,live=s.gpu?.stats;
+  if(!live)return structuredClone(prior);
+  const result={...live};
+  for(const [k,v] of Object.entries(prior))if(typeof v==='number'&&!setting(k)){
+   if(typeof live[k]==='number')result[k]=v+live[k];
+   else if(!Object.hasOwn(live,k))result[k]=v;
+  }
+  // Every GPU owner starts at iterations=0, including failed constructors.
+  // An early host replay alone is not evidence of a retired GPU context.
+  if(Object.hasOwn(prior,'iterations'))result.gpuContextSettings=[
+   ...(prior.gpuContextSettings??[contextSettings(prior)]),contextSettings(live)];
+  return structuredClone(result);
+ };
  const retireGpu=async s=>{if(s.gpu){s.gpuReady=false;const total=snapshotStats(s);await s.gpu.dispose();s.retiredStats=total;s.gpu=null;s.gpuReady=false;}if(s.frame){await s.frame.dispose();s.frames.delete(s.frame);s.frame=null;}s.pendingEngine=null;};
  const retireState=async s=>{
   if(!s)return;
@@ -50,7 +67,7 @@ export async function createIterationPatchMatch(factory,{budget,operation=direct
  };
  const owner={
   get retirementErrors(){return{errors:[...retirementFailures],omitted:omittedRetirementFailures};},
-  get residentBytes(){return historical?.residentBytes??0;},get stats(){const stats=state?snapshotStats(state):owner.lastStats;return stats?{backend:'webgpu',progressMode:'iteration-atomic',...stats}:undefined;},
+  get residentBytes(){return historical?.residentBytes??0;},get stats(){const stats=state?snapshotStats(state):structuredClone(owner.lastStats);return stats?{backend:'webgpu',progressMode:'iteration-atomic',...stats}:undefined;},
   async run(params,hooks={}){
    requireValue(!closed&&!busy,'PatchMatch unavailable');busy=true;let finishRun;runDone=new Promise(r=>finishRun=r);
    try{const {zmFeatures,cnnFeatures,cnnFinalFeatures=cnnFeatures,side=448,iterations=40,randomState,referenceThreads=8,scientificMask=null}=params,{signal,onProgress,onTrace,checkpointKey}=hooks;

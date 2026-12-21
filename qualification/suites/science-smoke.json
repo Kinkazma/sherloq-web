@@ -1,0 +1,40 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-smoke",
+  "steps": [
+    {
+      "id": "smoke",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-smoke",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "noise.planes-default-1mp",
+            "detail.gradient-default-1mp"
+          ],
+          "samples": [
+            "lab35-camera-control",
+            "lab35-camera-small"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    }
+  ]
+}

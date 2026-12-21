@@ -138,7 +138,13 @@ export async function loadExtendedImage(blob,{name=blob.name,layout='segmented',
    if(action==='decoded-native-band'){requireValue(nativeBank&&value.bytes instanceof Uint8Array&&value.bytes.length===width*rows*6,'Unexpected native16 rectangle.');await nativeBank.writeBand({...value,x,width,data:value.bytes},{signal});return{};}
    requireValue(action==='decoded-band'&&(store||full)&&value.bytes instanceof Uint8Array&&value.bytes.length===width*rows*3,'Unexpected decoded image band.');
    if(!nativeBank)requireValue(x===0&&width===header.width&&y*header.width*3===written,'Out-of-order RGB8 decode.');
-   for(let r=0;r<rows;r++){const from=value.bytes.subarray(r*width*3,(r+1)*width*3),offset=((y+r)*header.width+x)*3;if(full)full.set(from,offset);else await store.write(from,offset,{signal});}if(!nativeBank||value.pass===undefined||value.pass===(value.passes??1)-1)written+=value.bytes.length;return{};
+   if(x===0&&width===header.width&&value.bytes.byteLength<=4*MiB&&
+      ['avif','heic','jp2','j2k','jxl','tiff'].includes(header.format)){
+    checkAbort(signal);
+    if(full)full.set(value.bytes,y*width*3);
+    else await store.write(value.bytes,y*width*3,{signal});
+    checkAbort(signal);
+   }else for(let r=0;r<rows;r++){const from=value.bytes.subarray(r*width*3,(r+1)*width*3),offset=((y+r)*header.width+x)*3;if(full)full.set(from,offset);else await store.write(from,offset,{signal});}if(!nativeBank||value.pass===undefined||value.pass===(value.passes??1)-1)written+=value.bytes.length;return{};
   }});
   if(encodedInput){
    checkAbort(signal);

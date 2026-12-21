@@ -1,0 +1,13 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "paired",
+  "target": "chrome",
+  "select": {"cases": ["ela.classic-g20-l0-h0-1mp", "detail.gradient-sobel-1mp"]},
+  "modes": ["cpu", "mixed"],
+  "repeat": 4,
+  "requirements": {
+    "axes": ["functional", "scientific", "cleanup", "acceleration", "differential"],
+    "capabilities": ["hardwareWebGPU"]
+  },
+  "limits": {"caseSeconds": 120, "stallSeconds": 90, "startupSeconds": 45, "reserveSeconds": 10}
+}

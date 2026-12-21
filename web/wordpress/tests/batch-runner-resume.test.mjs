@@ -1,3 +1,4 @@
+import {manifest,withManifest} from './edition-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -26,7 +27,7 @@ function fixture({failInsteadOfStop=false,count=2}={}){
  runner=createBatchRunner({toolFactory:async options=>{assert.equal(options.computeProfile,'maximum');assert.equal(options.memoryBudgetBytes,4*1024**3);assert.equal(options.maxWorkers,undefined);return tool;},onProgress:e=>events.push(e),evidenceFactory:()=>evidenceContext({composerFactory}),evidenceSaver:(...args)=>saveBatchRunEvidence(...args.slice(0,5),{...args[5],sinkFactory})});
  return {model,images,recipes,runner,calls,events,get disposed(){return disposed;}};
 }
-async function local(fn){const previous=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>deployment});try{return await fn();}finally{globalThis.fetch=previous;}}
+async function local(fn){const previous=globalThis.fetch;globalThis.fetch=withManifest(async()=>({ok:true,json:async()=>deployment}));try{return await fn();}finally{globalThis.fetch=previous;}}
 test('stop then resume preserves completed images and native method outputs, retries only interrupted method and recomposes exact evidence',async()=>local(async()=>{
  const f=fixture();await f.runner.run(f.model,f.recipes);assert.equal(f.model.cancelled,true);assert.equal(f.runner.running,false);assert.equal(f.disposed,1);assert.equal(f.images[0].state,'done');assert.equal(f.images[1].state,'incomplete');assert.deepEqual(f.images[1].runs.map(r=>r.status),['done','cancelled']);
  const retained=f.images[1].runs[0],files=retained.files.map(path=>[path,f.model.artifacts.get(path)]);assert.equal(f.runner.canResume(f.model,f.recipes),true);assert.equal(f.runner.canResume(f.model,f.recipes,{threshold:2,basis:'total',thresholdMode:'auto'}),true);

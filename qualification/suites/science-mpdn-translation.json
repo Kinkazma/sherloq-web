@@ -1,0 +1,16 @@
+{
+  "schema":"sherloq.suite/1","name":"science-mpdn-translation",
+  "steps":[{
+    "id":"translation","useInputs":true,
+    "profile":{
+      "schema":"sherloq.profile/1","name":"science-mpdn-translation","target":"chromium",
+      "select":{
+        "nativePhotos":["segmentation-mgcfdn-mpdn-default-1mp"],
+        "samples":["lab35-lossless-control","lab35-lossless-translate"]
+      },
+      "modes":["auto","cpu"],
+      "requirements":{"axes":["functional","cleanup"]},
+      "limits":{"jobsPerSession":2}
+    }
+  }]
+}

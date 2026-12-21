@@ -1,0 +1,12 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-trufor-pair",
+  "steps": [
+    {"id": "pair", "profile": {
+      "schema": "sherloq.observer/1",
+      "name": "interface",
+      "gpuLaunch": "enabled",
+      "scenarios": ["panel-m2.trufor-v3", "panel-m2.trufor-mini2p"]
+    }}
+  ]
+}

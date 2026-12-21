@@ -1,0 +1,13 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-photos",
+  "steps": [
+    {
+      "id": "photos",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "photos"
+      }
+    }
+  ]
+}

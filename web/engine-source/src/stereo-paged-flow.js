@@ -13,11 +13,15 @@ export async function stereoPagedFlow(image,offset,plane,{budget,signal,onProgre
  try{
   const session=image.session??(storage==='temporary'?await image.ensureTemporarySession?.():undefined);
   const {default:create}=await import('../vendor/stereo-paged/stereo-paged.js');m=await create();let last=performance.now();
+  let refused=false;
   if(gaussianGpu&&!original)m.gpuGaussian=async(input,output,width,height,size,kernel,kind)=>{
    // The native kernel owns the weights and full matrices. The transport only
    // borrows their acknowledged backing stores and copies the small weight bank.
+   if(!requiredGpu&&(refused||width*height<262144))return false;
    const weights=m.HEAPF32.slice(kernel/4,kernel/4+size);
-   return gaussianGpu.runStore(stores.get(input),stores.get(output),width,height,weights,{signal,storage,temporarySession:session,getTemporarySession:image.ensureTemporarySession,required:requiredGpu,channels:kind?5:1,kernelKind:kind?'matrix':'image'});
+   const used=await gaussianGpu.runStore(stores.get(input),stores.get(output),width,height,weights,{signal,storage,temporarySession:session,getTemporarySession:image.ensureTemporarySession,required:requiredGpu,channels:kind?5:1,kernelKind:kind?'matrix':'image'});
+   if(!used)refused=true;
+   return used;
   };
   m.checkpoint=async(completed,total)=>{checkAbort(signal);if(performance.now()-last<20)return;onProgress?.({phase:'stereo-paged-'+m.stage.phase,level:m.stage.level,iteration:m.stage.iteration,completed,total,...metrics});await controlCheckpoint(signal);last=performance.now();};
   m.allocate=async bytes=>{checkAbort(signal);const id=next++,store=await createSegmentedBytes(bytes,{budget,storage,temporarySession:session,getTemporarySession:image.ensureTemporarySession,signal});stores.set(id,store);temporaryBytes+=bytes;metrics.temporaryPeakBytes=Math.max(metrics.temporaryPeakBytes,temporaryBytes);return id;};

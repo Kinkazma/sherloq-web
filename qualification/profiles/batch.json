@@ -1,0 +1,9 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "batch",
+  "target": "chromium",
+  "select": {"batchScenarios": ["nominal", "error-resume", "cancel-resume"]},
+  "modes": ["cpu"],
+  "requirements": {"axes": ["functional", "cleanup"]},
+  "limits": {"caseSeconds": 90, "stallSeconds": 75, "startupSeconds": 45, "reserveSeconds": 10}
+}

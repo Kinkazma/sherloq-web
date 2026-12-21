@@ -8,11 +8,16 @@ const cancelled=signal=>signal?.reason instanceof Error?signal.reason:error('CAN
 function supplement(primary,cleanup){
  if(primary&&typeof primary==='object')try{primary.cleanupFailures=[...(primary.cleanupFailures??[]),{code:cleanup?.code??cleanup?.name??'CLEANUP_FAILED',message:String(cleanup?.message??cleanup)}];}catch{}
 }
+// The caller keeps each retirement until the owner's acknowledgement.
+async function acknowledge(result){
+ const ack=await result;
+ if(ack===false||ack===0)throw error('EXPORT_RETIREMENT_NACK','Export owner refused retirement.');
+}
 async function admission(reserve,bytes){
  if(!bytes)return null;
  const lease=await reserve(bytes),release=typeof lease==='function'?lease:typeof lease?.release==='function'?()=>lease.release():null;
  if(!release)throw error('INVALID_INPUT','Export admission must return its owned release callback.');
- let released=false;return async()=>{if(released)return;released=true;await release();};
+ return ()=>acknowledge(release());
 }
 
 // IDB is browser-managed storage, not guaranteed disk. The 2 MiB local staging
@@ -35,6 +40,15 @@ export async function createIndexedDbExportWriter({signal,mime='application/octe
  const check=()=>{if(signal?.aborted)throw cancelled(signal);if(failure)throw failure;};
  const open=()=>{check();if(state!=='open')throw error('DISPOSED','Export writer is no longer writable.');if(active)throw error('BUSY','Await the previous export window before writing another.');};
  const location=value=>{if(!Number.isSafeInteger(value)||value<0)throw error('INVALID_INPUT','Invalid export byte position.');return value;};
+ // finish() and abort() share this sequence. abort() joins any final read
+ // before it touches a lease, and concurrent callers join the same retirement.
+ let sessionRetired=false;
+ async function releaseSession(){
+  if(sessionRetired)return;
+  await acknowledge(session.dispose());sessionRetired=true;pages.clear();
+ }
+ async function releaseIO(){if(ioRelease){await ioRelease();ioRelease=null;}}
+ async function releaseBlob(){if(blobRelease){await blobRelease();blobRelease=null;}finishedBlob=null;}
  async function retire(reason){
   if(state!=='finished'&&failure===undefined)failure=reason??error('CANCELLED','Export cancelled.');
   if(retiring){try{return await retiring;}catch(cleanup){if(reason)supplement(reason,cleanup);throw cleanup;}}
@@ -42,14 +56,14 @@ export async function createIndexedDbExportWriter({signal,mime='application/octe
   const pending=active,finalWork=finalizing,sealWork=sealing;
   retiring=(async()=>{
    await pending?.catch(()=>{});await sealWork?.catch(()=>{});await finalWork?.catch(()=>{});
-   let first;
-   const clean=async fn=>{try{await fn();}catch(e){if(first===undefined)first=e;else supplement(first,e);if(failure&&failure!==e)supplement(failure,e);}};
-   await clean(()=>session?.dispose());pages.clear();
-   await clean(()=>blobRelease?.());blobRelease=null;finishedBlob=null;
-   await clean(()=>ioRelease?.());ioRelease=null;
+   let first,failed=false;
+   const clean=async fn=>{try{await fn();}catch(e){if(!failed){first=e;failed=true;}else supplement(first,e);if(failure&&failure!==e)supplement(failure,e);}};
+   await clean(releaseSession);
+   await clean(releaseBlob);
+   await clean(releaseIO);
    signal?.removeEventListener('abort',onAbort);
-   if(first!==undefined){cleanupFailure=first;throw first;}
-  })();
+   if(failed){cleanupFailure=first;throw first;}
+  })().catch(problem=>{retiring=null;throw problem;});
   return retiring;
  }
  const onAbort=()=>{void retire(cancelled(signal)).catch(()=>{});};
@@ -102,7 +116,7 @@ export async function createIndexedDbExportWriter({signal,mime='application/octe
       if(page)await page.readInto(view);else view.fill(0);
       check();parts.push(new Blob([view]));
      }finishedBlob=new Blob(parts,{type:mime});parts.length=0;}finally{targetRelease();}
-     check();await session.dispose();pages.clear();await ioRelease?.();ioRelease=null;check();
+     check();await releaseSession();await releaseIO();check();
      state='finished';signal?.removeEventListener('abort',onAbort);
      return{blob:finishedBlob,storage:'indexeddb',backingMedium:'browser-managed; not guaranteed disk',cleanup:()=>retire()};
    })();finalizing=task;

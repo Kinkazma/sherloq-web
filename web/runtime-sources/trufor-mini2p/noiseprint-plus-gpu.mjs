@@ -1,3 +1,4 @@
+import { requestNativeWebGpuAdapter } from '../native-webgpu-adapter.js';
 import "../runtime-context.js?v=0.33.3";
 import {disposeGpuDeviceGracefully} from '../unified-engine/src/neural-worker-cleanup.js';
 import {requestStorageDevice,storageDeviceLimits} from '../unified-engine/src/gpu-limits.js';
@@ -8,7 +9,7 @@ const DISPATCHES_PER_SUBMISSION=8;
 /** Explicit IEEE fma sequence; affine multiply and add retain separate passes.
  * Program/weights are immutable for the lifetime of a loaded model. */
 export async function createNoiseprintPlusGPU(){
- const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});if(!adapter)throw new EngineError('GPU_UNAVAILABLE','No WebGPU adapter.');
+ const adapter=await requestNativeWebGpuAdapter();
  const device=await requestStorageDevice(adapter),pipelines=new Map();
  let resident,arena,busy=false,disposed=false,lost;
  const metrics={bufferAllocations:0,uploadedWeightBytes:0,arenaReuses:0,submissions:0,hostFences:0};

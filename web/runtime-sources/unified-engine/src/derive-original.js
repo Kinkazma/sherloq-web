@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {discardExport,exportRetirement,pendingExports,retryExports} from './export-retirement.js';
 import {requireValue,checkAbort,createCooperator} from './errors.js';
 import {createOwnedByteSource} from './owned-byte-source.js';
 import {createSegmentedBytes} from './segmented-bytes.js';
@@ -35,11 +36,12 @@ export async function deriveOriginalBytes(input,patches,{budget,signal,onProgres
 // Explicit streaming output: the owner remains in the existing export registry
 // until releaseExport. RAM/temporary storage keeps large UI copies bounded.
 export async function deriveOriginalArchive(source,patches,{budget,signal,onProgress,storage='auto',temporarySessionId,onTemporarySession}={}){
- requireValue(budget&&typeof source?.read==='function'&&['auto','temporary'].includes(storage),'An owned original byte reader and shared budget are required.');checkAbort(signal);const plan=patchPlan(source,patches),workingBytes=2*CHUNK+plan.insertedBytes*2+(patches.length+1)*1024;requireValue(Number.isSafeInteger(workingBytes),'Patch staging exceeds safe integer range.');const free=budget.reserve(workingBytes);let store,session,published=false;
+ requireValue(budget&&typeof source?.read==='function'&&['auto','temporary'].includes(storage),'An owned original byte reader and shared budget are required.');checkAbort(signal);const plan=patchPlan(source,patches),workingBytes=2*CHUNK+plan.insertedBytes*2+(patches.length+1)*1024;requireValue(Number.isSafeInteger(workingBytes),'Patch staging exceeds safe integer range.');if(pendingExports(budget)){await retryExports(budget);checkAbort(signal);}
+ const free=budget.reserve(workingBytes);let store,session;
  const getTemporarySession=async({signal:taskSignal}={})=>{checkAbort(taskSignal);if(!session){session=await createTemporarySession({budget,signal:taskSignal,id:temporarySessionId});onTemporarySession?.({id:session.id,backend:session.backend});}return session;};
  try{
   const edits=editsSnapshot(patches);store=await createSegmentedBytes(plan.sizeBytes,{budget,storage:storage==='temporary'?'temporary':'auto',getTemporarySession,signal,owner:'derived-original',label:'derived-original-output'});const hash=await createSHA256();
   const report=await emitEdits(source,edits,async(bytes,offset)=>{hash.update(bytes);await store.write(bytes,offset);},{...plan,signal,onProgress});await store.flush();checkAbort(signal);const sha256=hash.digest('hex');onProgress?.(1);checkAbort(signal);
-  let disposed=false;const result={store,session,byteLength:plan.sizeBytes,sha256,mime:'application/octet-stream',format:'bin',sizeBytes:plan.sizeBytes,originalSizeBytes:plan.originalSizeBytes,edits:report,metrics:{patchCount:plan.patchCount,insertedBytes:plan.insertedBytes,sourceCopyBytes:0,workingBytes,storage:store.storage,temporaryBackend:session?.backend??null,maxSourceWindowBytes:CHUNK},async dispose(){if(disposed)return;disposed=true;try{await store.dispose();}finally{await session?.dispose();}}};published=true;return result;
- }finally{try{if(!published){try{await store?.dispose();}finally{await session?.dispose();}}}finally{free();}}
+  const result={store,session,byteLength:plan.sizeBytes,sha256,mime:'application/octet-stream',format:'bin',sizeBytes:plan.sizeBytes,originalSizeBytes:plan.originalSizeBytes,edits:report,metrics:{patchCount:plan.patchCount,insertedBytes:plan.insertedBytes,sourceCopyBytes:0,workingBytes,storage:store.storage,temporaryBackend:session?.backend??null,maxSourceWindowBytes:CHUNK},dispose:exportRetirement(store,session)};return result;
+ }catch(error){await discardExport(budget,store,session,error);throw error;}finally{free();}
 }

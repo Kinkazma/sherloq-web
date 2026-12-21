@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {EngineError,checkAbort} from './errors.js';
 export async function verifyM3Bytes(data,identity,signal){
  checkAbort(signal);if(!(data instanceof Uint8Array)||data.length!==identity.bytes)throw new EngineError('ASSET_INTEGRITY','Learned asset size mismatch.');
@@ -10,4 +10,18 @@ export async function fetchM3Asset(url,identity,signal){
  const reader=response.body.getReader(),data=new Uint8Array(identity.bytes);let size=0;
  try{for(;;){checkAbort(signal);const {done,value}=await reader.read();if(done)break;if(size+value.length>data.length)throw new EngineError('ASSET_INTEGRITY','Learned runtime exceeds pinned size.');data.set(value,size);size+=value.length;}}finally{await reader.cancel();}
  if(size!==data.length)throw new EngineError('ASSET_INTEGRITY','Learned runtime is incomplete.');return verifyM3Bytes(data,identity,signal);
+}
+
+// Inputs are pinned by digest and length. Research workers receive a
+// structured clone, so no worker can detach or mutate a retained graph.
+export async function researchGraph(owner,supplied,identity,signal){
+ checkAbort(signal);
+ if(supplied.data)return verifyM3Bytes(supplied.data,identity,signal);
+ const prefix=owner.profile.batchGraphPrefix;
+ const key=prefix&&prefix+identity.sha256;
+ const hit=key&&owner.budget.get(key)?.value;
+ if(hit?.byteLength===identity.bytes)return hit;
+ const data=await fetchM3Asset(new URL(supplied.url,globalThis.location.href),identity,signal);
+ if(key)owner.budget.put(key,{value:data,byteLength:data.byteLength});
+ return data;
 }

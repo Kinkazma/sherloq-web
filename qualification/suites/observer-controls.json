@@ -1,0 +1,31 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-controls",
+  "steps": [
+    {"id": "controls", "profile": {
+      "schema": "sherloq.observer/1",
+      "name": "interface",
+      "scenarios": [
+        "parameter-analysis.complete",
+        "parameter-analysis.clones",
+        "parameter-composite",
+        "parameter-jpeg.quality",
+        "parameter-noise.prnu",
+        "parameter-ai.generation.dda",
+        "parameter-ai.generation.gapl",
+        "parameter-ai.generation.prl",
+        "parameter-ai.generation.community-forensics",
+        "parameter-ai.generation.bfree",
+        "parameter-ai.generation.spai",
+        "parameter-ai.localization.adaifl",
+        "parameter-ai.localization.focal",
+        "parameter-ai.text.doctamper",
+        "parameter-jpeg.comprint",
+        "parameter-m2.rita",
+        "parameter-m2.catnet",
+        "parameter-m2.splicebuster",
+        "parameter-m2.trufor-mini2p"
+      ]
+    }}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-colors",
+  "steps": [
+    {"id": "couleurs", "profile": {
+      "schema": "sherloq.observer/1",
+      "name": "interface",
+      "scenarios": ["color-panels"]
+    }}
+  ]
+}

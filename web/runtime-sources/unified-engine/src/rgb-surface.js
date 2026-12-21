@@ -29,10 +29,15 @@ function createByteSurface(store,{width:sw,height:sh,orientation=1,budget,ownsSt
     for(let offset=0;offset<out.length;offset+=4*1024**2){await cooperate();alive();await read.wait(()=>store.readInto(out.subarray(offset,Math.min(out.length,offset+4*1024**2)),y0*sw*channels+offset,{reserve,signal}));checkAbort(signal);}
    }else{
     if(scratch!==undefined)requireValue(scratch instanceof Uint8Array&&scratch.byteLength>=rowBytes&&(scratch.buffer!==out.buffer||scratch.byteOffset+rowBytes<=out.byteOffset||out.byteOffset+out.byteLength<=scratch.byteOffset),'Pixel row scratch is too small or overlaps its destination.');
-    const row=scratch?scratch.subarray(0,rowBytes):(rowOwner=allocateOwnedTypedArray(Uint8Array,rowBytes,{budget,reserve,owner,operation,label:'pixel-window-row'})).data;
-    for(let sy=y0;sy<=y1;sy++){if((sy-y0)%32===0)await cooperate();alive();await read.wait(()=>store.readInto(row,(sy*sw+x0)*channels,{reserve,signal}));checkAbort(signal);
-     if(orientation===1||orientation===4){const dy=orientation===1?sy:sh-1-sy;out.set(row,(dy-y)*w*channels);continue;}
-     for(let sx=x0;sx<=x1;sx++){let dx=sx,dy=sy;switch(orientation){case 2:dx=sw-1-sx;break;case 3:dx=sw-1-sx;dy=sh-1-sy;break;case 4:dy=sh-1-sy;break;case 5:dx=sy;dy=sx;break;case 6:dx=sh-1-sy;dy=sx;break;case 7:dx=sh-1-sy;dy=sw-1-sx;break;case 8:dx=sy;dy=sw-1-sx;break;}const a=(sx-x0)*channels,b=((dy-y)*w+dx-x)*channels;for(let c=0;c<channels;c++)out[b+c]=row[a+c];}
+    if(orientation===1&&h>1&&format==='rgb8'&&rowBytes*2<=store.rgbRectLimit&&
+       typeof store.readRgbRectInto==='function'){
+     await store.readRgbRectInto(out,g,signal,alive,read);
+    }else{
+     const row=scratch?scratch.subarray(0,rowBytes):(rowOwner=allocateOwnedTypedArray(Uint8Array,rowBytes,{budget,reserve,owner,operation,label:'pixel-window-row'})).data;
+     for(let sy=y0;sy<=y1;sy++){if((sy-y0)%32===0)await cooperate();alive();await read.wait(()=>store.readInto(row,(sy*sw+x0)*channels,{reserve,signal}));checkAbort(signal);
+      if(orientation===1||orientation===4){const dy=orientation===1?sy:sh-1-sy;out.set(row,(dy-y)*w*channels);continue;}
+      for(let sx=x0;sx<=x1;sx++){let dx=sx,dy=sy;switch(orientation){case 2:dx=sw-1-sx;break;case 3:dx=sw-1-sx;dy=sh-1-sy;break;case 4:dy=sh-1-sy;break;case 5:dx=sy;dy=sx;break;case 6:dx=sh-1-sy;dy=sx;break;case 7:dx=sh-1-sy;dy=sw-1-sx;break;case 8:dx=sy;dy=sw-1-sx;break;}const a=(sx-x0)*channels,b=((dy-y)*w+dx-x)*channels;for(let c=0;c<channels;c++)out[b+c]=row[a+c];}
+     }
     }
    }
    return {surfaceId:id,revision:1,origin:[x,y],pixels:{width:w,height:h,format,...metadata,data:out},release(){}};

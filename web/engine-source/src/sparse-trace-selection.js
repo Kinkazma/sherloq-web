@@ -17,7 +17,7 @@ const compareCircle=(a,b)=>a.x-b.x||a.y-b.y||a.radius-b.radius;
 const ordered=(a,b,compare=compareCircle)=>compare(a,b)<=0?[a,b]:[b,a];
 const compareCell=(a,b)=>a[0]-b[0]||a[1]-b[1];
 export function traceSelectionWorkingBytes(result,groups){
- const all=(result.groups??groups.map(g=>g.rows)).reduce((n,g)=>n+g.length,0),eligible=groups.reduce((n,g)=>n+g.rows.length,0);
+ const all=(result.groups??groups.map(g=>g.rows)).reduce((n,g)=>n+g.length,0),eligible=groups===undefined?all:groups.reduce((n,g)=>n+g.rows.length,0);
  // Conservative credits for JS maps/strings, palette, canonical order, commands,
  // and both endpoint indexes; admission precedes reading any native point.
  const familyCount=(result.groups??groups.map(g=>g.rows)).filter(g=>g.length).length;

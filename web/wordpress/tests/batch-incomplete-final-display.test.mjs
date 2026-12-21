@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inflateSync} from 'node:zlib';
@@ -11,7 +12,7 @@ import {mountBatchUI} from '../sherloq-browser/assets/batch-ui.js';
 import * as pdf from '../sherloq-browser/assets/batch-vendor/pdf-lib.js';
 import {displayFixture} from './batch-display-fixture.mjs';
 
-const sha='a'.repeat(64),hash='b'.repeat(64),id='image-'+hash.slice(0,24),counts=Uint32Array.from([3,2,1,0]);
+const sha=createHash('sha256').update(new Uint8Array(await displayFixture().images[2].blob.arrayBuffer())).digest('hex'),hash='b'.repeat(64),id='image-'+hash.slice(0,24),counts=Uint32Array.from([3,2,1,0]);
 function sink(){let bytes=new Uint8Array(),position=0;return {get bytes(){return bytes;},async write(input){const value=input.data??input;if(input.type==='write')position=input.position;if(position+value.length>bytes.length){const next=new Uint8Array(position+value.length);next.set(bytes);bytes=next;}bytes.set(value,position);position+=value.length;},async seek(value){position=value;},async close(){},async abort(){}};}
 async function zip(entries){const writer=sink();await writeBatchZip(entries.map(([path,blob])=>({path,size:blob.size,read:async()=>blob})),writer,{compress:false});return new Blob([writer.bytes]);}
 async function restoredPartial(){

@@ -1,3 +1,4 @@
+import {manifest,withManifest} from './edition-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {batchCatalog,catalogRecipe,batchTask,batchPairSelection,batchPairRegions,restoredBatchPair} from '../sherloq-browser/assets/batch-catalog.js';
@@ -7,15 +8,16 @@ import {efficientLoFtrParams,efficientLoFtrCrop} from '../../engine-source/src/e
 
 const recipe=()=>catalogRecipe(batchCatalog.find(r=>r.params.algorithm==='EfficientLoFTR').id);
 const pair=[{x0:8,y0:12,x1:56,y1:60},{x0:80,y0:20,x1:144,y1:68}];
-const image=(id='image-a')=>({id,hash:id+'-exact-pixels',blob:new Blob(['source']),name:id+'.png',width:160,height:96,selected:true,family:'photography',occurrences:[{studyId:'study'}],runs:[],state:'ready'});
+const image=(id='image-a')=>({id,hash:id+'-exact-pixels',sourceSha256:'41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d',blob:new Blob(['source']),name:id+'.png',width:160,height:96,selected:true,family:'photography',occurrences:[{studyId:'study'}],runs:[],state:'ready'});
 function store(){const data=new Map();return {keys:()=>data.keys(),has:p=>data.has(p),get:async p=>data.get(p),set:async(p,v)=>data.set(p,v),delete:async p=>data.delete(p)};}
 function fixture({regions=pair,error}={}){
  const calls=[],model={images:[image()],studies:[{id:'study',name:'Study',errors:[]}],artifacts:store()},r=recipe();let source;
  const tool={get source(){return source;},async load(input){source={id:input.id};calls.push(['load',input.id]);return source;},async detectSubimages(){calls.push(['detect']);return {regions:regions.map((r,i)=>({id:'panel-'+i,bounds:[r.x0,r.y0,r.x1,r.y1]}))};},async run(task){calls.push(['run',task]);if(error)throw error;return {operation:task.operation,data:{points:new Float64Array(0),pairs:new Float64Array(0),groups:[],regions:task.params.regions,compare:true,metadata:{algorithm:'EfficientLoFTR'}},provenance:{method:'EfficientLoFTR'},metrics:{}};},export:async type=>new Blob([type]),cancel(){},async dispose(){calls.push(['dispose']);source=null;}};
+ const previous=globalThis.fetch;globalThis.fetch=withManifest(previous);
  const runner=createBatchRunner({scientificFiltering:false,toolFactory:async options=>{assert.equal(options.memoryBudgetBytes,4*1024**3);assert.equal(options.m2MemoryBudgetBytes,2*1024**3);assert.equal(options.maxWorkers,undefined);return tool;}});
- return {model,runner,calls,r};
+ globalThis.fetch=previous;return {model,runner,calls,r};
 }
-async function run(f,options={}){const prior=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({engineVersion:'test',engineCommit:'fixed',runtimeSourceIncrementSha256:'fixed'})});try{return await f.runner.run(f.model,[f.r],{panels:false,reuse:true,...options});}finally{globalThis.fetch=prior;}}
+async function run(f,options={}){const prior=globalThis.fetch;globalThis.fetch=withManifest(async()=>({ok:true,json:async()=>({engineVersion:'test',engineCommit:'fixed',runtimeSourceIncrementSha256:'fixed'})}));try{return await f.runner.run(f.model,[f.r],{panels:false,reuse:true,...options});}finally{globalThis.fetch=prior;}}
 
 test('EfficientLoFTR is selectable in batch with its actual transformation and resolution parameters',()=>{
  const r=recipe();assert.notEqual(r.notBatch,true);assert.equal(r.pairRequired,true);

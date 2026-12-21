@@ -1,0 +1,24 @@
+{
+  "schema": "sherloq.panel-gestures/1",
+  "jpegSha256": "988caec6008e07951122ba27682129b5bc9f596b3efd506fede02116be92e3ad",
+  "cases": [
+    {"tool":"detail.frequency","field":"split","widget":"number","before":15,"after":24},
+    {"tool":"noise.separation","field":"mode","widget":"select","before":0,"after":1},
+    {"tool":"pixels.defects","field":"kind","widget":"select","before":0,"after":1},
+    {"tool":"various.illuminant","field":"linear","widget":"checkbox","before":true,"after":false},
+    {"tool":"jpeg.zero","field":"view","widget":"select","before":0,"after":1},
+    {"tool":"noise.minmax","field":"channel","widget":"select","before":0,"after":2},
+    {"tool":"detail.wavelets","field":"wavelet","widget":"select","before":"db1","after":"db2"},
+    {"tool":"tampering.contrast","field":"block","widget":"select","before":64,"after":32},
+    {"tool":"various.stereogram","field":"mode","widget":"select","before":0,"after":1},
+    {"tool":"noise.blocking","field":"block","widget":"number","before":8,"after":12},
+    {"tool":"jpeg.ghosts","field":"grayscale","widget":"checkbox","before":true,"after":false},
+    {"tool":"m2.cfa","field":"variant","widget":"select","before":"Original","after":"JPEG 95"},
+    {"tool":"noise.noisesniffer","field":"view","widget":"select","before":"regions","after":"mask"},
+    {"tool":"tampering.resampling","field":"stage","widget":"select","before":"probability","after":"fourier"},
+    {"tool":"various.ocr","field":"orientationCorrection","widget":"checkbox","before":true,"after":false},
+    {"tool":"ai.clones.d2prl","field":"minimum","widget":"number","before":500,"after":450},
+    {"tool":"ai.sources.safire","field":"binary","widget":"checkbox","before":false,"after":true},
+    {"tool":"various.median","field":"showScore","widget":"checkbox","before":false,"after":true}
+  ]
+}

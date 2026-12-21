@@ -1,0 +1,18 @@
+{
+  "schema": "sherloq.recording-series/1",
+  "seed": 112,
+  "cycle": 0,
+  "stations": [
+    {"name": "a", "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "target": "chromium"},
+    {"name": "b", "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "target": "firefox"},
+    {"name": "c", "id": "cccccccccccccccccccccccccccccccc", "target": "webkit"}
+  ],
+  "series": [
+    {"name": "commun", "suite": "field-sample", "draw": "same", "exports": "none", "uiCount": 2},
+    {"name": "reglages", "suite": "observer-fields", "draw": "rotate", "parameterCount": 4},
+    {"name": "visites", "suite": "observer-menu", "draw": "rotate", "menuCount": 3},
+    {"name": "commandes", "suite": "observer-controls", "draw": "rotate", "parameterCount": 1},
+    {"name": "archives", "suite": "page-exports", "draw": "rotate", "exports": "both", "exportTools": 2, "stationsPerCycle": 1},
+    {"name": "transfert", "suite": "observer-download", "draw": "rotate", "stationsPerCycle": 1}
+  ]
+}

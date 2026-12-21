@@ -1,0 +1,33 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "maps",
+  "target": "chromium",
+  "select": {
+    "families": [
+      "trufor"
+    ],
+    "sizes": [
+      1
+    ]
+  },
+  "rotation": {
+    "sampling": "sample",
+    "seed": 112
+  },
+  "modes": [
+    "auto"
+  ],
+  "requirements": {
+    "axes": [
+      "functional"
+    ]
+  },
+  "limits": {
+    "caseSeconds": 2400,
+    "startupSeconds": 75,
+    "reserveSeconds": 45,
+    "minFreeMiB": 3072,
+    "jobsPerSession": 1,
+    "attempts": 2
+  }
+}

@@ -9,7 +9,7 @@ export class GlobalGlueAttention extends Original{
   await super.open(provider);
   if(provider==='wasm'){
    this.dot=await createCrossDotFma(null,{signal:this.signal});
-   for(const name of ['softmax','value'])this.sessions.set('fma-'+name,await this.ort.InferenceSession.create(await fetchXfeatGlueAsset(name,this.signal),{executionProviders:['wasm'],graphOptimizationLevel:'all'}));
+   for(const name of this.usesGlobalPartition?['softmax']:['softmax','value'])this.sessions.set('fma-'+name,await this.ort.InferenceSession.create(await fetchXfeatGlueAsset(name,this.signal),{executionProviders:['wasm'],graphOptimizationLevel:'all'}));
    this.metrics.cpuDotFma={qualification:this.dot.qualification,method:'float32 fmaf K ascending for QK and weights-times-values, independent outputs, same complete keys',outputs:0,valueOutputs:0,strictVsHardwareDifferences:0,strictVerifiedOutputs:0,perDotStrictVerification:true,heapBytes:0};
   }
   return this;

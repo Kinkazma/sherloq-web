@@ -1,6 +1,21 @@
+import {exportSinkScopeFor} from './export-sink-owner.js?v=0.33.2';
+import {withDownloadFailure,withDownloadCleanupFailure} from './download-manager.js?v=0.33.2';
+
+async function accepted(value){
+ const ack=await value;
+ if(ack===false||ack===0){
+  throw Object.assign(Error('Export retirement refused.'),{code:'EXPORT_RETIREMENT_NACK'});
+ }
+}
+
+function cleanupFailure(primary,error){
+ return primary?withDownloadCleanupFailure(primary,error,{cleanupError:primary.cleanupError??error}):
+  withDownloadFailure(error,{});
+}
+import {batchReportBlob,batchReportName} from './batch-errors.js?v=0.35';
 import {diskBatchZip} from './batch-zip.js?v=0.33.2';
-import {batchLibraries,safeName,pdfPoint} from './batch-import.js?v=0.33.2';
-import {studyScores,batchCatalog,batchRawInspectionNotice} from './batch-catalog.js?v=0.33.2';
+import {batchLibraries,safeName,pdfPoint} from './batch-import.js?v=0.35';
+import {studyScores,batchCatalog,batchRawInspectionNotice} from './batch-catalog.js?v=0.35';
 import {batchArchiveLayout,remapBatchFilePointers} from './batch-archive-layout.js?v=0.33.2';
 import {currentBatchImages,pendingBatchResumeImage} from './batch-run-resume.js?v=0.33.2';
 import {BATCH_IMAGE_EXPORT_DEFAULTS,validateBatchImageExport,createBatchImageExporter,batchImagePath} from './batch-image-export.js?v=0.33.2';
@@ -45,6 +60,25 @@ export function comparisonPolygons(image,comparisons,images){
   if(rings.length)runs.push({title:'Comparaison avec '+(images.find(i=>i.id===pair.images[side?0:1])?.name??'autre image'),positive:true,entries:[{polygons:rings}]});
  }return runs;
 }
+// A failed import stays visible after reopening a batch. Keep only the
+// diagnostic, never the rejected bytes or a raster conversion of them.
+async function batchImportIncident(study,images){
+ const {kind,errors,blob}=study,restored=kind==='import-error';
+ const failed=Array.isArray(errors)&&errors.length&&errors.every(e=>typeof e==='string')&&
+   !images.some(image=>image.occurrences.some(o=>o.studyId===study.id));
+ if(!restored&&(!failed||!['image','pdf'].includes(kind)))return null;
+ const schema='sherloq.batch-import-error/1',name=safeName(study.name);
+ let originalSize=blob.size;
+ if(restored){
+  const invalid=()=>Error('Reçu d’import du lot invalide.');
+  if(!failed||blob.size>8*1024**2)throw invalid();
+  const saved=JSON.parse(await blob.text());
+  if(saved?.schema!==schema||saved.name!==name||JSON.stringify(saved.errors)!==JSON.stringify(errors)||
+     !Number.isSafeInteger(saved.originalSize)||saved.originalSize<0)throw invalid();
+  originalSize=saved.originalSize;
+ }
+ return new Blob([JSON.stringify({schema,name,originalSize,errors})],{type:'application/json'});
+}
 export function artifactName(study){return (study.retained?'A_VERIFIER_C'+study.score.clones+'_T'+study.score.total+'_':'')+safeName(study.name.replace(/^A_VERIFIER_C\d+_[AT]\d+_/i,''));}
 export async function annotatedStudy(study,images,pdf,comparisons=[]){
  const doc=await pdf.PDFDocument.load(await study.blob.arrayBuffer(),{updateMetadata:false}),P=pdf.PDFName;
@@ -80,7 +114,7 @@ export async function batchReport(model,{language='fr',signal,pdfLibrary}={}){
  line('Les signaux orientent une inspection humaine. Ils ne constituent pas un verdict de manipulation.');
  const results=pending?studyScores(model.studies,currentImages,model.configuration?.options??{}):model.results??studyScores(model.studies,currentImages,model.configuration?.options??{});
  line(results.filter(s=>s.retained).length+' étude(s) retenue(s) / '+results.length+' document(s). '+model.images.filter(i=>i.selected).length+' image(s) unique(s) sélectionnée(s).');
- const allRuns=currentImages.filter(i=>i.selected).flatMap(i=>i.runs??[]),failedRuns=allRuns.filter(r=>['error','partial','cancelled'].includes(r.status));if(failedRuns.length)line(language==='fr'?failedRuns.length+' analyse(s) incomplète(s) sur '+allRuns.length+'. Les sorties terminées et les diagnostics restent exportables.':failedRuns.length+' incomplete analyses out of '+allRuns.length+'. Completed outputs and diagnostics remain exportable.');
+ const allRuns=currentImages.filter(i=>i.selected).flatMap(i=>i.runs??[]),failedRuns=allRuns.filter(r=>['error','partial','cancelled','skipped'].includes(r.status));if(failedRuns.length)line(language==='fr'?failedRuns.length+' analyse(s) incomplète(s) sur '+allRuns.length+'. Les sorties terminées et les diagnostics restent exportables.':failedRuns.length+' incomplete analyses out of '+allRuns.length+'. Completed outputs and diagnostics remain exportable.');
  if(model.cancelled)line('Lot interrompu : les éléments non terminés restent explicitement incomplets.');
  if(model.excludedFeatures?.length)line((language==='fr'?'Fonctions non exécutées (désinstallation volontaire) : ':'Functions not executed (intentional uninstall): ')+model.excludedFeatures.map(feature=>feature.title??feature.id).join(', '));
  const options=model.configuration?.options??{};line('C = maximum de méthodes de clonage concordantes sur une zone. A = autres méthodes positives sur la même image. Tri = C + A ; maximum sur une image de l’étude.');
@@ -105,16 +139,49 @@ export async function batchReport(model,{language='fr',signal,pdfLibrary}={}){
  return new Blob([await doc.save()],{type:'application/pdf'});
 }
 export async function batchArchive(model,{language='fr',signal,onProgress=()=>{},onImageProgress=()=>{},computeProfile='maximum',imageExport=model.imageExportSettings??BATCH_IMAGE_EXPORT_DEFAULTS,dependencies={}}={}){
- const currentImages=currentBatchImages(model),pending=currentImages.some(image=>image.pendingCurrentAttempt),settings=validateBatchImageExport(imageExport),{pdf}=await (dependencies.libraryLoader??batchLibraries)(),entries=[],results=pending?studyScores(model.studies,currentImages,model.configuration?.options??{}):model.results??studyScores(model.studies,currentImages,model.configuration?.options??{}),layout=batchArchiveLayout(model,{imageFormat:settings.format}),manifest={schema:'sherloq.batch/1',archiveLayout:'flat/1',startedAt:model.startedAt,finishedAt:model.finishedAt,configuration:model.configuration,engine:model.engine,cancelled:model.cancelled,excludedFeatures:model.excludedFeatures??[],resumeEvents:model.resumeEvents,resumePlan:model.resumePlan,studies:[],images:layout.images,comparisons:layout.comparisons,archivedComparisons:layout.archivedComparisons,errors:model.errors,imageExportSettings:settings,archiveRasterConversions:[]},converter=(dependencies.imageExporterFactory??createBatchImageExporter)(settings,{computeProfile,onProgress:onImageProgress}),converted=new Map();let result,failure;
+ // A refused retirement must stay reachable after batchArchive has returned.
+ // A later export or the parent store's close retries only unacknowledged work.
+ const scope=exportSinkScopeFor(model.artifacts);
+ await scope.retryFailed();
+ signal?.throwIfAborted();
+ const ticket=scope.begin();
+ let converter,result,failure,retryZip;
+ ticket.after(async()=>{
+  let problem;
+  if(retryZip)try{await accepted(retryZip());retryZip=null;}
+  catch(error){problem=withDownloadFailure(error,{});}
+  if(converter)try{await accepted(converter.dispose());converter=null;}
+  catch(error){problem=cleanupFailure(problem,error);}
+  // The last progress event and the worker close can both deliver Stop.
+  if(!failure&&signal?.aborted)failure=withDownloadFailure(signal.reason,{});
+  if(result&&(problem||failure))try{await accepted(result.cleanup?.());result=null;}
+  catch(error){problem=cleanupFailure(problem,error);}
+  if(problem)throw problem;
+ });
+ try{
+ const currentImages=currentBatchImages(model),pending=currentImages.some(image=>image.pendingCurrentAttempt),settings=validateBatchImageExport(imageExport),{pdf}=await (dependencies.libraryLoader??batchLibraries)(),entries=[],results=pending?studyScores(model.studies,currentImages,model.configuration?.options??{}):model.results??studyScores(model.studies,currentImages,model.configuration?.options??{}),layout=batchArchiveLayout(model,{imageFormat:settings.format}),manifest={schema:'sherloq.batch/1',archiveLayout:'flat/1',startedAt:model.startedAt,finishedAt:model.finishedAt,configuration:model.configuration,engine:model.engine,cancelled:model.cancelled,excludedFeatures:model.excludedFeatures??[],resumeEvents:model.resumeEvents,resumePlan:model.resumePlan,studies:[],images:layout.images,comparisons:layout.comparisons,archivedComparisons:layout.archivedComparisons,errors:model.errors,imageExportSettings:settings,archiveRasterConversions:[]};
+ converter=(dependencies.imageExporterFactory??createBatchImageExporter)(settings,{computeProfile,onProgress:onImageProgress});
+ const converted=new Map();
  const contextFields=['engine','configuration','startedAt','finishedAt','cancelled','resumeEvents','resumePlan','excludedFeatures'],contextValue=value=>Object.fromEntries(contextFields.filter(key=>value[key]!==undefined).map(key=>[key,value[key]])),globalContext=JSON.stringify(contextValue(model));
  manifest.importedBatchContexts=(model.importedBatchContexts??[]).map(context=>JSON.stringify(contextValue(context))===globalContext?{id:context.id,sourceArchive:context.sourceArchive,usesGlobalContext:true}:context);if(model.mixedImportedContexts)manifest.mixedImportedContexts=true;
  const add=(path,blob)=>entries.push({path,size:blob.size,read:async()=>blob});
  const convert=async(blob,name,path,role)=>{signal?.throwIfAborted();const output=await converter.convert(blob,{name,role,signal});const record={...output.conversion,originalName:name,role,files:{visual:path}};manifest.archiveRasterConversions.push(record);return {blob:output.blob,conversion:record};};
- try{
  for(const image of manifest.images)if(pendingBatchResumeImage(model,image))image.pendingCurrentAttempt=true;
+ if(model.batchErrorReport)add(batchReportName,batchReportBlob(model.batchErrorReport));
  add('rapport-SHERLOQ.pdf',await (dependencies.report??batchReport)(model,{language,signal}));
  for(const [index,study]of results.entries()){
-  signal?.throwIfAborted();let path='documents/'+index+'-'+artifactName(study),blob=study.kind==='pdf'?await annotatedStudy(study,currentImages,pdf,model.comparisons):study.blob,conversion;
+  signal?.throwIfAborted();
+  if(study.kind==='import-error'||study.errors?.length){
+   const incident=await batchImportIncident(study,model.images);
+   signal?.throwIfAborted();
+   if(incident){
+    const {blob:ignored,...record}=study,archivePath='documents/'+index+'-import-refuse.json';
+    add(archivePath,incident);
+    manifest.studies.push({...record,kind:'import-error',archivePath});
+    continue;
+   }
+  }
+  let path='documents/'+index+'-'+artifactName(study),blob=study.kind==='pdf'?await annotatedStudy(study,currentImages,pdf,model.comparisons):study.blob,conversion;
   if(study.kind==='image'){path=path.replace(/\.[^.]+$/,'.'+settings.format);const output=await convert(blob,study.name,path,'document-image');blob=output.blob;conversion=output.conversion;}add(path,blob);
   const {blob:ignored,...rest}=study;manifest.studies.push({...rest,...(conversion?{originalName:study.name,name:study.name.replace(/\.[^.]+$/,'.'+settings.format),archiveSourceConversion:conversion}:{}),archivePath:path});
  }
@@ -130,8 +197,11 @@ export async function batchArchive(model,{language='fr',signal,onProgress=()=>{}
   },blob=await read();entries.push({path:layout.paths.get(path),size:blob.size,read});
  }
  const inventory=JSON.stringify(manifest,null,2);if(new TextEncoder().encode(inventory).length>8*1024**2)throw Error('Inventaire supérieur à 8 Mio : fractionnez le lot pour permettre sa reprise.');add('sherloq-batch.json',new Blob([inventory],{type:'application/json'}));
- result=await (dependencies.zipWriter??diskBatchZip)(entries,{signal,onProgress,reserve:converter.reserveMemory});
- }catch(error){failure=error;}
- finally{try{await converter.dispose();}catch(error){if(failure)failure.cleanupError??=error;else failure=error;}}
- if(failure){try{await result?.cleanup?.();}catch(error){failure.cleanupError??=error;}throw failure;}return result;
+ result=await (dependencies.zipWriter??diskBatchZip)(entries,{signal,onProgress,reserve:converter.reserveMemory,retainCleanup:retry=>{retryZip=retry;}});
+ }catch(error){failure=withDownloadFailure(error,{});}
+ ticket.complete();
+ try{await ticket.retire();}
+ catch(error){failure=cleanupFailure(failure,error);}
+ if(failure)throw failure;
+ return result;
 }

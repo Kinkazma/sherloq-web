@@ -12,7 +12,7 @@ export function residentGaussianPlan(width,height,channels,weights,{budget,devic
 // intermediate on GPU. Exactly one result mapping for this complete context.
 export async function stereoGaussianResident(owner,input,output,width,height,weights,{signal,channels,kernelKind}={}){
  const device=owner.device,budget=owner.budget,mapAck=owner.profile.stereoGpuAcknowledgeReadback===true,plan=residentGaussianPlan(width,height,channels,weights,{budget,device});if(!plan)return false;
- owner.residentOwner??={budget,pending:new Set(),get deviceDestroyed(){return owner.deviceDestroyed;}};
+ owner.residentOwner??={budget,pending:new Set(),get device(){return owner.device;},get deviceDestroyed(){return owner.deviceDestroyed;}};
  const registry=owner.residentOwner,record=gpuTransaction(registry);let failed=false,primary;
  const sync=operation=>owner.sync(operation,{signal}),asyncApi=operation=>owner.asyncApi(operation,{signal});
  try{

@@ -1,0 +1,14 @@
+{
+  "schema":"sherloq.suite/1",
+  "name":"page-workspace",
+  "steps":[
+    {"id":"atelier","profile":"studio"},
+    {"id":"vues","profile":{
+      "schema":"sherloq.profile/1","name":"selected-views","target":"chromium",
+      "select":{"families":["pca","ela"],"sizes":[1]},
+      "rotation":{"sampling":"sample","seed":112,"picks":{"pca":["3d"],"ela":["auto","synthesis"]}},
+      "modes":["auto"],"requirements":{"axes":["functional"]},
+      "limits":{"caseSeconds":420,"startupSeconds":75,"reserveSeconds":45,"minFreeMiB":3072,"jobsPerSession":1}
+    }}
+  ]
+}

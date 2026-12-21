@@ -145,6 +145,34 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
   const noteHeights = new Map();
   const text = () => elaCourseLabels(language(), lessonKey);
   const currentView = () => views[viewIndex];
+  // Bump this key when the lesson's ordered views change. One label per tab,
+  // independent of completion, settings, photos and analysis results.
+  const positionKey = 'sherloq.tutorial.position.v1.' + lessonKey;
+  const viewLabel = ({ step, substep }) => String(step + 1) + (substep ? '.' + substep : '');
+  let resumeIndex = -1;
+  try {
+    const saved = document.defaultView.sessionStorage.getItem(positionKey);
+    resumeIndex = views.findIndex((view, i) => i >= mapStep && viewLabel(view) === saved);
+  } catch { /* Session storage may be disabled. */ }
+  let savedIndex = resumeIndex;
+  function savePosition(index) {
+    savedIndex = index;
+    try {
+      const storage = document.defaultView.sessionStorage;
+      if (index < 0) storage.removeItem(positionKey);
+      else storage.setItem(positionKey, viewLabel(views[index]));
+    } catch { /* Navigation must also work without storage. */ }
+  }
+  function rememberView() {
+    if (viewIndex === savedIndex || viewIndex < mapStep || loading || waiting || problem ||
+        cameraMove || pendingZoom || signal.aborted) return;
+    if (currentView().layer === 'before' && !beforeVisible()) return;
+    if (controller.tutorial.result({ painted: true }) && controller.tutorial.geometry()) savePosition(viewIndex);
+  }
+  function forgetPosition() {
+    resumeIndex = -1;
+    savePosition(-1);
+  }
   const region = () => currentView().region;
   const node = (tag, className, content) => {
     const element = document.createElement(tag);
@@ -206,7 +234,7 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
   const compareHelp = node('p');
   shortcuts.append(keyboard, navigationHelp, compareHelp);
   const options = node('div', 'ela-course-controls');
-  const replay = button(() => void go(setupStep, { play: true }));
+  const replay = button(() => { forgetPosition(); void go(setupStep, { play: true }); });
   const toggle = button(() => { showMask = !showMask; render(); updateGeometry(); }, 'ela-course-mask-toggle');
   options.append(replay, toggle);
   const status = node('p', 'ela-course-status');
@@ -338,7 +366,7 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
   function guideSettings(version) {
     const current = () => !signal.aborted && serial === version && currentView().step === setupStep && !waiting;
     if (!current()) return;
-    if (reducedMotion.matches) {
+    if (resumeIndex >= mapStep || reducedMotion.matches) {
       applySettings();
       analyze();
       return;
@@ -501,11 +529,11 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
   function render() {
     if (signal.aborted) return;
     const labels = text();
-    const { step, substep, layer } = currentView();
+    const { step, layer } = currentView();
     const cameraBusy = !!cameraMove || !!pendingZoom;
     panel.setAttribute('aria-label', labels.title);
     heading.textContent = labels.title;
-    progress.textContent = (step + 1) + (substep ? '.' + substep : '') + ' / ' + labels.steps.length;
+    progress.textContent = viewLabel(currentView()) + ' / ' + labels.steps.length;
     header.title = labels.move;
     close.setAttribute('aria-label', labels.close);
     close.title = labels.close;
@@ -546,6 +574,7 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
     status.textContent = problem ? labels[problem] : loading || (presentation === 'before' && !beforeReady) ? labels.loading : waiting ? labels.waiting : '';
     status.hidden = !status.textContent;
     renderKeyHint();
+    rememberView();
   }
   function updateGeometry() {
     if (signal.aborted || !imageLoaded) return;
@@ -564,6 +593,7 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
       if (beforeReady) render();
     }
     if (!geometry || cameraMove || pendingZoom) return;
+    rememberView();
     const { width, height, x, y, scale, viewportWidth, viewportHeight, comparingOriginal } = geometry;
     const key = [width,height,x,y,scale,viewportWidth,viewportHeight,viewIndex,loading,showMask,presentation,temporaryEla,comparingOriginal,language()].join(':');
     if (lastGeometry === key) return;
@@ -773,7 +803,9 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
     queueMicrotask(() => {
       if (signal.aborted || version !== serial) return;
       waiting = false;
-      void go(mapStep);
+      const target = resumeIndex >= mapStep ? resumeIndex : mapStep;
+      resumeIndex = -1;
+      void go(target);
     });
   }
   async function go(index, { play = false } = {}) {
@@ -847,7 +879,7 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
   function forward() {
     if (signal.aborted || next.disabled) return;
     if (problem === 'mediaError') {
-      if (presentation !== 'before') return go(viewIndex, { play: automaticSetup && currentView().step === setupStep });
+      if (presentation !== 'before') return go(viewIndex, { play: (automaticSetup || resumeIndex >= mapStep) && currentView().step === setupStep });
       problem = null;
       return setImage('before');
     }
@@ -855,11 +887,12 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
       if (problem) return go(setupStep, { play: true });
       if (!controller.tutorial.result()) return startGuide();
     }
-    if (viewIndex === views.length - 1) return onComplete();
+    if (viewIndex === views.length - 1) { forgetPosition(); return onComplete(); }
     return go(viewIndex + 1);
   }
   function retreat() {
     if (signal.aborted || back.disabled) return;
+    if (viewIndex <= mapStep) forgetPosition();
     return go(viewIndex - 1);
   }
   function keydown(event) {
@@ -890,7 +923,8 @@ export function mountElaCourse({ document, root, controller, onClose, onComplete
   resize.observe(view);
   positionPanel();
   render();
-  void go(0, { play: automaticSetup });
+  if (resumeIndex >= mapStep) void go(setupStep, { play: true });
+  else void go(0, { play: automaticSetup });
   return { frame, keydown, setCompareOriginal(value){keyHeld=value;syncComparison();}, translate(){render();updateGeometry();}, dispose() {
     lifetime.abort();
     resize.disconnect();

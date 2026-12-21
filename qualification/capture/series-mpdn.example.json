@@ -1,0 +1,10 @@
+{
+  "schema": "sherloq.recording-series/1",
+  "stations": [
+    {"name":"a","id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","target":"chromium","gpuLaunch":"enabled"}
+  ],
+  "series": [
+    {"name":"rotation","suite":"science-mpdn","draw":"same"},
+    {"name":"translation","suite":"science-mpdn-translation","draw":"same"}
+  ]
+}

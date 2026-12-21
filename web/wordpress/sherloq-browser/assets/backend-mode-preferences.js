@@ -1,3 +1,4 @@
+import {resolveComputeProfile} from './unified-engine/src/profiles.js';
 import {isGradientField} from './unified-engine/src/gradient-field-parameters.js';
 import {usefulOperationMethod} from './unified-engine/src/useful-operation-method.js';
 import {backendScope} from './unified-engine/src/adaptive-runtime.js';
@@ -26,6 +27,11 @@ export function gpuBackendEligible(tool,params={},extras={}){
 // exposure alone must not turn that default into a strict GPU request. Other
 // tools retain their historical defaults; explicit saved choices remain strict.
 export const defaultBackend=(tool,params={},extras={})=>{
+ if(tool==='ai.generation.spai'){
+  const profile=resolveComputeProfile('maximum');
+  if(['tablet','phone'].includes(profile.workingSet?.form))return 'auto';
+ }
+ if(tool==='composite'||tool==='m2.composite')return 'auto';
  if(tool==='tampering.copyMove.sparse'&&['XFeat','XFeat + LighterGlue'].includes(params.algorithm))return 'auto';
  return ['inspection.sherloq7c','ela.energy','ela.bitrate','detail.gradient','detail.frequency','detail.wavelets'].includes(tool)?'auto':gpuBackendEligible(tool,params,extras)&&!!globalThis.navigator?.gpu?'webgpu':'auto';
 };

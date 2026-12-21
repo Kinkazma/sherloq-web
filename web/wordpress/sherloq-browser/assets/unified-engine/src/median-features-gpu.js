@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {finishOwnerQueue} from './fin-gpu.mjs';
 import {EngineError,requireValue,checkAbort} from './errors.js';
 import {nativeGpuSync,nativeGpuAsync} from './gpu-native-boundary.js';
 import {markMedianGpuFailure,attachMedianCleanup,keepMedianGpuRetirement,forgetMedianGpuRetirement,retireMedianBuffer} from './median-gpu-retirement.js';
@@ -25,7 +26,7 @@ export async function createMedianFeaturesGpu({budget,signal}={}){
   pipelineLayout=api(()=>device.createPipelineLayout({bindGroupLayouts:[layout]}));
  }catch(error){
   let destroyed=false,safe=!device,unregisterConstructor;
-  const retire=async()=>{let failed=false,primary;const attempt=async fn=>{try{await fn();}catch(e){if(!failed){failed=true;primary=e;}}};if(device&&!destroyed)await attempt(()=>{api(()=>device.destroy());destroyed=true;});if(device&&!safe)await attempt(async()=>{try{await asyncApi(()=>device.queue.onSubmittedWorkDone());}catch(e){if(!destroyed||!device.lost)throw e;await device.lost;}safe=true;});if((!device||destroyed&&safe)&&heap){module=null;await attempt(async()=>{await heap();heap=null;});}if(failed)throw primary;if(device&&!destroyed||heap)throw failure('GPU_FAILED','Median constructor retirement is incomplete');await unregisterConstructor?.();unregisterConstructor=null;};
+  const retire=async()=>{let failed=false,primary;const attempt=async fn=>{try{await fn();}catch(e){if(!failed){failed=true;primary=e;}}};if(device&&!destroyed)await attempt(()=>{api(()=>device.destroy());destroyed=true;});if(device&&!safe)await attempt(async()=>{await finishOwnerQueue({device,deviceDestroyed:destroyed},device,()=>asyncApi(()=>device.queue.onSubmittedWorkDone()));safe=true;});if((!device||destroyed&&safe)&&heap){module=null;await attempt(async()=>{await heap();heap=null;});}if(failed)throw primary;if(device&&!destroyed||heap)throw failure('GPU_FAILED','Median constructor retirement is incomplete');await unregisterConstructor?.();unregisterConstructor=null;};
   keepMedianGpuRetirement(budget,retire);try{await retire();forgetMedianGpuRetirement(budget,retire);}catch(cleanup){attachMedianCleanup(error,cleanup);try{unregisterConstructor??=budget.registerAsyncReclaimer?.(async()=>{const before=budget.total();await retire();forgetMedianGpuRetirement(budget,retire);return Math.max(0,before-budget.total());},{owner:'median',label:'failed-feature-constructor',allocationKind:'gpu'});}catch(secondary){attachMedianCleanup(error,secondary);}}throw error;
  }
  const scheduler=getExecutionScheduler(budget),buffers=new Map(),pipelines=new Map(),life=new AbortController();
@@ -112,7 +113,7 @@ export async function createMedianFeaturesGpu({budget,signal}={}){
    if(retired&&!failedResults.size)return closing??Promise.resolve();if(closing)return closing;disposed=true;life.abort();
    const task=(async()=>{await pending;let failed=false,primary;const attempt=async fn=>{try{await fn();}catch(e){if(!failed){failed=true;primary=e;}}};
     if(!deviceDestroyed)await attempt(()=>{api(()=>device.destroy());deviceDestroyed=true;});
-    if(!deviceSafe)await attempt(async()=>{try{await asyncApi(()=>device.queue.onSubmittedWorkDone());}catch(e){if(!deviceDestroyed||!device.lost)throw e;await device.lost;contextLost=true;}deviceSafe=true;});
+    if(!deviceSafe)await attempt(async()=>{if(await finishOwnerQueue({device,deviceDestroyed},device,()=>asyncApi(()=>device.queue.onSubmittedWorkDone())))contextLost=true;deviceSafe=true;});
     for(const retire of [...jobRetirements])await attempt(retire);
     if(deviceSafe)for(const[key,value]of [...buffers])await attempt(async()=>{await releaseBuffer(value);buffers.delete(key);});
     if(deviceSafe&&deviceDestroyed)for(const[key,value]of [...pipelines])await attempt(async()=>{await value.free();pipelines.delete(key);});

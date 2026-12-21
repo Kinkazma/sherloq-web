@@ -1,0 +1,39 @@
+{
+  "schema": "sherloq.trufor-product/1",
+  "engine": {
+    "version": "0.37.0-methods.1",
+    "shellVersion": "0.35.0",
+    "packageSha256": "e445645385b31fae0528159749447ad1f83247d2835c90dd4e8c8ef0a56894d9",
+    "publicationIdentitySha256": "218f2732440c3876003413eb30bc89ffad4848da64d5339ed3c24da02ccbfdf9",
+    "sourceRevision": "0d548faa1542699207981548bc8f04266f700a2e",
+    "evidence": "Extracted from the served unified-engine/package.json and checked against publication SOURCE-IDENTITY.json; M2 ready has no version field."
+  },
+  "original": "Original model resources retained.",
+  "decoding": "Published TIFF scheduling retained for all three operations; study cooperative-decoder times are not transplanted.",
+  "verification": "The graph and transport digests identify the selected implementation.",
+  "models": {
+    "m2.trufor-v3": {
+      "graphSha256": "078016b5d6efeae0eb5dd0a5e2d63513eab2ff340ba9c8f62823e081c9f85bc1",
+      "baseCodeSha256": "a5d692c7c5e832f0c9aff9e0e4512e3ce7e8ca2af4c15e7c5cc63f9734ca75b8",
+      "transportSha256": "11a117ea346a25aee9d55c6daf84fc1f1528551719270f8630457470a6a87bdf",
+      "guardProfile": "v2",
+      "backend": null,
+      "qualifiedTransportSha256": "7e69a90c74bb0dcaacc444b7b3020ab5bc5b373bd4f06416354370b4aef6c19c",
+      "workspaceClientSha256": "842f24b1a777e4094d91a89c623a4805e559f1a9f18fb0c876f03e38d6775696",
+      "productEntrySha256": "ba17521ddc6650cd18e0a487ba85ebe71b44efe70eefde3502f2f5c0f0ec97f0",
+      "codeIdentity": "7c17072cb27a26a265aaefb6481b4d48ec5785eee123e0675f49c7638a327284"
+    },
+    "m2.trufor-mini2p": {
+      "graphSha256": "3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733",
+      "baseCodeSha256": "7440aff0892a75544089cd41e57e235a9440a99be071aaa3a0fa40161f747e67",
+      "transportSha256": "dbc6185b111f237189e4ab03c3de52343709604682d499d39b3fe2f4454ee875",
+      "guardProfile": "v1",
+      "backend": null,
+      "qualifiedTransportSha256": "515fc27a8d6bfd2fb39cf2ca105b506879140bde373c1c035af0e2d2f0c08ea0",
+      "workspaceClientSha256": "d5a591637642dbda907e659361345d56efbb3ff1e9f1ad6c62b5095e26ce7bd0",
+      "productEntrySha256": "ba17521ddc6650cd18e0a487ba85ebe71b44efe70eefde3502f2f5c0f0ec97f0",
+      "codeIdentity": "841ea326f8274fbe328a934d96ba5accdd77aaab4e1552db656b9079bc3120b1"
+    }
+  },
+  "sha256": "cf04963c0880e1cbfe8196877dec2699d9e6958f4c746713df8debfe77ee6ad2"
+}

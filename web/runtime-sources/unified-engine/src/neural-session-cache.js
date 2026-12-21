@@ -15,6 +15,7 @@ export function createNeuralSessionCache(){
    while(items.size&&bytes+cost>maximum)await evict();
    items.set(key,{value,bytes:cost});bytes+=cost;return true;
   },
+  async evictIdle(){if(!items.size)return false;await evict();return true;},
   async clear(){const errors=[];while(items.size)try{await evict();}catch(error){errors.push(error);}if(errors.length)throw new EngineError('NEURAL_CLEANUP_FAILED','Cached neural session cleanup failed.',{cause:errors[0],details:{cleanupErrors:errors.map(error=>serializeEngineError(error,'NEURAL_CLEANUP_FAILED'))}});},
   snapshot(){return {sessions:items.size,bytes,hits,evictions};}
  };

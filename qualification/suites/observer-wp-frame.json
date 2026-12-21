@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-wp-frame",
+  "steps": [
+    {"id": "wp-frame", "profile": {
+      "schema": "sherloq.observer/1",
+      "name": "interface",
+      "scenarios": ["wp-frame"]
+    }}
+  ]
+}

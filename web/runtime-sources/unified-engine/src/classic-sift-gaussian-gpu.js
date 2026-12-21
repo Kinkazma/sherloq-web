@@ -19,7 +19,7 @@ export function classicSiftGaussianWorkspace(width,height,kernels){const size=wi
 const failedConstructors=new Set();
 export async function drainClassicSiftGaussianFailures(){for(const cleanup of [...failedConstructors]){await cleanup();failedConstructors.delete(cleanup);}}
 export async function createClassicSiftGaussianGpu({phase,backing,recover=async(_label,work)=>work(),signal,onSubmitted}={}){
- const owner={budget:{},pending:new Set(),deviceDestroyed:false};let device,hp,vp,lost=false,closed=false,busy=false,pending,closing;
+ const owner={budget:{},pending:new Set(),get device(){return device;},deviceDestroyed:false};let device,hp,vp,lost=false,closed=false,busy=false,pending,closing;
  async function close(){closed=true;await pending;let failed=false,primary;const attempt=async fn=>{try{await fn();}catch(e){if(!failed){failed=true;primary=e;}}};if(device&&!owner.deviceDestroyed)await attempt(()=>{nativeGpuSync(()=>device.destroy());owner.deviceDestroyed=true;});if(!device||owner.deviceDestroyed)await attempt(()=>drainGpuTransactions(owner));if(!owner.pending.size){hp=null;vp=null;}if(failed)throw primary;}
  const dispose=()=>{if(closing)return closing;const task=close();closing=task;void task.finally(()=>{if(closing===task)closing=null;}).catch(()=>{});return task;};
  try{

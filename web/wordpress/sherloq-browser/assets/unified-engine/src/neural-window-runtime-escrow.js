@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {requireValue} from './errors.js';
 import {neuralWindowAck} from './neural-window-job-owner.js';
 /** Worker-side mirror of one Window runtime capacity. The existing parent

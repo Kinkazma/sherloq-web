@@ -1,0 +1,20 @@
+{
+  "schema":"sherloq.suite/1","name":"science-lifetimes",
+  "steps":[{
+    "id":"lifetimes","useInputs":true,
+    "profile":{
+      "schema":"sherloq.profile/1","name":"science-lifetimes","target":"chromium",
+      "select":{
+        "nativePhotos":[
+          "ai.generation.spai-default-1mp",
+          "jpeg.comprint-default-1mp",
+          "segmentation-mgcfdn-mpdn-default-1mp"
+        ],
+        "samples":["lab35-camera-control"]
+      },
+      "modes":["auto"],
+      "requirements":{"axes":["functional","cleanup"]},
+      "limits":{"jobsPerSession":3}
+    }
+  }]
+}

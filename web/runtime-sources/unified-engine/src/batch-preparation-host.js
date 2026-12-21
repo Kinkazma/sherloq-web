@@ -5,7 +5,7 @@ import {compileOriginalSourceRegions} from './source-region-geometry.js';
 import {Budget} from './cache.js';
 import {jpegCodec} from './jpeg.js';
 import {loadM2SegmentedOriginal,disposeSegmentedImage} from './image-sources.js';
-import {resolveComputeProfile} from './profiles.js';
+import {resolveComputeProfile,workerAllowance} from './profiles.js';
 import {EngineError,requireValue,checkAbort,serializeEngineError} from './errors.js';
 import {createForgeryscopeAnalyzer} from './forgeryscope-analyzer.js';
 import {NeuralGraphPool} from './neural-graph-pool.js';
@@ -108,8 +108,11 @@ export function createBatchPreparationHost({post,loadFactory=async url=>(await i
   try{
    if(operation==='initialize'){
     requireValue(!config&&!closed,'Batch preparation already initialized.');const value=structuredClone(args);value.computeProfile??='maximum';
-    const selected=resolveComputeProfile(value.computeProfile,value.resourceHints),limit=value.memoryBudgetBytes??4*1024**3;requireValue(Number.isSafeInteger(limit)&&limit>0,'Invalid preparation memory budget.');
-    config=value;profile=selected;budget=new Budget(limit);chargeIdleCodec();send(id,{profile,memory:memory(),windowBytes:MAX_WINDOW});return;
+    const selected=resolveComputeProfile(value.computeProfile,value.resourceHints,value.memoryBudgetBytes),
+     limit=workerAllowance(selected,value.memoryBudgetBytes??4*1024**3);requireValue(Number.isSafeInteger(limit)&&limit>0,'Invalid preparation memory budget.');
+    config=value;profile=selected;
+    if(profile.workingSet){config.memoryBudgetBytes=limit;config.resourceHints=profile.hints;}
+    budget=new Budget(limit);chargeIdleCodec();send(id,{profile,memory:memory(),windowBytes:MAX_WINDOW});return;
    }
    if(operation==='dispose'){requireValue(budget,'Initialize batch preparation first.');disposing??=dispose();send(id,await disposing);return;}
    alive();

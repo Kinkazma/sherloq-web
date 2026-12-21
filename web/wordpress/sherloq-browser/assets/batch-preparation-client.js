@@ -1,3 +1,5 @@
+import {resolveComputeProfile} from './unified-engine/src/profiles.js';
+import {independentPhoneWorker} from './unified-engine/src/phone-page.js';
 import {createM2WorkerClient} from './unified-engine/src/m2-worker-client.js';
 import {scientificPreparationConfiguration} from './tool-models.js?v=0.33.2';
 import {EngineError,requireValue,checkAbort,serializeEngineError} from './unified-engine/src/errors.js';
@@ -42,7 +44,8 @@ export function reprojectNativeScientificPreparation(prepared,source,domain){
 
 export async function createBatchPreparationClient({computeProfile='maximum',memoryBudgetBytes=4*1024**3,configuration,workerFactory=()=>new Worker(new URL('./batch-preparation-worker.js?v=0.33.2',import.meta.url),{type:'module'}),clientFactory=createM2WorkerClient}={}){
  const configured=configuration??await scientificPreparationConfiguration({computeProfile,memoryBudgetBytes});
- const client=await clientFactory({...configured,computeProfile,memoryBudgetBytes},{workerFactory});let disposed=false;
+ const client=await independentPhoneWorker(config=>clientFactory(config,{workerFactory}),
+    {...configured,computeProfile,memoryBudgetBytes},resolveComputeProfile,true);let disposed=false;
  return {
   ready:client.ready,
   async prepare(blob,{textOnly=false,detectText=true,signal,onProgress,backend='auto',name}={}){

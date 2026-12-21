@@ -1,0 +1,44 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-median",
+  "steps": [
+    {
+      "id": "median",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-median",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "various.median-default-1mp"
+          ],
+          "samples": [
+            "lab35-lossless-control",
+            "lab35-lossless-median",
+            "lab35-coffee-control",
+            "lab35-coffee-median",
+            "lab35-cells-control",
+            "lab35-cells-median"
+          ],
+          "nativeAuxiliary": {
+            "median": "5ca6bbd67d3d427c31814ac1813b143bdec94e97a33b9f3c8e311b87638ef9e1"
+          }
+        },
+        "modes": [
+          "auto"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "jobsPerSession": 4
+        }
+      }
+    }
+  ]
+}

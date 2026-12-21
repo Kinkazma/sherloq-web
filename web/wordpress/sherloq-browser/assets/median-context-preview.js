@@ -1,6 +1,36 @@
 import {compileOriginalSourceRegions} from './unified-engine/src/source-region-geometry.js';
-import {medianGeometry,medianGrid} from './unified-engine/src/median.js';
-import {MEDIAN_FORMATS} from './unified-engine/src/median-features.js';
+import {parameters,roundEven} from './unified-engine/src/pixel-utils.js';
+import {requireValue} from './unified-engine/src/errors.js';
+const MEDIAN_FORMATS=Object.freeze({8:Object.freeze([1,1]),24:Object.freeze([3,1]),96:Object.freeze([3,4]),128:Object.freeze([4,4])});
+function medianParams(input={}){
+ const p=parameters(input,{modelId:'',variance:5,threshold:.4,showScore:false,speckle:true},{variance:[0,100]},{},['showScore','speckle']);
+ requireValue(typeof p.modelId==='string'&&p.modelId.length<=128&&!p.modelId.includes('\0'),'Invalid median model id.');
+ requireValue(typeof p.threshold==='number'&&Number.isFinite(p.threshold)&&p.threshold>=0&&p.threshold<=1,'Median threshold must be in [0,1].');return p;
+}
+function medianGeometry(width,height){
+ requireValue(Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&width>0&&height>0&&Number.isSafeInteger(width*height*3),'Invalid median image dimensions.');
+ const blockColumns=Math.floor(width/64)+1,blockRows=Math.floor(height/64)+1;
+ return {width: blockColumns+1,height:blockRows+1,blockColumns,blockRows,blockSize:64,imageWidth:width,imageHeight:height,padding:'constant-black; always one extra block boundary',border:'one additional zero grid row and column',origin:[0,0]};
+}
+async function medianGrid(analysis,input={}, {signal,cooperate=createCooperator(signal)}={}){
+ const p=medianParams(input),{geometry,probabilities,variances}=analysis,{width,height}=geometry,n=width*height;
+ requireValue(probabilities instanceof Float32Array&&variances instanceof Float64Array&&probabilities.length===n&&variances.length===n,'Invalid median score grid.');
+ const filtered=new Float32Array(n),valid=new Uint8Array(n),decisions=new Uint8Array(n),rgb=new Uint8Array(n*3),neighbors=new Float32Array(9);let sum=0,count=0;
+ // NumPy compares a float32 array with a scalar converted to float32.
+ const threshold=Math.fround(p.threshold);
+ for(let y=0;y<height;y++){
+  if(y%32===0)await cooperate();
+  for(let x=0;x<width;x++){
+   const i=y*width+x;requireValue(Number.isFinite(probabilities[i])&&probabilities[i]>=0&&probabilities[i]<=1&&Number.isFinite(variances[i])&&variances[i]>=0,'Non-finite or out-of-range median grid.');
+   if(p.speckle){let k=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)neighbors[k++]=probabilities[Math.max(0,Math.min(height-1,y+dy))*width+Math.max(0,Math.min(width-1,x+dx))];neighbors.sort();filtered[i]=neighbors[4];}else filtered[i]=probabilities[i];
+   const accepted=variances[i]>=p.variance,positive=filtered[i]>=threshold;valid[i]=Number(accepted);decisions[i]=accepted?positive?2:1:0;
+   if(accepted){sum+=filtered[i];count++;}
+   if(p.showScore){const value=accepted?roundEven(Math.fround(filtered[i]*255)):0;rgb.fill(value,i*3,i*3+3);}
+   else {rgb[i*3]=accepted&&positive?255:0;rgb[i*3+1]=accepted&&!positive?255:0;rgb[i*3+2]=accepted?0:255;}
+  }
+ }
+ checkAbort(signal);return {rgb,filtered,valid,decisions,mean:count?sum/count:0,validBlocks:count};
+}
 import {createCooperator,checkAbort,EngineError} from './unified-engine/src/errors.js';
 
 // These cap optional presentation metadata, never native analysis or its tables.

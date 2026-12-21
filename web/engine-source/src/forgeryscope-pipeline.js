@@ -132,7 +132,18 @@ export async function analyzeForgeryscope(image,{networks,budget,pool,profile='a
           meta.comparisons.push(comparison);
         }catch(error){primary=error;throw error;}finally{await retireForgeryscopeOwners([()=>a.release(),()=>b?.release()],primary?{primary}:{});}
       }
-      if(auto)meta.merged_groups=(await forgeryscopeCliqueGroups(accepted,{signal})).map(g=>({panel_ids:g.panel_ids,n_pairs:g.n_pairs,total_inliers:g.total_inliers,avg_match_score:g.avg_match_score,polygons:g.all_poly_coords}));
+      if(auto){
+        const phase='forgeryscope-regroup', started=performance.now();
+        onProgress?.({phase,stage:'start',edges:accepted.length,completed:0});
+        let summary;
+        const groups=await forgeryscopeCliqueGroups(accepted,{signal,onCliqueStats:s=>{
+          if(s.searching)onProgress?.({phase,stage:'search',completed:s.visits,edges:s.edges,yields:s.yields});
+          else summary=s;
+        }});
+        meta.merged_groups=groups.map(g=>({panel_ids:g.panel_ids,n_pairs:g.n_pairs,total_inliers:g.total_inliers,avg_match_score:g.avg_match_score,polygons:g.all_poly_coords}));
+        onProgress?.({phase,stage:'returned',...summary,completed:summary.visits,
+          groups:groups.length,regroupMs:performance.now()-started});
+      }
       if(plan.laneSearch){
         if(auto)meta.lane_search=true;
         const result=await lanes(panels),target=auto?branches.lanes:candidates,display=writeLaneUnion(target,image.width,image.height,result.lanes,result.matches,{exclusions});

@@ -1,0 +1,11 @@
+{
+  "schema":"sherloq.suite/1","name":"workbench",
+  "steps":[
+    {"id":"pca","profile":"pca","draw":{"sampling":"full"}},
+    {"id":"workspace","profile":"studio"},
+    {"id":"ela","profile":"ela-panorama","draw":{"sampling":"full"}},
+    {"id":"archive","profile":"archive"},
+    {"id":"combined","profile":"archive-combined","after":["archive"]},
+    {"id":"residence","profile":"residence"}
+  ]
+}

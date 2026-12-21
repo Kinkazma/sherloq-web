@@ -1,0 +1,20 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-interface",
+  "steps": [
+    {
+      "id": "interface",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": [
+          "open-ui",
+          "chrome-ui",
+          "lesson-2",
+          "jpeg-method",
+          "subimages"
+        ]
+      }
+    }
+  ]
+}

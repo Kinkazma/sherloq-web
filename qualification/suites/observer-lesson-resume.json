@@ -1,0 +1,14 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-lesson-resume",
+  "steps": [
+    {
+      "id": "lesson-resume",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": ["lesson-resume"]
+      }
+    }
+  ]
+}

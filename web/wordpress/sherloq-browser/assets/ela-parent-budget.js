@@ -7,7 +7,7 @@ export const ELA_PARENT_BUDGET_SCHEMA='sherloq.ela-parent-budget/1';
 // actual owner and the codec keeps its own physical Wasm32 limit. The additional
 // 32N+64MiB funds duplicated Source, resident runtimes, RGB outputs and GPU work;
 // the 29.49MP measured complete JXL peak fits the 3.5GiB alternative.
-export function elaParentBudgetPlan({width,height,legacyEngineBytes,consumerBytes,uiReserveBytes,codec='jpeg',lossless=false,nativeWorkspaceBytes=0,borrowedSource=null}){
+export function elaParentBudgetPlan({mobile=false,width,height,legacyEngineBytes,consumerBytes,uiReserveBytes,codec='jpeg',lossless=false,nativeWorkspaceBytes=0,borrowedSource=null}){
  if(![width,height].every(n=>Number.isSafeInteger(n)&&n>0)||![legacyEngineBytes,consumerBytes,uiReserveBytes,nativeWorkspaceBytes].every(n=>Number.isSafeInteger(n)&&n>=0))throw new EngineError('INVALID_INPUT','Invalid ELA parent budget geometry or reservations.');
  if(codec==='jpeg'&&nativeWorkspaceBytes<=legacyEngineBytes)return null;
  const workspace=codec==='jpeg'?{workingBytes:0}:recompressionCodecWorkspace({width,height},{codec,lossless});
@@ -22,7 +22,10 @@ export function elaParentBudgetPlan({width,height,legacyEngineBytes,consumerByte
  // historical derived/GPU/cache headroom, rather than guessing a new live-set.
  // The complete synthesis plan already observes its actual source ownership.
  const minimumNativeBytes=Math.ceil(Math.max(codec==='jpeg'?0:workspace.workingBytes+width*height*32-sourceCreditBytes+64*MiB+borrowedTransferBytes,nativeWorkspaceBytes)/MiB)*MiB;
- const engineChoices=[Math.max(4*GiB,minimumNativeBytes),Math.max(3.5*GiB,minimumNativeBytes)].filter((n,i,a)=>a.indexOf(n)===i);
+ // A complete, measured minimum can fit after the UI and source
+ // reservations even when neither desktop preference fits.
+ const engineChoices=[Math.max(4*GiB,minimumNativeBytes),Math.max(3.5*GiB,minimumNativeBytes),
+   ...(mobile?[Math.max(32*MiB,minimumNativeBytes)]:[])].filter((n,i,a)=>a.indexOf(n)===i);
  if(!Number.isSafeInteger(minimumNativeBytes)||engineChoices.some(engineBytes=>!Number.isSafeInteger(engineBytes+consumerBytes+uiReserveBytes)))throw new EngineError('INVALID_INPUT','Unsafe complete ELA parent workspace.');
  return{minimumNativeBytes,requiredNativeBytes,codecWorkspaceBytes:workspace.workingBytes,...(nativeWorkspaceBytes?{nativeWorkspaceBytes}:{}),...(borrowedSource?{sourceBorrowed:true,borrowedSourceSha256:borrowedSource.sha256,borrowedSourceRgbBytes:borrowedSource.sourceRgbBytes,borrowedSourceNativeRgbBytes:borrowedSource.sourceNativeRgbBytes,sourceCreditBytes,borrowedTransferBytes}:{}),consumerBytes,uiReserveBytes,choices:engineChoices.map(engineBytes=>({engineBytes,totalBytes:engineBytes+consumerBytes+uiReserveBytes}))};
 }

@@ -1,7 +1,12 @@
+import {parameters} from './pixel-utils.js';
+import {requireValue} from './errors.js';
 import "../../runtime-context.js?v=0.33.3";
-import {nativeColorSpaceParametersAdmitted} from './opencv-operations.js';
-import {defectParams} from './defect-pixels.js';
-import {blockingParams} from './wavelet-blocking.js';
+const spaces=['rgb','cmyk','gray','hsv','hls','ycrcb','xyz','lab','luv'];
+const spaceParams=(p={})=>{const v=parameters(p,{space:'rgb',channel:0},{channel:[0,3]},{space:spaces});requireValue(v.channel<(['cmyk','gray'].includes(v.space)?4:3),'Invalid color channel.');return v;};
+const NATIVE16_COLOR_SPACES=Object.freeze([...spaces]);
+function nativeColorSpaceParametersAdmitted(input){try{return NATIVE16_COLOR_SPACES.includes(spaceParams(input).space);}catch{return false;}}
+const defectParams=(p={})=>parameters(p,{radius:1,threshold:32,spread:32,kind:0,mode:0},{radius:[1,2],threshold:[1,255],spread:[0,255],kind:[0,2],mode:[0,2]});
+const blockingParams=(p={})=>parameters(p,{block:8},{block:[1,100]});
 import {native16EchoParametersAdmitted} from './native16-echo-contract.js';
 import {native16GradientRegionParametersAdmitted} from './native16-gradient-region-contract.js';
 import {native16MagnifierParametersAdmitted} from './native16-magnifier-contract.js';

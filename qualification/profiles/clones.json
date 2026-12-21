@@ -1,0 +1,16 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "clones",
+  "target": "chromium",
+  "select": {
+    "sizes": [1],
+    "configurations": ["clone-0", "clone-4", "clone-5", "clone-6", "clone-14"],
+    "fixtures": ["copy-move", "repeated-pattern"]
+  },
+  "modes": ["cpu"],
+  "requirements": {"axes": ["functional", "cleanup"]},
+  "limits": {
+    "caseSeconds": 1200, "startupSeconds": 75, "reserveSeconds": 45,
+    "attempts": 2, "jobsPerSession": 1, "minFreeMiB": 3072
+  }
+}

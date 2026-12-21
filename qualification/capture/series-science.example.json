@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.recording-series/1",
+  "stations": [
+    {"name":"a","id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","target":"chromium","gpuLaunch":"enabled"}
+  ],
+  "series": [
+    {"name":"prnu","suite":"science-database","draw":"same"},
+    {"name":"median","suite":"science-median","draw":"same"},
+    {"name":"generation","suite":"science-generators","draw":"same"}
+  ]
+}

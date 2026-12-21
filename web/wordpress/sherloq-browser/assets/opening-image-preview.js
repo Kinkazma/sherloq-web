@@ -83,7 +83,7 @@ export function canReadNativeOpeningPreview(bytes,dimensions){
 }
 export function createOpeningImagePreview({file,document=globalThis.document,isCurrent=()=>true,maxPixels=MAX_PIXELS,signal,urlAPI=globalThis.URL,decodePreview,maximumPreviewPixels=4*1024**2,maximumPreviewWidth=4096,maximumPreviewHeight=4096,maximumNativeDecodedBytes=512*1024**2,imageDecoderClass=globalThis.ImageDecoder,imageBitmapFactory=typeof globalThis.createImageBitmap==='function'?globalThis.createImageBitmap.bind(globalThis):undefined,onError=()=>{}}={}){
  const controller=new AbortController(),attachments=new Set(),started=performance.now(),legacyMode=typeof decodePreview!=='function'&&typeof imageDecoderClass!=='function'&&typeof imageBitmapFactory!=='function';
- let disposed=false,url=null,probe=null,frame=null,settled=false,resolveReady,task=null,disposal=null,legacyResolve=null,cleanupError=null;
+ let disposed=false,url=null,probe=null,frame=null,settled=false,resolveReady,task=null,disposal=null,legacyResolve=null,cleanupError=null,decoderPending=null;
  const metrics={previewOnly:true,phase:'header',sourceEncodedBytes:file?.size??null,sourceFormat:null,sourceWidth:null,sourceHeight:null,width:null,height:null,ownedRasterBytes:0,decoder:null};
  function releaseRaster(){if(frame){frame.width=frame.height=0;frame=null;}metrics.ownedRasterBytes=metrics.frameRasterBytes=metrics.attachmentRasterBytes=0;}
  const presentations=createOpeningPresentationOwner({getFrame:()=>frame,getDimensions:()=>({width:metrics.sourceWidth,height:metrics.sourceHeight}),isCurrent:()=>current(),onReleased:releaseRaster});
@@ -91,9 +91,21 @@ export function createOpeningImagePreview({file,document=globalThis.document,isC
  const current=()=>{try{return !disposed&&!signal?.aborted&&isCurrent()===true;}catch{return false;}};
  function report(error){metrics.error=error?.code??'OPENING_PREVIEW_UNAVAILABLE';try{onError(error);}catch{}}
  function remove(value){value.onload=value.onerror=null;try{value.removeAttribute?.('src');}catch{}try{if(value.tagName==='CANVAS')value.width=value.height=0;value.remove?.();}catch{}}
+ async function releaseDecoder(decoded){
+  if(await decoded?.dispose?.()===false)
+   throw Object.assign(Error('Decoder retirement refused'),{code:'DECODER_RETIREMENT_NACK'});
+ }
  function dispose(){
   if(!disposed){disposed=true;metrics.phase='closed';controller.abort();signal?.removeEventListener('abort',dispose);legacyResolve?.(false);for(const row of attachments){if(row.element===frame&&presentations.references){row.element.remove?.();}else remove(row.element);row.disposed=true;}attachments.clear();if(probe)remove(probe);probe=null;metrics.attachmentRasterBytes=0;metrics.ownedRasterBytes=frame?frame.width*frame.height*4:0;try{if(url!==null)urlAPI.revokeObjectURL(url);}finally{url=null;settle(false);}}
-  if(!disposal){disposal=Promise.all([Promise.resolve(task),presentations.retire()]).then(()=>{releaseRaster();if(cleanupError)throw cleanupError;});void disposal.catch(()=>{});}return disposal;
+  if(!disposal){
+   disposal=Promise.all([Promise.resolve(task),presentations.retire()]).then(async()=>{
+    releaseRaster();
+    if(cleanupError){const first=cleanupError;cleanupError=null;throw first;}
+    if(decoderPending){await releaseDecoder(decoderPending);decoderPending=null;}
+   });
+   void disposal.catch(()=>{disposal=null;});
+  }
+  return disposal;
  }
  function element(kind){const value=document.createElement(kind);value.alt='';value.decoding='async';value.draggable=false;value.dataset.openingPreview='true';Object.assign(value.style,{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none',imageOrientation:'from-image'});return value;}
  function rasterMetrics(){const bytes=frame?frame.width*frame.height*4:0;metrics.frameRasterBytes=bytes;metrics.attachmentRasterBytes=legacyMode?0:bytes*[...attachments].filter(row=>row.element!==frame).length;metrics.ownedRasterBytes=bytes+metrics.attachmentRasterBytes;}
@@ -130,7 +142,10 @@ export function createOpeningImagePreview({file,document=globalThis.document,isC
    }
    void dispose();
   }catch(error){if(!controller.signal.aborted)report(error);void dispose();}
-  finally{try{await decoded?.dispose?.();}catch(error){cleanupError=error;report(error);}}
+  finally{try{await releaseDecoder(decoded);}catch(error){
+    decoderPending=decoded;
+    cleanupError=error||Error('Decoder retirement failed');report(cleanupError);
+   }}
  })();
  void task.catch(error=>report(error));return owner;
 }

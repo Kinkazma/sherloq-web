@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {createStereoBlurPolicy} from './stereo-useful-blur-policy.js';
 import {createCooperator} from './errors.js';
 import {EngineError,requireValue,checkAbort} from './errors.js';
@@ -19,7 +19,7 @@ export async function createStereoGpuStream({budget,profile={},signal,required=f
  m.gpuGaussian=async(source,output,width,height,size,kernel,kind)=>{
   try{
    await cooperate();checkAbort(signal);if(profile.stereoGpuSelection==='native')return false;
-   const automatic=!required&&profile.stereoGpuSelection==='automatic',choice=automatic?policy.choose(width,height,size,kind):{gpu:true,reason:'explicit-GPU-filter'};choices.push({width,height,size,kind,...choice});if(!choice.gpu)return false;
+   const automatic=!required&&profile.stereoGpuSelection==='automatic',choice=automatic?policy.choose(width,height,size,kind,profile.stereoSegmentedGpuAdmitted===true):{gpu:true,reason:'explicit-GPU-filter'};choices.push({width,height,size,kind,...choice});if(!choice.gpu)return false;
    const channels=kind?5:1,bytes=width*height*channels*4,weights=m.HEAPF32.slice(kernel/4,kernel/4+size),started=performance.now(),initBefore=gpu.metrics.initMs;
    const used=await gpu.runStore(view(source,bytes),view(output,bytes,true),width,height,weights,{signal,required,channels,kernelKind:kind?'matrix':'image',storage:'memory'});
    if(used)policy.observeGpu(width,height,size,kind,Math.max(.001,performance.now()-started-(gpu.metrics.initMs-initBefore)));else policy.refuse(size,kind);return used;

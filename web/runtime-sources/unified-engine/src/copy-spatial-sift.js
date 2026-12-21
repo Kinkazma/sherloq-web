@@ -31,9 +31,11 @@ async function privateFloatMatch({points,descriptors,descriptorSize,members,zone
   const yieldIfNeeded=async()=>{checkAbort(signal);if(performance.now()-lastYield>=8){await controlCheckpoint(signal);lastYield=performance.now();}};
   requireValue(descriptorSize===128&&descriptors.every(v=>v>=0&&v<=1),'Normalized SIFT/RootSIFT128D required.');
   requireValue(floatTransportState===null||floatTransportState instanceof WeakMap,'Invalid SIFT transport owner.');
-  const capacity=262144,page=32768,previous=floatTransportState?.get(descriptors),transport={cpuPairs:0,gpuPairs:0,cpuScoringMs:0,gpuScoringMs:0,initializationMs:0,policy:backend==='auto'?'actual-disjoint-consumed-pages':'explicit-backend'};
+  const capacity=262144,previous=floatTransportState?.get(descriptors),transport={cpuPairs:0,gpuPairs:0,cpuScoringMs:0,gpuScoringMs:0,initializationMs:0,policy:backend==='auto'?'actual-disjoint-consumed-pages':'explicit-backend'};
   let pairsBuffer,distanceBuffer,scores,pendingCount=0,attempted=false,gpuStats,gpuFallback,choice=previous?.winner;
-  let batched=backend!=='cpu'&&!!budget?.reserve;
+  // Each admissible unordered pair is scored at most once.
+  const canFillTwoPages=n*(n-1)/2>=2*capacity;
+  let batched=backend!=='cpu'&&!!budget?.reserve&&(backend==='webgpu'||choice==='gpu'||canFillTwoPages);
   if(batched)try{stageFree=budget.reserve(capacity*20);pairsBuffer=new Uint32Array(capacity*2);distanceBuffer=new Float64Array(capacity);scores=new Float32Array(capacity);}catch(error){await stageFree?.();stageFree=null;if(backend==='webgpu'||!['MEMORY_LIMIT','MEMORY_ALLOCATION'].includes(error?.code))throw error;batched=false;gpuFallback={code:error.code,message:error.message};}
   const cpuScore=(i,j)=>{const fast=native.distance(i,j);if(fast!==null)return fast;for(let k=0;k<descriptorSize;k++){const d=f(descriptors[j*descriptorSize+k]-descriptors[i*descriptorSize+k]);squared[k]=f(d*d);}return f(Math.sqrt(numpyFloat32Sum(squared)));};
   const publish=(i,j,score,distance,contexts)=>{if(!(score<=threshold))return;if(!contexts){contexts=[];if(compare)contexts.push(-1);else for(let zone=0;zone<zoneCount;zone++)if(members[i*zoneCount+zone]&&members[j*zoneCount+zone]&&(!radii||distance<=radii[zone]))contexts.push(zone);}for(const zone of contexts){if(rows.length>=maxPairs)throw new EngineError('MEMORY_LIMIT','Correspondences exceed the explicit caller limit.');rows.push(i,j,score,distance,zone);}};
@@ -51,11 +53,13 @@ async function privateFloatMatch({points,descriptors,descriptorSize,members,zone
   const flush=async()=>{if(!pendingCount)return;try{
    if(backend==='webgpu'){await gpuRange(0,pendingCount);return;}
    if(choice){if(choice==='gpu'&&profileChoice(observation??previous,pendingCount,!attempted)==='gpu')await gpuRange(0,pendingCount);else await cpuRange(0,pendingCount);return;}
-   // A partial first page stays on modern native CPU: cold GPU setup cannot be
-   // justified by an unmeasured short operation. Full pages are useful outputs.
-   if(pendingCount<capacity){await cpuRange(0,pendingCount);return;}
-   const cp=transport.cpuPairs,gp=transport.gpuPairs,cm=transport.cpuScoringMs,gm=transport.gpuScoringMs;await cpuRange(0,page);const gotGpu=await gpuRange(page,pendingCount);
-   observation={winner:'cpu',cpuMsPerPair:(transport.cpuScoringMs-cm)/(transport.cpuPairs-cp),gpuMsPerPair:gotGpu?(transport.gpuScoringMs-gm)/(transport.gpuPairs-gp):0,initializationMs:transport.initializationMs,cpuObservedPairs:transport.cpuPairs-cp,gpuObservedPairs:transport.gpuPairs-gp,scope:'actual-disjoint-consumed-native-pairs'};observation.winner=gotGpu&&observation.gpuMsPerPair>0?profileChoice(observation,pendingCount,false):'cpu';choice=observation.winner;
+   // Cold Auto scores the first page on CPU, then reuses that same buffer.
+   // Only a second full page of admitted pairs warrants opening WebGPU.
+   if(pendingCount<capacity||transport.cpuPairs<capacity){await cpuRange(0,pendingCount);return;}
+   const gotGpu=await gpuRange(0,pendingCount);
+   observation={winner:'cpu',cpuMsPerPair:transport.cpuScoringMs/transport.cpuPairs,
+     gpuMsPerPair:gotGpu?transport.gpuScoringMs/transport.gpuPairs:0,initializationMs:transport.initializationMs,
+     cpuObservedPairs:transport.cpuPairs,gpuObservedPairs:transport.gpuPairs,scope:'actual-disjoint-consumed-native-pairs'};observation.winner=gotGpu&&observation.gpuMsPerPair>0?profileChoice(observation,pendingCount,false):'cpu';choice=observation.winner;
   }finally{pendingCount=0;}};
   for(let i=0;i<n;i++){
     checkAbort(signal);const x=cell(coords[i*2]),y=cell(coords[i*2+1]),candidates=orderedCells?orderedCells.lists.get(address(x,y)):[];if(!orderedCells){for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const j of grid.get(address(x+dx,y+dy))??[])if(j>i)candidates.push(j);candidates.sort((a,b)=>ranks[a]-ranks[b]);}

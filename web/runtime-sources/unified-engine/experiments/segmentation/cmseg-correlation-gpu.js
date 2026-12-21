@@ -1,3 +1,4 @@
+import {attachCmsegPort} from './cmseg-messages.js';
 import {requireValue,checkAbort,EngineError,serializeEngineError} from '../../src/errors.js';
 import {createConvolutionGeneralGpu} from '../d2prl/convolution-general-gpu.js';
 import {createCmsegDotGpu} from './cmseg-dot-gpu.js';
@@ -20,8 +21,8 @@ export function copyMappedCorrelationRows(dots,expectedLength,maximumBytes){
 export function createCmsegCorrelationGpu({budget,moduleUrl,maxWorkers=Math.min(64,globalThis.navigator?.hardwareConcurrency??1),rowsPerJob=64,parameterCache,residentInput=false}){
   requireValue(typeof residentInput==='boolean'&&budget?.reserve&&typeof moduleUrl==='string'&&Number.isInteger(maxWorkers)&&maxWorkers>=1&&maxWorkers<=64&&Number.isInteger(rowsPerJob)&&rowsPerJob>=1&&rowsPerJob<=256,'Correlation GPU configuration');
   let busy=false,disposed=false,sequence=0,workers=[];
-  const clear=error=>{for(const entry of workers){entry.worker.terminate();for(const pending of entry.pending.values())pending.reject(error);entry.pending.clear();entry.release();}workers=[];};
-  const call=(entry,data,transfer=[])=>new Promise((resolve,reject)=>{const id=++sequence;entry.pending.set(id,{resolve,reject});try{entry.worker.postMessage({...data,id},transfer);}catch(e){entry.pending.delete(id);reject(e);}});
+  const clear=error=>{for(const entry of workers){entry.closeChannel(error);entry.worker.terminate();entry.release();}workers=[];};
+  const call=(entry,data,transfer)=>entry.call(++sequence,data,transfer);
   return{
     async run({input,c,h,w,k,alpha,scientificMask},{signal,onProgress}={}){
       requireValue(!busy&&!disposed,'Correlation GPU unavailable');requireValue([[24,128,128,24],[32,64,64,32],[96,32,32,96]].some(g=>JSON.stringify(g)===JSON.stringify([c,h,w,k]))&&Number.isFinite(alpha),'Pinned CMSeg correlation geometry');
@@ -40,8 +41,7 @@ export function createCmsegCorrelationGpu({budget,moduleUrl,maxWorkers=Math.min(
         for(let i=0;i<count;i++){
           const free=budget.reserve(perWorker);let worker;try{worker=new Worker(new URL('./cmseg-correlation-gpu-worker.js',import.meta.url),{type:'module'});}catch(e){free();throw e;}
           const entry={worker,release:free,pending:new Map()};workers.push(entry);
-          worker.onmessage=({data})=>{const p=entry.pending.get(data.id);if(!p)return;entry.pending.delete(data.id);data.ok?p.resolve(data):p.reject(new EngineError('COMPUTE_FAILED',data.error));};
-          worker.onerror=e=>{for(const p of entry.pending.values())p.reject(new EngineError('WORKER_FAILED',e.message));entry.pending.clear();};
+          attachCmsegPort(entry,'cmseg-correlation-gpu');
         }
         await Promise.all(workers.map(async(entry,index)=>{const r=await call(entry,{type:'init',moduleUrl:scientificMask?new URL('../../vendor/segmentation/scientific-correlation/correlation.js',import.meta.url).href:moduleUrl,input,geometry:{c,h,w,k,alpha,rowsPerJob,...(scientificMask?{nativeFma:!moduleUrl.includes('addnoise')}: {})},returnNormalized:index===0,...(scientificMask?{scientificMask}:{})});peakHeap=Math.max(peakHeap,r.heapBytes);if(index===0)normalized=r.normalized;}));checkAbort(signal);
         const resident=residentInput||!!scientificMask;

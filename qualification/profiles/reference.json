@@ -1,0 +1,9 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "reference",
+  "target": "chromium",
+  "select": {"cases": ["inspection.adjust-default-1mp"], "samples": ["neutral"]},
+  "modes": ["cpu"],
+  "requirements": {"axes": ["functional", "cleanup", "reference"]},
+  "limits": {"caseSeconds": 60, "startupSeconds": 45, "reserveSeconds": 10}
+}

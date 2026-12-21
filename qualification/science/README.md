@@ -1,0 +1,2 @@
+# Comparing outputs
+Keep the compact signatures together with the input digest, model and engine identity, method parameters, route, dimensions, and validity mask. Select the same source and method on the reference installation. Compare matching fields in the same coordinate system. A digest establishes byte equality only. For nonidentical outputs compare the recorded numeric summaries and spatial probes. Missing, refused and incomplete responses remain separate. See [field contracts](../plans/contracts.json).

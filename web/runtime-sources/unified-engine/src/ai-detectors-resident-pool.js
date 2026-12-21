@@ -9,11 +9,11 @@ export function cfResidentAdmission(manifest,{backend='webgpu'}={}){
  return{bytes:wasm+gpu+host,wasmCapacityBytes:wasm,gpuBufferCapacityBytes:gpu,hostBytes:host,retainedModelBytes:totalWeights,maxStageBytes:maxWeight,physicalRamMeasured:false};
 }
 
-export function createCfResidentPool({budget,scheduler,createMemoryCache,workerFactory=url=>new Worker(url,{type:'module'}),workerUrl,timeoutMs=10000,computeTimeoutMs=null}={}){
+export function createCfResidentPool({batchBlock,budget,scheduler,createMemoryCache,workerFactory=url=>new Worker(url,{type:'module'}),workerUrl,timeoutMs=10000,computeTimeoutMs=null}={}){
  if(!budget||!scheduler||typeof createMemoryCache!=='function')throw fail('INVALID_INPUT','Shared budget, scheduler and external memory cache are required');
  if(!Number.isSafeInteger(timeoutMs)||timeoutMs<=0||computeTimeoutMs!==null&&(!Number.isSafeInteger(computeTimeoutMs)||computeTimeoutMs<=0))throw fail('INVALID_INPUT','Invalid CF acknowledgement deadline');
  let owner=null,busy=false,closed=false,serial=0,disposal=null,lastRetirement=null;
- const sameError=error=>{const e=fail(error?.code??'CF_WORKER_ERROR',error?.message??String(error));if(error?.cleanupErrors)e.cleanupErrors=structuredClone(error.cleanupErrors);return e;};
+ const sameError=error=>{const e=fail(error?.code??'CF_WORKER_ERROR',error?.message??String(error));if(error?.requiredGpuBytes)Object.assign(e,{blockStart:error.blockStart,requiredGpuBytes:error.requiredGpuBytes});if(error?.cleanupErrors)e.cleanupErrors=structuredClone(error.cleanupErrors);return e;};
  const cache=createMemoryCache({budget,retire:async({id})=>{if(owner?.cacheId===id)await retireOwner(owner);}});
  async function retireOwner(record){
   if(record.retiring)return record.retiring;
@@ -76,7 +76,7 @@ export function createCfResidentPool({budget,scheduler,createMemoryCache,workerF
   if(closed)throw fail('DISPOSED','CF resident pool disposed');
   if(busy||disposal)throw fail('BUSY','CF resident pool is busy');
   if(!['cpu','webgpu'].includes(backend))throw fail('UNSUPPORTED_BACKEND','Resident prototype requires explicit CPU or WebGPU');
-  if(loaded?.manifest?.method!=='community-forensics'||!(/^[a-f0-9]{64}$/).test(loaded.sha256??''))throw fail('MODEL_CONTRACT','Pinned CF manifest required');
+  if((!batchBlock&&loaded?.manifest?.method!=='community-forensics')||!(/^[a-f0-9]{64}$/).test(loaded.sha256??''))throw fail('MODEL_CONTRACT','Pinned CF manifest required');
   check(signal);busy=true;const started=performance.now();let record,primary,answer,failed=false,executionRetired=false;
   const identity=JSON.stringify([loaded.sha256,loaded.url,backend,config.ortModuleUrl,config.ortWasmPaths,policy]);
   const cancel=()=>{try{record?.worker.postMessage({cfResident:1,action:'cancel'});}catch{}};
@@ -87,7 +87,7 @@ export function createCfResidentPool({budget,scheduler,createMemoryCache,workerF
    if(owner&&owner.identity!==identity)throw fail('MODEL_CONTRACT','Create a new resident pool for a different model configuration');
    record=owner;
    if(!record){
-    const admission=cfResidentAdmission(loaded.manifest,{backend});
+    const admission=batchBlock?.admission??cfResidentAdmission(loaded.manifest,{backend});
     await budget.reclaim?.(admission.bytes,{signal});check(signal);
     const reservation=await cache.reserve({bytes:admission.bytes,label:'CF-model-resident'},{signal});
     try{record=owner={cacheId:reservation.id,identity,admission,worker:workerFactory(workerUrl),pending:new Map(),ready:false,everPosted:false,terminated:false,execution:null,poisoned:false};attach(record);}
@@ -99,7 +99,7 @@ export function createCfResidentPool({budget,scheduler,createMemoryCache,workerF
    signal?.addEventListener('abort',cancel,{once:true});check(signal);
    const modelCacheHit=record.ready;let initializationMs=0;
    if(!record.ready){
-    const initStart=performance.now();await rpc(record,'initialize',{manifest:loaded.manifest,manifestUrl:loaded.url,config,backend,policy},[],{signal});initializationMs=performance.now()-initStart;record.ready=true;
+    const initStart=performance.now();await rpc(record,'initialize',{...(batchBlock?{batchBlock:{start:batchBlock.start,end:batchBlock.end}}:{}),manifest:loaded.manifest,manifestUrl:loaded.url,config,backend,policy},[],{signal});initializationMs=performance.now()-initStart;record.ready=true;
    }
    check(signal);const packet=await rpc(record,'infer',{data:prepared.data,dims:prepared.dims},[prepared.data.buffer],{signal});executionRetired=packet.executionRetired===true;
    if(!executionRetired)throw fail('CF_RETIREMENT_PENDING','Inference output lacks GPU execution retirement ACK');
@@ -124,5 +124,67 @@ export function createCfResidentPool({budget,scheduler,createMemoryCache,workerF
  }
  return{infer,clearSource(){return{sourceTensorsRetainedAfterJob:0,resultScalarsRetained:0,activeInputInFlight:busy,modelRetained:!!owner};},snapshot(){return{busy,closed,ready:owner?.ready??false,poisoned:owner?.poisoned??false,cache:cache.snapshot(),executionHeld:!!owner?.execution,lastRetirement:structuredClone(lastRetirement)};},
   async dispose(){if(disposal)return disposal;closed=true;disposal=(async()=>{if(busy)throw fail('BUSY','Drain current CF call before unloading resident pool');await cache.dispose();})();try{return await disposal;}finally{disposal=null;}}
+ };
+}
+
+// A large detector does not fit in a single bounded ORT heap. Group consecutive
+// layers into separately funded heaps. Only one group executes at a time.
+// The intermediate tensor remains float32, just as between two ordinary calls.
+export function batchDetectorPlan(manifest,backend){
+ const stages=manifest.stages,blocks=[];
+ let scratchBytes=0;
+ // Stay below half the fixed 512 MiB ORT arena with room for allocations.
+ // The independently capped GPU buffers retain the normal 512 MiB ceiling.
+ for(let start=0;start<stages.length;){
+  let bytes=0,end=start;
+  // Balance transformer stages. The small embedding and head may use CPU
+  // and do not belong in the count of equal-size GPU transformer blocks.
+  const room=224*1024**2,weight=stages.slice(start).reduce((sum,s)=>sum+s.bytes,0);
+  const groups=Math.ceil(weight/room),first=start===0?1:0;
+  const n=groups===1?stages.length:start+first+Math.ceil((stages.length-start-first-1)/groups);
+  while(end<n&&bytes+stages[end].bytes<=room)bytes+=stages[end++].bytes;
+  if(end===start)return null;
+  const admission=cfResidentAdmission({stages:stages.slice(start,end)},{backend});
+  // Weight fetch, validation and tensor handoff run serially. Reserve
+  // their maximum once for the call, never as idle space in every worker.
+  const scratch=admission.hostBytes-admission.retainedModelBytes-64*1024**2;
+  scratchBytes=Math.max(scratchBytes,scratch);
+  admission.bytes-=scratch;admission.hostBytes-=scratch;
+  blocks.push({start,end,admission});
+  start=end;
+ }
+ return {blocks,scratchBytes,bytes:blocks.reduce((n,b)=>n+b.admission.bytes,scratchBytes)};
+}
+export function batchDetectorPool(options,plan){
+ const parts=plan.blocks.map(batchBlock=>createCfResidentPool({...options,batchBlock}));
+ return {
+  snapshot(){
+   const states=parts.map(part=>part.snapshot());
+   return {closed:states.some(s=>s.closed),poisoned:states.some(s=>s.poisoned),ready:states.every(s=>s.ready)};
+  },
+  async infer(prepared,loaded,config,hooks){
+   const started=performance.now(),timings=[];
+   let input=prepared,answer,inputSha256,initializationMs=0,hit=true;
+   await options.budget.reclaim?.(plan.scratchBytes,{signal:hooks.signal});check(hooks.signal);
+   const retireScratch=options.budget.reserve(plan.scratchBytes);
+   try{
+   for(const [index,part] of parts.entries()){
+    check(hooks.signal);
+    answer=await part.infer(input,loaded,config,hooks);
+    inputSha256??=answer.inputSha256;
+    timings.push(...answer.timings);
+    initializationMs+=answer.modelCache.initializationMs;
+    hit=hit&&answer.modelCache.hit;
+    if(index+1<parts.length)input={data:answer.data,dims:answer.dims};
+    hooks.onProgress?.({phase:'ai-inference',completed:timings.length,total:loaded.manifest.stages.length,fraction:timings.length/loaded.manifest.stages.length});
+   }
+   return {...answer,inputSha256,timings,callWallMs:performance.now()-started,
+    modelCache:{hit,initializationMs,admittedBytes:plan.bytes,blocks:parts.length}};
+   }finally{await retireScratch();}
+  },
+  async dispose(){
+   const results=await Promise.allSettled(parts.map(part=>part.dispose()));
+   const failure=results.find(r=>r.status==='rejected');if(failure)throw failure.reason;
+  }
  };
 }

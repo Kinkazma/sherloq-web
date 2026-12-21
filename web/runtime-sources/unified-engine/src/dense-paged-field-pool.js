@@ -96,10 +96,13 @@ export class DensePagedFieldPool{
      }
      if(data.cpuRequest){
       const request=(async()=>{try{lease?.release();coordinatorCpuLease?.release();coordinatorCpuLease=null;lease=null;const maximum=Math.max(1,Math.min(this.maxWorkers,data.cpuRequest.maximum??1));
+       const funded=data.cpuRequest.fundedKernels??maximum;
+       if(!Number.isSafeInteger(funded)||funded<maximum||funded>this.maxWorkers)
+         throw new EngineError('WORKER_MESSAGE_FAILED','Invalid resident Dense worker count.');
        const wanted=Math.min(DENSE_PAGED_WORKSPACE_BYTES*maximum,Math.max(workspaceBytes,data.cpuRequest.workspaceBytes??minimum*maximum));
        if(wanted>workspaceBytes){const desired=wanted-workspaceBytes;if(this.budget.total()+desired>this.budget.limit)await this.budget.reclaim?.(Math.min(desired,this.budget.limit),{signal,owner:'patchmatch',operation});const extra=Math.max(0,Math.min(desired,this.budget.limit-this.budget.total()));if(extra){workspaceReleases.push(this.budget.reserve(extra));workspaceBytes+=extra;}}
-       const kernelBytes=data.cpuRequest.kernelBytes??Math.max(1,((data.cpuRequest.workspaceBytes??minimum*maximum)-poolBytes)/maximum),fixedBytes=Math.max(0,(data.cpuRequest.workspaceBytes??kernelBytes*maximum+poolBytes)-kernelBytes*maximum);
-       const overage=Math.max(0,this.budget.total()-this.budget.limit),maxResidentKernels=Math.max(1,Math.floor((workspaceBytes-fixedBytes-overage)/kernelBytes));
+       const kernelBytes=data.cpuRequest.kernelBytes??Math.max(1,((data.cpuRequest.workspaceBytes??minimum*maximum)-poolBytes)/maximum),fixedBytes=Math.max(0,(data.cpuRequest.workspaceBytes??kernelBytes*funded+poolBytes)-kernelBytes*funded);
+       const overage=Math.max(0,this.budget.total()-this.budget.limit),maxResidentKernels=Math.max(1,Math.min(funded,Math.floor((workspaceBytes-fixedBytes-overage)/kernelBytes)));
        const count=Math.max(1,Math.min(maximum,maxResidentKernels));lease=await scheduler.acquire({cpu:count,minCpu:1,signal,resourceOwner:'patchmatch',operation,label:'dense-paged-wavefront'});updateResourceActivity();leaseId=data.cpuRequest.id;checkAbort(signal);
        task.worker.postMessage({cpuGrant:{id:data.cpuRequest.id,cpu:lease.cpu,workspaceBytes,maxResidentKernels,memoryAvailableBytes:Math.max(0,this.budget.limit-this.budget.total())}});
       }catch(error){task.worker?.postMessage({cpuGrant:{id:data.cpuRequest.id,error:serializeDenseError(error)}});if(!signal.aborted)throw error;}})();track(request);return;

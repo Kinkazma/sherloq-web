@@ -83,13 +83,13 @@ export function d2prlFundedSpatialConvolutionTileShape(options,{availableBytes,w
 /** Transport decomposition of one convolution, retaining every input channel,
  * kernel tap, stride, padding value and output pixel. No neural context is split:
  * global operations above the convolution still consume the complete tensor. */
-export async function runD2prlSpatialConvolution(input,{budget,arena,run,limits,inputSide,arithmetic='cpu'},{signal,onSubmitted,onRetirementOwner}={}){
+export async function runD2prlSpatialConvolution(input,{budget,arena,run,limits,inputSide,arithmetic='cpu'},{signal,onSubmitted,onRetirementOwner,onGpuStep}={}){
  const {channels,height,width,outChannels,kernel,padding=0,stride=1,groups=1,hasBias=true}=input;
- requireValue([896,1344,1792].includes(inputSide)&&(input.input instanceof Float32Array||isPagedD2prlTensor(input.input)&&input.input.dtype==='float32')&&input.weights instanceof Float32Array&&input.bias instanceof Float32Array,'An explicit experimental D2PRL spatial configuration is required');
+ requireValue([448,896,1344,1792].includes(inputSide)&&(input.input instanceof Float32Array||isPagedD2prlTensor(input.input)&&input.input.dtype==='float32')&&input.weights instanceof Float32Array&&input.bias instanceof Float32Array,'An explicit experimental D2PRL spatial configuration is required');
  requireValue([channels,height,width,outChannels,kernel,padding,stride,groups].every(Number.isSafeInteger)&&channels>0&&channels<=4096&&outChannels>0&&outChannels<=4096&&height>0&&width>0&&height<=8192&&width<=8192&&kernel>=1&&kernel<=13&&padding>=0&&padding<=6&&[1,2].includes(stride)&&groups>0&&channels%groups===0&&outChannels%groups===0,'Experimental convolution geometry differs');
  const oh=Math.floor((height+2*padding-kernel)/stride)+1,ow=Math.floor((width+2*padding-kernel)/stride)+1,groupIn=channels/groups,groupOut=outChannels/groups;
  requireValue(oh>0&&ow>0&&input.input.length===channels*height*width&&input.weights.length===outChannels*groupIn*kernel*kernel&&input.bias.length===outChannels,'Complete native convolution tensors required');
- const binding=Math.min(limits.maxStorageBufferBindingSize,limits.maxBufferSize),window=Math.min(binding,64*1024**2),weightRow=groupIn*kernel*kernel;
+ const binding=Math.min(limits.maxStorageBufferBindingSize,limits.maxBufferSize),window=Math.min(binding,inputSide===448?Math.min(16*1024**2,Math.floor(budget.limit/128)):64*1024**2),weightRow=groupIn*kernel*kernel;
  const nativeF2=arithmetic==='mps'&&groups===1&&channels===64&&outChannels===128&&kernel===3&&padding===0&&stride===1&&hasBias&&/^(597|448|298)-cnn-3$/.test(input.referenceLayout?.name??'');
  let channelBlock=Math.min(outChannels,Math.floor(window/(weightRow*4)));
  if(groups>1)channelBlock=Math.floor(channelBlock/groupOut)*groupOut;
@@ -111,7 +111,7 @@ export async function runD2prlSpatialConvolution(input,{budget,arena,run,limits,
    // Both source and destination windows remain bounded, even when a complete
    // N=4 activation is larger than a WebGPU storage binding.
    const tileOptions={ow,oh,window,localChannels,count,kernel,stride,nativeF2};
-   const {tileW,tileH,inputW}=(inputSide===896&&budget.limit<8*1024**3||inputSide===1344&&budget.limit<=2*1024**3)?d2prlFundedSpatialConvolutionTileShape(tileOptions,{availableBytes:Math.max(0,budget.limit-budget.total()),weightBytes:weight.byteLength,biasBytes:bias.byteLength}):d2prlSpatialConvolutionTileShape(tileOptions);
+   const {tileW,tileH,inputW}=(inputSide===448||inputSide===896&&budget.limit<8*1024**3||inputSide===1344&&budget.limit<=2*1024**3)?d2prlFundedSpatialConvolutionTileShape(tileOptions,{availableBytes:Math.max(0,budget.limit-budget.total()),weightBytes:weight.byteLength,biasBytes:bias.byteLength}):d2prlSpatialConvolutionTileShape(tileOptions);
    requireValue(inputW<=1024&&(tileH-1)*stride+kernel<=1024&&localChannels*inputW*((tileH-1)*stride+kernel)*4<=binding&&count*tileW*tileH*4<=binding,'A native convolution window exceeds the device binding');
    for(let top=0;top<oh;top+=tileH)for(let left=0;left<ow;left+=tileW){
     checkAbort(signal);const h=Math.min(tileH,oh-top),w=Math.min(tileW,ow-left),ih=(h-1)*stride+kernel,iw=(w-1)*stride+kernel,originX=left*stride-padding,originY=top*stride-padding;
@@ -128,7 +128,7 @@ export async function runD2prlSpatialConvolution(input,{budget,arena,run,limits,
       owned.data.set(input.input.subarray(source,source+end-begin),(c*ih+y)*iw+begin-originX);
      }
      const layout={...(input.referenceLayout?.name?{name:input.referenceLayout.name}:{}),inputShape:[1,localChannels,ih,iw],weightShape:[count,localChannels/localGroups,kernel,kernel],padding:0,stride,groups:localGroups,biasAfterRanges:[[0,h*w]]};
-     result=await run({input:owned.data,weights:weight,bias,channels:localChannels,height:ih,width:iw,outChannels:count,kernel,padding:0,stride,groups:localGroups,hasBias,referenceLayout:layout,experimentalTailStart:h*w},{signal,onSubmitted});
+     result=await run({input:owned.data,weights:weight,bias,channels:localChannels,height:ih,width:iw,outChannels:count,kernel,padding:0,stride,groups:localGroups,hasBias,referenceLayout:layout,experimentalTailStart:h*w},{signal,onSubmitted,onGpuStep});
      requireValue(result.shape[2]===h&&result.shape[3]===w,'Convolution transport window changed its native output grid');
      if(paged)await output.writeRectangle(result.data,{channel:first,channels:count,x:left,y:top,width:w,height:h},{signal});
      else for(let c=0;c<count;c++)for(let y=0;y<h;y++)output.data.set(result.data.subarray((c*h+y)*w,(c*h+y+1)*w),((first+c)*oh+top+y)*ow+left);

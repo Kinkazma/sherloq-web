@@ -10,7 +10,7 @@ export function createUnetGraph({arena:sharedArena,inputSide=448,graph, convolut
   const SIDE=d2prlInputSide(inputSide),inputShape=[1,3,SIDE,SIDE];let busy = false, checkpoint;
   const clearCheckpoint=()=>{if(!checkpoint)return;const old=checkpoint;checkpoint=null;for(const value of old.values.values())value.release();old.values.clear();if(!sharedArena)old.arena.dispose();};
   return {
-    async run(rgb, {signal, onNode, checkpointKey} = {}) {
+    async run(rgb, {signal, onNode, onStep, checkpointKey} = {}) {
       if (busy) throw new EngineError('BUSY', 'UNet graph busy');
       requireValue(rgb instanceof Float32Array && rgb.length === 3 * SIDE * SIDE, 'Prepared RGB448 required'); if(signal?.aborted){clearCheckpoint();checkAbort(signal);}busy=true;
       if(checkpoint&&(checkpoint.key!==checkpointKey||checkpoint.rgb!==rgb))clearCheckpoint();
@@ -39,7 +39,23 @@ export function createUnetGraph({arena:sharedArena,inputSide=448,graph, convolut
         for (let index = state.index; index < graph.nodes.length; index++) {
           checkAbort(signal); const node = graph.nodes[index], attrs = node.attributes, inputs = [];
           requireValue(node.outputs.length === 1, 'Single-output study graph');
+          const observe=onStep&&node.op==='Conv'&&(index>=graph.nodes.length-4||
+            (values.get(node.inputs[0])?.data?.byteLength??0)>=32*1024**2);
+          let submissions=0,reads=0;
+          const report=observe?(stage,provider)=>{
+            if(stage==='submitted')submissions++;
+            if(stage==='mapped')reads++;
+            // Conserver chaque soumission et sa lecture. Les étapes de
+            // préparation sont échantillonnées après les quatre premières.
+            if(submissions>=4&&submissions%32!==31&&
+               (stage==='admission'||stage==='reserved'||stage==='pipeline-ready'))return;
+            try{onStep({stage,provider,operation:'convolution',completed:index,total:graph.nodes.length,
+              waveSubmissions:submissions,tilesDone:reads,budgetBytes:budget.limit,
+              availableBytes:Math.max(0,budget.limit-budget.total())});}catch{}
+          }:undefined;
+          report?.('parameters');
           for (const name of node.inputs) inputs.push(await operation('unet-parameter:'+name,()=>parameter(name)));
+          report?.('parameters-ready');
           let result;const routesBefore=studyRoutes.length;
           result=await operation('unet-node:'+index,async()=>{studyRoutes.length=routesBefore;let result;
           if (node.op === 'Conv') {
@@ -58,7 +74,7 @@ export function createUnetGraph({arena:sharedArena,inputSide=448,graph, convolut
               const freeZero = bias ? null : budget.reserve(outChannels * 4);
               try {
                 const unresolvedTails = {'encoder_stages.3.0.downsample.0': 768, 'encoder_stages.4.0.downsample.0': 192, 'decoder_stages.3.layer.1': 768, 'bottlenecks.0.seq.0': 768};
-                result = await convolution.run({input: input.data, weights: weight.data, bias: bias?.data ?? new Float32Array(outChannels), channels, height, width, outChannels, kernel: kh, padding: attrs.pads[0], stride: attrs.strides[0], groups: attrs.group, hasBias: Boolean(bias), referenceLayout, experimentalBiasBefore, experimentalTailMode: tailMode, experimentalTailStart: tailProbe ? unresolvedTails[name] : undefined}, {signal});
+                result = await convolution.run({input: input.data, weights: weight.data, bias: bias?.data ?? new Float32Array(outChannels), channels, height, width, outChannels, kernel: kh, padding: attrs.pads[0], stride: attrs.strides[0], groups: attrs.group, hasBias: Boolean(bias), referenceLayout, experimentalBiasBefore, experimentalTailMode: tailMode, experimentalTailStart: tailProbe ? unresolvedTails[name] : undefined}, {signal,onGpuStep:report});
               } finally { freeZero?.(); }
             }
           } else if (node.op === 'Concat') {
@@ -72,6 +88,7 @@ export function createUnetGraph({arena:sharedArena,inputSide=448,graph, convolut
             result = await math.run('Nearest2', [inputs[0]], {}, {signal});
           } else result = await math.run(node.op, inputs, attrs, {signal});
           return result;});
+          report?.('returned');
           set(node.outputs[0], result);
           node.inputs.filter(Boolean).forEach(drop);state.index=index+1;
           await onNode?.({index, total: graph.nodes.length, node, result}); checkAbort(signal);

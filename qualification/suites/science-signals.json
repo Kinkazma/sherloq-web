@@ -1,0 +1,114 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-signals",
+  "steps": [
+    {
+      "id": "technical-ai",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-technical-ai",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "ai.generation.dda-default-1mp",
+            "ai.generation.gapl-default-1mp",
+            "ai.generation.spai-default-1mp",
+            "ai.generation.prl-default-1mp",
+            "ai.generation.community-forensics-default-1mp",
+            "ai.generation.bfree-default-1mp"
+          ],
+          "samples": [
+            "lab35-camera-control",
+            "lab35-camera-small"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    },
+    {
+      "id": "median-proxy",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-median-proxy",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "detail.gradient-default-1mp"
+          ],
+          "samples": [
+            "lab35-coffee-control",
+            "lab35-coffee-median",
+            "lab35-lossless-control",
+            "lab35-lossless-median"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    },
+    {
+      "id": "gain-proxy",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-gain-proxy",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "noise.planes-default-1mp"
+          ],
+          "samples": [
+            "lab35-sensor-1-53-control",
+            "lab35-sensor-1-71-control",
+            "lab35-sensor-2-53-control",
+            "lab35-sensor-2-71-control"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    }
+  ]
+}

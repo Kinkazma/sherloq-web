@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-download",
+  "steps": [
+    {"id": "enregistrement", "profile": {
+      "schema": "sherloq.observer/1",
+      "name": "interface",
+      "scenarios": ["download-quick", "download-image", "download-report", "download-bits", "download-tabs"]
+    }}
+  ]
+}

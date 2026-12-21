@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {finishOwnerQueue} from './fin-gpu.mjs';
 import {createJpegGrayCurvePolicy} from './jpeg-gray-curve-policy.js';
 import {EngineError,requireValue,checkAbort,controlCheckpoint} from './errors.js';
 import {elaJpegQuantization} from './ela-gpu.js';
@@ -99,7 +100,7 @@ export class JpegGrayCurveGpu{
  async retireDevice(){
   let failed=false,primary;const attempt=async operation=>{try{await operation();}catch(error){if(!failed){failed=true;primary=error;}}},device=this.device;let acknowledged=!device;
   if(device&&!this.deviceDestroyed)await attempt(()=>{nativeGpuSync(()=>device.destroy());this.deviceDestroyed=true;});await attempt(()=>drainGpuTransactions(this));for(const input of [...this.pendingInputs])await attempt(()=>this.retireInput(input));for(const result of [...this.pendingResults])await attempt(()=>result.release());
-  if(device)await attempt(async()=>{try{await nativeGpuAsync(()=>device.queue.onSubmittedWorkDone());}catch(error){if(!this.deviceDestroyed||!device.lost)throw error;await device.lost;}acknowledged=this.deviceDestroyed;});
+  if(device)await attempt(async()=>{await finishOwnerQueue(this,device,()=>nativeGpuAsync(()=>device.queue.onSubmittedWorkDone()));acknowledged=this.deviceDestroyed;});
   if(acknowledged&&!this.pending.size&&!this.pendingInputs.size){this.device=null;this.ready=null;this.module=null;this.lost=false;for(const[name,entry]of this.pipelines)await attempt(async()=>{await entry.free();this.pipelines.delete(name);});for(const free of [...this.orphanFees])await attempt(async()=>{await free();this.orphanFees.delete(free);});if(!this.pipelines.size&&!this.orphanFees.size){this.unregister?.();this.unregister=null;}}
   if(failed)throw primary;
  }

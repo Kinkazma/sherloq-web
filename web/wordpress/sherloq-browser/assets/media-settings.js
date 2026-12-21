@@ -1,3 +1,4 @@
+import {validateInterfaceTextSize} from './interface-text-size.js?v=0.35';
 import {effectDefaults,validateLoupeEffects} from './loupe-effects-settings.js?v=0.33.2';
 import {loupeStepDefaults,loupeStepGroupDefaults,validateLoupeStepGroups,validateLoupeStepSettings} from './loupe-step-controls.js?v=0.33.2';
 // Stored locally when possible and included in portable workspace settings.
@@ -51,7 +52,7 @@ export function loupeGeometry(settings,screen=globalThis.screen){
 export function validateMediaPreferences(input={}){
  if(!object(input))throw Error('Invalid media preferences');
  const font=input.font??'iowan';if(!['iowan','montserrat'].includes(font))throw Error('Invalid interface font');
- return{font,exports:validateExportSettings(input.exports),quickExport:validateExportSettings(input.quickExport),loupe:validateLoupeSettings(input.loupe),placementLoupe:validatePlacementLoupeSettings(input.placementLoupe)};
+ return{font,textSize:validateInterfaceTextSize(input.textSize),exports:validateExportSettings(input.exports),quickExport:validateExportSettings(input.quickExport),loupe:validateLoupeSettings(input.loupe),placementLoupe:validatePlacementLoupeSettings(input.placementLoupe)};
 }
 export function typingEvent(event){return (event.composedPath?.()??[event.target]).some(e=>['INPUT','TEXTAREA','SELECT'].includes(e?.tagName)||e?.isContentEditable||e?.getAttribute?.('contenteditable')==='true');}
 export function loupeSettingsKey(event){return shortcutKey(event,'r');}

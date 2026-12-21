@@ -1,0 +1,8 @@
+{
+  "schema":"sherloq.profile/1","name":"clone-extended","target":"chromium",
+  "select":{"families":["clones"],"sizes":[1]},
+  "rotation":{"sampling":"sample","seed":112},"modes":["cpu"],
+  "requirements":{"axes":["functional","cleanup"]},
+  "limits":{"caseSeconds":1800,"startupSeconds":75,"reserveSeconds":45,
+            "attempts":2,"jobsPerSession":1,"minFreeMiB":3072}
+}

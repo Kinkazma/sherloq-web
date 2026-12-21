@@ -158,7 +158,7 @@ export class WaveletStripPool{
   error.details={...error.details,transformStrip:{key,index,stage,workerURL:this.workerURL,workerAllowanceBytes:slot?.bytes??null,completedStripJobs:this.completed}};
   return error;
  }
- async run({count,pixels,key,prepare,consume,local,signal,prepareBytes=0,consumeIdempotent=false,isCommitted=()=>false,onCommitted,onRecovery}){
+ async run({count,pixels,key,prepare,consume,local,signal,preparedResult,prepareBytes=0,consumeIdempotent=false,isCommitted=()=>false,onCommitted,onRecovery}){
   requireValue(!this.running&&Number.isSafeInteger(count)&&count>=0&&typeof prepare==='function'&&typeof consume==='function'&&typeof local==='function','Invalid transform strip run.');
   checkAbort(signal);if([...this.cleanupOwners].some(owner=>owner.requested))throw new EngineError('BUSY','A transform cleanup still awaits acknowledgement.');this.running=true;
   const perWorker=this.workerHeapBytes+pixels*this.workerPixelBytes,maximum=Math.min(count,this.maximum);let localLanes=0;
@@ -182,12 +182,23 @@ export class WaveletStripPool{
       const result=await runWithResourceRecovery(async()=>{
        try{
         checkAbort(joined);stage='worker-start';
-        if(useWorker&&!slot)slot=this.create(perWorker);
+        const deferred=preparedResult&&useWorker&&!slot;
+        if(!deferred&&useWorker&&!slot)slot=this.create(perWorker);
         if(slot){slot.key=key;slot.index=index;slot.stage=stage;if(slot.error)throw slot.error;}
         stage='prepare';if(slot)slot.stage=stage;operation?.setState('io');
         // postMessage may have detached every input. Re-read the same strip on
         // retry; committed outputs and other lanes are untouched.
-        const job=await prepare(index);checkAbort(joined);if(slot?.error)throw slot.error;
+        const hold=deferred?this.budget.reserve(perWorker):null;let job;
+        try{job=await prepare(index);checkAbort(joined);if(slot?.error)throw slot.error;}
+        finally{hold?.();}
+        if(preparedResult){
+         const value=preparedResult(job);
+         if(value!==undefined)return value;
+         if(deferred){
+          stage='worker-start';slot=this.create(perWorker);
+          slot.key=key;slot.index=index;slot.stage=stage;if(slot.error)throw slot.error;
+         }
+        }
         stage='admission';if(slot)slot.stage=stage;
         const value=await scheduledWorkerCall(this,()=>{
          stage='compute';if(slot)slot.stage=stage;

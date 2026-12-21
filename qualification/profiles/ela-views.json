@@ -1,0 +1,39 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "ela-views",
+  "target": "chromium",
+  "select": {
+    "families": [
+      "ela"
+    ],
+    "sizes": [
+      1
+    ]
+  },
+  "rotation": {
+    "sampling": "sample",
+    "picks": {
+      "ela": [
+        "auto",
+        "synthesis"
+      ]
+    },
+    "seed": 112
+  },
+  "modes": [
+    "auto"
+  ],
+  "requirements": {
+    "axes": [
+      "functional"
+    ]
+  },
+  "limits": {
+    "caseSeconds": 480,
+    "startupSeconds": 75,
+    "reserveSeconds": 45,
+    "minFreeMiB": 3072,
+    "jobsPerSession": 1,
+    "attempts": 2
+  }
+}

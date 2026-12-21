@@ -1,3 +1,4 @@
+import {interfaceTextScale} from './interface-text-size.js?v=0.35';
 import {createOrientationCube,nearestPlotFace,plotFaceCamera} from './scatter-orientation.js?v=0.33.2';
 import {bindViewerNavigation} from './viewer-input.js?v=0.33.2';
 
@@ -171,12 +172,21 @@ export function createScatterView({document,parent,points,style,columns,language
    }
   }
   if(guides.width!==canvas.width||guides.height!==canvas.height){guides.width=canvas.width;guides.height=canvas.height;}
-  axisContext.setTransform(guides.width/w,0,0,guides.height/h,0,0);axisContext.clearRect(0,0,w,h);axisContext.lineWidth=1;axisContext.font='11px sans-serif';
+  axisContext.setTransform(guides.width/w,0,0,guides.height/h,0,0);axisContext.clearRect(0,0,w,h);axisContext.lineWidth=1;
+  const scale=interfaceTextScale(document),fontSize=11*scale;
+  axisContext.font=fontSize+'px sans-serif';
+  const label=(value,x,y)=>{
+   if(scale!==1){
+    x=Math.max(2,Math.min(x,w-axisContext.measureText(value).width-2));
+    y=Math.min(h-2,Math.max(fontSize,y));
+   }
+   axisContext.fillText(value,x,y);
+  };
   const project=(x,y,z)=>projectCoordinates(x,y,z,p.kind,camera,{width:w,height:h});
   const origin=project(0,0,0),ends=[project(1,0,0),project(0,1,0),...(p.kind==='3d'?[project(0,0,1)]:[])];
-  ends.forEach((end,i)=>{if(Math.hypot(end[0]-origin[0],end[1]-origin[1])<2)return;axisContext.strokeStyle=['#ce7777','#78b58a','#81a9dc'][i];axisContext.fillStyle=axisContext.strokeStyle;axisContext.beginPath();axisContext.moveTo(...origin);axisContext.lineTo(...end);axisContext.stroke();const axis=[p.x,p.y,p.z][i];axisContext.fillText(axisLabels?.[axis]??columns[axis]+' 1',end[0]+4,end[1]-4);});
-  axisContext.fillStyle=dark?'#aeb2b9':'#59606a';axisContext.fillText(typeof originLabel==='function'?originLabel():originLabel,origin[0]-10,origin[1]+12);
-  for(const segment of guideSegments){const a=projectPlotPoint(segment.from,p,camera,{width:w,height:h}),b=projectPlotPoint(segment.to,p,camera,{width:w,height:h});axisContext.strokeStyle=segment.color;axisContext.fillStyle=segment.color;axisContext.lineWidth=2;axisContext.beginPath();axisContext.moveTo(...a);axisContext.lineTo(...b);axisContext.stroke();axisContext.fillText(segment.label,b[0]+5,b[1]+12);}
+  ends.forEach((end,i)=>{if(Math.hypot(end[0]-origin[0],end[1]-origin[1])<2)return;axisContext.strokeStyle=['#ce7777','#78b58a','#81a9dc'][i];axisContext.fillStyle=axisContext.strokeStyle;axisContext.beginPath();axisContext.moveTo(...origin);axisContext.lineTo(...end);axisContext.stroke();const axis=[p.x,p.y,p.z][i];label(axisLabels?.[axis]??columns[axis]+' 1',end[0]+4,end[1]-4);});
+  axisContext.fillStyle=dark?'#aeb2b9':'#59606a';label(typeof originLabel==='function'?originLabel():originLabel,origin[0]-10,origin[1]+12);
+  for(const segment of guideSegments){const a=projectPlotPoint(segment.from,p,camera,{width:w,height:h}),b=projectPlotPoint(segment.to,p,camera,{width:w,height:h});axisContext.strokeStyle=segment.color;axisContext.fillStyle=segment.color;axisContext.lineWidth=2;axisContext.beginPath();axisContext.moveTo(...a);axisContext.lineTo(...b);axisContext.stroke();label(segment.label,b[0]+5,b[1]+12);}
  }
  function requestDraw(){if(!disposed&&frame===null)frame=requestAnimationFrame(draw);}
  function stopIntro(preserve=false){if(introFrame!==null)cancelAnimationFrame(introFrame);introFrame=null;if(!preserve)introState.transition=null;if(introState.cancel===stopIntro)introState.cancel=null;}

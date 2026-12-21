@@ -40,6 +40,7 @@ export function createDeferredD2prlSpatialRows(createRows,factory,options){
     initializing=work;work.then(()=>{if(initializing===work)initializing=null;},()=>{if(initializing===work)initializing=null;});return work;
   };
   return{
+    get pendingSpatialBytes(){return child&&!retirementPending?0:64*1024**2;},
     async run(input,runOptions={}){
       alive();checkAbort(runOptions.signal);requireValue(!busy,'D2PRL projection owner busy');
       busy=true;let finish;activeDone=new Promise(resolve=>{finish=resolve;});
@@ -58,6 +59,20 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
   let manifest, manifestRelease, assetBaseUrl, identity, active, state;
   const disposeAll=async(resources,failure)=>{const additional=[];for(const resource of resources)try{await resource?.dispose?.();}catch(error){if(failure)additional.push(serializeEngineError(error));else failure=error;}if(failure){if(additional.length&&typeof failure==='object')failure.details={...failure.details,cleanupFailures:additional};throw failure;}};
   const clearState = async () => {if(!state)return;const old=state;old.retirement??=retirement([old.strictSession,old.strictSpatial,old.session,old.pipeline,old.postprocess,old.spatial,old.project].filter(Boolean).map(owner=>()=>owner.dispose?.()));await old.retirement();if(state===old)state=null;};
+  // The graph is independent of the photo. Never share grids, projection
+  // state, provenance or checkpoints between inputs, even on a failed run.
+  async function releaseImage() {
+    if (!profile.batchModelReuse || !state || state.retirement) return clearState();
+    const old = state;
+    try {
+      await disposeAll([old.strictSession, old.strictSpatial, old.session]);
+      old.pipeline.releaseCheckpoint();
+      await old.project.releaseCheckpoint();
+      old.project.setImage(null);
+      old.strictSession = old.strictSpatial = old.lastContext = old.lastProvenance = undefined;
+      old.session = old.newSession();
+    } catch (error) {await disposeAll([{dispose:clearState}],error);}
+  }
   const own = (envelope, result) => {
     const metadataRelease=budget.reserve(8192+8*scientificJsonBound({provenance:envelope.provenance,layers:envelope.layers,metrics:envelope.metrics})),output=retirement([()=>result.release()]),metadata=retirement([metadataRelease]),release=retirement([async()=>{await output();await metadata();}]);
     return {...envelope,release};
@@ -129,13 +144,14 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
           if(ownedOutput){const owned=own(delivered,result);result=null;return owned;}return delivered;
         }
         if (state && (state.retirement || state.backend !== backend || state.inputSide!==inputSide)) await clearState();
+        const retainedModel=!!state;
         if (!state) {
           const runtime = await withD2prlActivity(budget,'d2prl:runtime-import','io',()=>d2prlRuntime({inputSide,arithmetic:backend==='gpu'?'mps':'cpu'})); checkAbort(signal);
           const pipeline = await createD2prlModel({inputSide,budget, model: manifest, assetBaseUrl, runtime, backend, maxWorkers: Math.min(64, profile.maxWorkers)});
           let postprocess, spatial;
           try {
             postprocess = createPostprocess({inputSide,budget, moduleUrl: runtime.postprocessUrl}); spatial = createSpatial({budget,maxInputSide:inputSide, moduleUrl: runtime.spatialUrl}); const project = createNeuralProjector({budget,postprocess,family:'d2prl',side:inputSide,contiguous:createD2prlZones({inputSide,budget,postprocess,spatial})});
-            const session = createD2prlAnalysis({inputSide,budget, infer: (input, options) => pipeline.run(input, options),releaseInferenceCheckpoint:key=>pipeline.releaseCheckpoint(key),project, modelId: manifest.modelId}); state = {inputSide,backend, pipeline, postprocess, spatial, project, session};
+            const newSession = () => createD2prlAnalysis({inputSide,budget, infer: (input, options) => pipeline.run(input, options),releaseInferenceCheckpoint:key=>pipeline.releaseCheckpoint(key),project, modelId: manifest.modelId}); state = {inputSide,backend, pipeline, postprocess, spatial, project, newSession, session:newSession()};
           } catch (error) {await disposeAll([pipeline,postprocess,spatial],error);}
         }
         checkAbort(signal);
@@ -155,13 +171,14 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
           checkAbort(signal);const data={width:result.width,height:result.height,metadata:result.metadata,...(ownedOutput?{layout:'segmented',stores:result.stores}:{})},delivered={id:task.id,imageId:task.imageId,operation:'ai.clones.d2prl',cloneWindowMode,status:'ok',data,layers:[],semantics:inputSide!==448?'Experimental spatial D2PRL grids at '+inputSide+' pixels with the pinned learned weights, upstream RGB exclusions and residual-sign role processing.':cloneWindowMode==='global'?'One common native bank from the union of declared windows, each Original pixel once; true exclusions removed before CNN/descriptor inputs. Native448 grids, matching and residual-sign processors retained.':'Native independent acquisition and explicitly declared envelope jobs; every genuine RGB exclusion removed before CNN/descriptor inputs. Native residual-sign processors retained.',provenance:{engine:version,operation:'ai.clones.d2prl',cloneWindowMode,originalSha256:image.sha256,decode:structuredClone(image.provenance),params:{inputSide,minimum},model:identity,modelSpatial,backend:backend==='gpu'?'webgpu-convolutions-patchmatch-dlf-wasm-auxiliaries':'cpu-wasm',strictSourceContext:structuredClone(data.metadata.strictSourceContext),regions:data.metadata.zones.map(z=>({id:z.id,kind:z.kind,bounds:z.bounds,originalBounds:z.originalBounds})),kernelParity:inputSide!==448?'Experimental spatial configuration; pinned learned weights and derived resizing grids. No native448 decision parity or MPS numerical identity qualification.':'Pinned model weights, native448 grids,40 iterations and numerical kernels; native fragment shapes intentionally differ when exclusions partition context. No universal inter-shape bit-identity claim.'},metrics:{totalMs:performance.now()-started,inferences:data.metadata.inferences,cache:{rawGrids:data.metadata.cache_hits},projection:result.metrics,memory:budget.snapshot()}};
           if(!ownedOutput){Object.assign(delivered,await publishNeuralResult(result,task.imageId,delivered.provenance,{budget,publishResult,signal}));result=null;}
           if(!temporary){state.lastContext={mode:'strict',cloneWindowMode,imageId:task.imageId,sha256:image.sha256,analysisId:data.metadata.analysisId,strictExclusionsNative:refilter?state.lastContext.strictExclusionsNative:structuredClone(exclusions),scopeIdentity:refilter?state.lastContext.scopeIdentity:params.scientificScope===undefined?undefined:neuralScientificScopeIdentity(params.scientificScope,{width:geometry.width,height:geometry.height,sourceSha256:image.sha256})};state.lastProvenance=structuredClone(delivered.provenance);}
-          if(ownedOutput){const owned=own(delivered,result);result=null;return owned;}return delivered;
+          if(profile.batchModelReuse)delivered.metrics.batchPipelineReused=retainedModel;
+        if(ownedOutput){const owned=own(delivered,result);result=null;return owned;}return delivered;
         }
         state.project.setImage(image);
         const zones = refilter ? state.lastContext.zones : scientificScope?.zones??requestedZones;
         const hooks = {signal,checkpointKey,resourceOperation,onProgress: e => onProgress?.({id: task.id, ...e})};
         result = refilter ? await state.session.refilter({analysisId: params.refilterOf, minimum, exclusions: params.exclusions, retainRaw: ownedOutput,...(temporary?{publish:false}:{})}, hooks) : await state.session.run({...(inputSource?{inputSource}:{pixels:image.pixels}), zones, mode: regions.length ? 'regions' : 'whole-image', exclusions, minimum, backend, retainRaw: ownedOutput,...(scientificScope?{scientificScope}:{}), provenance: {originalSha256: image.sha256, decode: image.provenance}}, hooks);
-        checkAbort(signal);result.metadata.cloneWindowMode='independent'; const {release, ...data} = image.segmented?{width:result.width,height:result.height,metadata:result.metadata,...(ownedOutput?{layout:'segmented',stores:result.stores}:{})}:result;
+        checkAbort(signal);result.metadata.cloneWindowMode='independent'; const {release, dispose, ...data} = image.segmented?{width:result.width,height:result.height,metadata:result.metadata,...(ownedOutput?{layout:'segmented',stores:result.stores}:{})}:result;
         if(!temporary)state.lastContext = {mode:'legacy',cloneWindowMode,imageId: task.imageId, sha256: image.sha256, analysisId: data.metadata.analysisId,scopeFingerprint:data.metadata.scientificScope?.fingerprint,scopeIdentity:refilter?state.lastContext.scopeIdentity:scientificScope?.identity, zones: structuredClone(zones)};
         const delivered = {id: task.id, imageId: task.imageId, operation: 'ai.clones.d2prl', cloneWindowMode, status: 'ok', data,
           semantics: 'Union probability map and exact native union/target/source masks. Target/source are residual-sign roles, not class probabilities. Overlapping passes give one model vote.',
@@ -171,6 +188,7 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
         state.session.rememberResultProvenance(result.metadata.resultId,delivered.provenance);
         if(image.segmented&&!ownedOutput){const bundle=await publishNeuralResult(result,task.imageId,{...delivered.provenance,layout:'segmented'},{budget,publishResult,signal});delivered.metrics.projection=result.metrics;result=null;Object.assign(delivered,bundle);delivered.provenance.layout='segmented';delivered.metrics.memory=budget.snapshot();}
         if(!temporary)state.lastProvenance = structuredClone(delivered.provenance);
+        if(profile.batchModelReuse)delivered.metrics.batchPipelineReused=retainedModel;
         if(ownedOutput){const owned=own(delivered,result);result=null;return owned;}
         return delivered;
       }catch(error){failure=error;throw error;}finally{try{await disposeAll([{dispose:()=>result?.release()},{dispose:()=>scientificScope?.release()},{dispose:()=>strictPrepared?.release()},{dispose:()=>resident?.()}],failure);}finally{active=false;}}
@@ -184,15 +202,15 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
       const cloneWindowMode=state.lastContext.cloneWindowMode;
       if(state.lastContext.mode==='strict'){
         const provenance=structuredClone(state.lastProvenance),session=state.strictSession;
-        return (async()=>{let result=await session.readRaw(resultId);try{const{release,...data}=result,cloneWindowMode=data.metadata.cloneWindowMode;requireValue(['independent','global'].includes(cloneWindowMode),'Retained strict raw result must retain its executed mode');const delivered={id:resultId,imageId,operation:'ai.clones.d2prl',cloneWindowMode,status:'ok',data,layers:[],provenance:{engine:version,operation:'ai.clones.d2prl',cloneWindowMode,originalSha256:data.metadata.sourceSha256,decode:structuredClone(data.metadata.sourceProvenance?.decode??provenance.decode),model:identity,modelSpatial:d2prlSpatialConfig(data.metadata.inputSide??state.inputSide),backend:data.metadata.backend,strictSourceContext:structuredClone(data.metadata.strictSourceContext),regions:structuredClone(data.metadata.zones),output:'raw-model-fragments-before-postprocess'},metrics:{inferences:0,memory:budget.snapshot()}};if(ownedOutput){const output=own(delivered,result);result=null;return output;}return delivered;}finally{await result?.release();}})();
+        return (async()=>{let result=await session.readRaw(resultId);try{const{release,dispose,...data}=result,cloneWindowMode=data.metadata.cloneWindowMode;requireValue(['independent','global'].includes(cloneWindowMode),'Retained strict raw result must retain its executed mode');const delivered={id:resultId,imageId,operation:'ai.clones.d2prl',cloneWindowMode,status:'ok',data,layers:[],provenance:{engine:version,operation:'ai.clones.d2prl',cloneWindowMode,originalSha256:data.metadata.sourceSha256,decode:structuredClone(data.metadata.sourceProvenance?.decode??provenance.decode),model:identity,modelSpatial:d2prlSpatialConfig(data.metadata.inputSide??state.inputSide),backend:data.metadata.backend,strictSourceContext:structuredClone(data.metadata.strictSourceContext),regions:structuredClone(data.metadata.zones),output:'raw-model-fragments-before-postprocess'},metrics:{inferences:0,memory:budget.snapshot()}};if(ownedOutput){const output=own(delivered,result);result=null;return output;}return delivered;}finally{await result?.release();}})();
       }
       let result = state.session.readRaw(resultId);
-      try {const {release, resultProvenance, ...data} = result;const delivered={id: resultId, imageId, operation: 'ai.clones.d2prl', cloneWindowMode, status: 'ok', data, layers: [], provenance: {...structuredClone(resultProvenance??state.lastProvenance), output: 'raw-model-grids-before-postprocess'}, metrics: {inferences: 0, memory: budget.snapshot()}};if(ownedOutput){const owned=own(delivered,result);result=null;return owned;}return delivered;}
+      try {const {release, dispose, resultProvenance, ...data} = result;const delivered={id: resultId, imageId, operation: 'ai.clones.d2prl', cloneWindowMode, status: 'ok', data, layers: [], provenance: {...structuredClone(resultProvenance??state.lastProvenance), output: 'raw-model-grids-before-postprocess'}, metrics: {inferences: 0, memory: budget.snapshot()}};if(ownedOutput){const owned=own(delivered,result);result=null;return owned;}return delivered;}
       finally {result?.release();}
     },
     releaseCheckpoint(key){requireValue(!active,'D2PRL adapter busy');if(!state?.strictSession)return state?.session.releaseCheckpoint(key);return disposeAll([{dispose:()=>state.strictSession.releaseCheckpoint(key)},{dispose:()=>state.session.releaseCheckpoint(key)}]);},
-    async clearImage(id) {requireValue(!active,'Neural adapter busy');if(state?.lastContext?.imageId===id)await clearState();},
-    async clearImages() {requireValue(!active, 'D2PRL adapter busy'); await clearState();},
+    async clearImage(id) {requireValue(!active,'Neural adapter busy');if(state?.lastContext?.imageId===id)await releaseImage();},
+    async clearImages() {requireValue(!active, 'D2PRL adapter busy'); await releaseImage();},
     async dispose() {requireValue(!active, 'D2PRL adapter busy'); try{await clearState();}finally{manifest = null; identity = null; assetBaseUrl = null; manifestRelease?.(); manifestRelease = null;}}
   };
 }

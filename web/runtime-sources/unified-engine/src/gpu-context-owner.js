@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {terminalDevice} from './fin-gpu.mjs';
 import {EngineError,checkAbort} from './errors.js';
 import {nativeGpuSync,nativeGpuAsync,gpuFallbackError} from './gpu-native-boundary.js';
 import {drainGpuTransactions,attachGpuCleanup} from './gpu-ack-retirement.js';
@@ -23,7 +24,11 @@ export async function retireOwnedGpuDevice(owner){
  // Published live views are absent from this set. Only failed/unpublished
  // retirements remain, so pressure may finish their ACK without stealing data.
  for(const result of [...owner.pendingResults])await attempt(()=>result.release());
- if(device)await attempt(async()=>{try{await nativeGpuAsync(()=>device.queue.onSubmittedWorkDone());}catch(error){if(!owner.deviceDestroyed||!device.lost)throw error;await device.lost;}acknowledged=owner.deviceDestroyed;});
+ if(device)await attempt(async()=>{if(owner.deviceDestroyed){
+  const receipt=await terminalDevice(owner,device,()=>nativeGpuAsync(()=>device.queue.onSubmittedWorkDone()));
+  owner.lastDeviceRetirement=receipt.kind;owner.lastRetirementReason=receipt.reason;
+ }else await nativeGpuAsync(()=>device.queue.onSubmittedWorkDone());
+ acknowledged=owner.deviceDestroyed;});
  if(acknowledged&&!owner.pending.size){
   owner.device=null;owner.ready=null;owner.lost=false;await attempt(()=>owner.retirePipelines?.());
   for(const free of owner.orphanPipelineFees)await attempt(async()=>{await free();owner.orphanPipelineFees.delete(free);});

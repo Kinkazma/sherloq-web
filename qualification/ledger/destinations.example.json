@@ -1,0 +1,30 @@
+{
+  "schema": "sherloq.destinations/1",
+  "at": "2026-12-15T20:00:00+01:00",
+  "seconds": 72000,
+  "paddingSeconds": 120,
+  "imperatives": [
+    {"family": "pca", "size": 1, "member": "distance-0"},
+    {"family": "pca", "size": 1, "member": "3d"},
+    {"family": "trufor", "size": 1, "member": "neuron333"},
+    {"family": "ela", "size": 10, "member": "jxl"},
+    {"family": "last-bit", "size": 30, "member": "removed-1"},
+    {"family": "clones", "size": 1, "member": "clone-19"}
+  ],
+  "stations": [
+    {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "survey": {"target": "chromium", "capabilities": ["secure","isolated","wasmSIMD"]},
+      "schedule": {"timezone": "Europe/Paris", "windows": [{"start": "23:00", "end": "07:00"}]},
+      "maxMP": 10, "freeMiB": 4096,
+      "available": ["last-bit","pca","ela","gradient","clones"]
+    },
+    {
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "survey": {"target": "chromium", "gpuLaunch":"enabled",
+                 "capabilities": ["secure","isolated","wasmSIMD","hardwareWebGPU"]},
+      "maxMP": 30, "freeMiB": 6144,
+      "available": ["last-bit","pca","ela","gradient","clones","trufor"]
+    }
+  ]
+}

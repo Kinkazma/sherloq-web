@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-$jsHash'; style-src 'sha256-$cssHash'; connect-src 'none'; object-src 'none'; img-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SHERLOQ Web · Inventaire des retours</title>
+<style>$styles</style>
+</head>
+<body>
+<header>
+  <div class="top"><b>SHERLOQ <em>Web</em></b><small>LECTURE PRIVÉE &nbsp; / &nbsp; HORS LIGNE</small></div>
+  <div class="intro"><div>
+    <h1>Inventaire des retours</h1>
+    <p>Une ligne par fichier, dans l’ordre de réception indiqué. Ouvrez une ligne pour retrouver les incidents, les empreintes et la commande de relecture.</p>
+  </div></div>
+</header>
+<main>
+  <noscript>Activer JavaScript dans ce document hors ligne pour consulter l’inventaire.</noscript>
+  <section id="totals" aria-label="Ensemble des fichiers avant filtrage"></section>
+  <section class="bar" aria-label="Filtres combinés">
+    <label>Rechercher<input id="search" type="search" placeholder="Nom, numéro, empreinte…" autocomplete="off" spellcheck="false"></label>
+    <label>Navigateur<select id="browser"><option value="">Tous</option></select></label>
+    <label>Poste<select id="station"><option value="">Tous</option></select></label>
+    <label>Signal<select id="signal"><option value="">Tous</option></select></label>
+    <label>Code d’incident<select id="code"><option value="">Tous</option></select></label>
+    <label>État<select id="state">
+      <option value="">Tous</option><option value="unverified">Invérifiable</option>
+      <option value="duplicate">Doublon</option><option value="related">Autre paquet de la campagne</option>
+      <option value="waiting">Demandes en attente</option><option value="absent">Sans début ou sans sortie</option>
+      <option value="retried">Avec nouvelle tentative</option><option value="closing">Fermeture à examiner</option>
+    </select></label>
+  </section>
+  <div class="row"><h2 id="found" aria-live="polite"></h2>
+    <button id="clear" type="button">Tout afficher</button></div>
+  <div class="columns" aria-hidden="true">
+    <span>Fichier et relation</span><span>Navigateur et poste</span><span>Demandes</span>
+    <span>Sans début / sortie</span><span>Fermeture</span><span>Codes relevés</span>
+  </div>
+  <section id="items" aria-label="Retours filtrés"></section>
+  <p id="empty" hidden>Aucun fichier ne correspond à ces filtres. Utilisez « Tout afficher » pour retrouver l’ensemble.</p>
+  <footer>
+    <p>Les compteurs du haut portent sur les fichiers fournis. Plusieurs retours peuvent partager des tâches. Une réponse ou une fermeture enregistrée ne prouve pas la justesse du calcul.</p>
+    <p>Pour pointer les postes absents, les préfixes et les divergences de journaux, confronter les paquets d’origine au manifeste avec <code>python3 -B -m capture.fleet</code>. L’index seul ne permet pas de trancher ces relations.</p>
+  </footer>
+</main>
+<script id="data" type="application/json">$entries</script>
+<script>$script</script>
+</body>
+</html>

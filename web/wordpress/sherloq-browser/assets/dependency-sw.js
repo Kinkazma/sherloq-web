@@ -449,6 +449,16 @@ function createDependencyClientRouting({scope,manifest,clients,cacheStorage=glob
   let record=await read('client',event.clientId);
   if(!record){const client=event.clientId?await clients.get(event.clientId):null;record=await lookup(client||{id:event.clientId});}
   if(!record)record=await read('session',session({url:event.request.url}));
+  // Chromium may omit both client IDs on nested codec requests. Only use
+  // a scoped worker referrer with a pinned session, never the active tab.
+  if(!record&&!event.clientId&&!event.resultingClientId&&event.request.referrer){
+   const url=new URL(event.request.url),ref={url:event.request.referrer};
+   if(scoped(ref)&&url.href.startsWith(scope.href+'unified-engine/vendor/media/')&&!url.searchParams.has('sherloqSession')){
+    const worker=new URL(ref.url);
+    if(worker.pathname===scope.pathname+'unified-engine/src/media-codec-worker.js')
+     record=await read('session',session(ref));
+   }
+  }
   if(!record){if(!event.clientId&&!event.resultingClientId)return manifest;throw Error('Pinned SHERLOQ resource identity unavailable; reload this window.');}
   // The first worker script fetch is issued by its creator. Persist ownership
   // for resultingClientId before any imported module can request its bytes.

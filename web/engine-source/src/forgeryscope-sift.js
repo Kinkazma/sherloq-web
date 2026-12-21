@@ -15,7 +15,7 @@ export function createForgeryscopeSift({budget,pool,factory,identity,profile={ma
       try{
         let result;
         if(segmentedSift===true||segmentedSift!==false&&width*height>262144){
-          preparation.clear();pool.clear();let session,pending,features;
+          preparation.clear();if(pool.preparePagedSift)pool.preparePagedSift();else pool.clear();let session,pending,features;
           const getTemporarySession=async()=>session??(pending??=createTemporarySession({budget,signal}).then(s=>session=s));
           const source={width,height,async readRows(y,rows){const free=budget.reserve(width*rows*3);try{const out=new Uint8Array(width*rows*3);for(let yy=0;yy<rows;yy++){const sy=variant===2||variant===3?height-1-y-yy:y+yy;if(variant===0||variant===2)out.set(data.subarray(sy*width*3,(sy+1)*width*3),yy*width*3);else for(let x=0;x<width;x++){const from=(sy*width+width-1-x)*3,to=(yy*width+x)*3;out[to]=data[from];out[to+1]=data[from+1];out[to+2]=data[from+2];}}return {pixels:{format:'rgb8',width,height:rows,data:out},release:free};}catch(e){free();throw e;}}};
           try{

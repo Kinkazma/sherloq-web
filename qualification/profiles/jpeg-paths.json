@@ -1,0 +1,18 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "jpeg-paths",
+  "target": "chromium",
+  "select": {
+    "cases": [
+      "jpeg.quality-default-1mp",
+      "jpeg.quality-default-10mp",
+      "jpeg.quality-default-30mp"
+    ]
+  },
+  "modes": ["cpu"],
+  "requirements": {"axes": ["functional", "scientific", "acceleration", "cleanup"]},
+  "limits": {
+    "caseSeconds": 300, "stallSeconds": 240, "reserveSeconds": 30,
+    "startupSeconds": 60, "jobsPerSession": 1, "attempts": 2, "minFreeMiB": 2048
+  }
+}

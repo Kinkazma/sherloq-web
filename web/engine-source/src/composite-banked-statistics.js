@@ -4,6 +4,24 @@ import {checkAbort,requireValue,EngineError} from './errors.js';
 const MiB=1024**2,tensor=(data,dims=[data.length])=>({data,dims});
 /** Global SPAM/PCA and EM; only lossless storage and local receptive halos are
  * divided. Every valid cell contributes to the same image covariance/model. */
+// Dix réplications, chacune sur toutes les observations. La taille d'une
+// tranche de l'algorithme guide la répartition des réplications entre tas.
+function fitPlan(count,budget,profile,statistics){
+ const MiB=1024**2,chunk=16384,rows=Math.min(count,chunk);
+ const jobs=Math.min(10,profile?.maxWorkers??1,Math.ceil(count/chunk));
+ // Le premier modèle exige au moins 16 Mio de travail, plus ses entrées
+ // et sorties. Le calcul d'espérance traite jusqu'à 16 384 lignes.
+ const cap=Math.ceil((256*MiB+Math.max(16*MiB,rows*(32*8*11+16)+MiB)+65536+512)/(16*MiB))*16*MiB;
+ const scratch=count*16+rows*2*(32*8+16)+MiB;
+ const cold=cap+2*statistics.runtime.downloadBytes+8*MiB;
+ const free=budget.limit-budget.total()-256*1024;
+ const slots=Math.max(1,Math.min(jobs,Math.floor((free+statistics.resident)/(cold+scratch))));
+ const enough=free>=(slots-1)*cold+slots*scratch;
+ const keep=!!statistics.worker&&statistics.cap>=cap&&enough&&!budget.recovering&&
+    !budget.isBackingUnderPressure('wasm')&&!budget.isBackingUnderPressure('array-buffer');
+ return {keep,slots,cap};
+}
+
 export async function compositeBankedStatistics(gray,noise,width,height,{budget,statistics,profile,getTemporarySession,signal,onProgress,storage='auto'}={}){
  const ny=Math.floor((height-4)/8)-11,nx=Math.floor((width-4)/8)-11,cells=ny*nx;requireValue(ny>0&&nx>0,'Composite source is too small.');
  const owned=new Set(),make=async(Type,shape)=>{const bytes=Type.BYTES_PER_ELEMENT*shape.reduce((a,b)=>a*b,1),bank=await createNumericBank(Type,shape,{budget,signal,storage:storage==='auto'?(bytes>Math.min(budget.limit/12,(budget.limit-budget.total())/4)?'temporary':'memory'):storage,getTemporarySession});owned.add(bank);return bank;},drop=async t=>{if(owned.delete(t))await t.dispose();};
@@ -31,8 +49,11 @@ export async function compositeBankedStatistics(gray,noise,width,height,{budget,
    try{r=await run('stream:project',{features:tensor(part.data,[rows,1,512]),L:tensor(L,[512,32])},part.data.byteLength*2+MiB,rows*256);const data=r.result.projected.data;await projected.writeRows(at,rows,data,{signal});let selected=0;for(let i=0;i<rows;i++)selected+=valid[at+i]!==0;
     if(selected){scratch=budget.reserve(selected*256);const subset=new Float64Array(selected*32);let dst=0;for(let i=0;i<rows;i++)if(valid[at+i]){subset.set(data.subarray(i*32,(i+1)*32),dst);dst+=32;}await training.writeRows(trainingAt,selected,subset,{signal});trainingAt+=selected;}
    }finally{scratch?.();r?.release();part.release();}
-  }await drop(features);statistics.clear();
-  fit=await compositeBankedEm(training,{budget,statistics,profile,getTemporarySession,signal,onProgress,storage});await drop(training);const selected=fit.model,map=new Float64Array(cells);
+  }await drop(features);
+  const plan=fitPlan(count,budget,profile,statistics);
+  if(!plan.keep&&!statistics.busy)statistics.clear();
+  fit=await compositeBankedEm(training,{budget,statistics,profile:{...profile,maxWorkers:plan.slots},
+    getTemporarySession,signal,onProgress,storage,preferredCap:plan.cap});await drop(training);const selected=fit.model,map=new Float64Array(cells);
   for(let at=0;at<cells;at+=step*nx){const rows=Math.min(step*nx,cells-at),part=await projected.readRows(at,rows,{signal});let r;try{r=await run('stream:distances',{projected:tensor(part.data,part.dims),...Object.fromEntries(['Sigma','mu','prioriProb','outliersProb'].map(k=>[k,selected[k]]))},part.data.byteLength*5+MiB,rows*8);map.set(r.result.map.data,at);}finally{r?.release();part.release();}}
   await drop(projected);for(const v of map)requireValue(Number.isFinite(v),'Nonfinite statistical map.');
   const range0=Float64Array.from({length:ny},(_,i)=>49.5+8*i),range1=Float64Array.from({length:nx},(_,i)=>49.5+8*i);let grid;

@@ -7,12 +7,14 @@ export function usefulBatchPlan(total, maximumConcurrency = 1, maximumBatch = 32
  const page = Math.min(maximumBatch, Math.max(concurrency, Math.floor(total / 4)));
  return {page, concurrency, comparablePages: Math.floor(total / page), canObserveBoth: total >= page * 4};
 }
-export function createUsefulBatchPolicy({totalWork, pageWork, minimumGain = .1} = {}) {
- if (![totalWork, pageWork].every(Number.isFinite) || totalWork < 1 || pageWork < 1 || minimumGain < 0 || minimumGain >= 1) throw new Error('Invalid useful batch policy');
+export function createUsefulBatchPolicy({totalWork, pageWork, minimumGain = .1, pageBackend = 'cpu'} = {}) {
+ if (!['cpu','webgpu'].includes(pageBackend) || ![totalWork, pageWork].every(Number.isFinite) || totalWork < 1 || pageWork < 1 || minimumGain < 0 || minimumGain >= 1) throw new Error('Invalid useful batch policy');
  const samples = {cpu: [], webgpu: []}; let completedWork = 0, refused = null, decision = null;
  const summarize = () => {
   const cpu = samples.cpu, gpu = samples.webgpu;
   if (refused) return {winner:'cpu', reason:'GPU-resource-refusal', refusal:refused};
+  if (gpu.length && !cpu.length)
+    return {winner:'webgpu', reason:'admitted-disjoint-pages'};
   if (cpu.length < 2 || gpu.length < 2) return {winner:'cpu', reason:'insufficient-comparable-useful-pages'};
   const cpuRate=cpu[1].ms/cpu[1].work, gpuRate=gpu[1].ms/gpu[1].work;
   const cpuObservedMs=cpu.reduce((n,v)=>n+v.ms,0), gpuObservedMs=gpu.reduce((n,v)=>n+v.ms,0);
@@ -27,7 +29,8 @@ export function createUsefulBatchPolicy({totalWork, pageWork, minimumGain = .1} 
    if (!(work > 0) || !Number.isFinite(work)) throw new Error('Useful page extent required');
    // A partial page is not an instruction to explore another backend.
    // The shared service selects a single admitted backend before the job.
-   return 'cpu';
+   // No repeated work. One refusal leaves all remaining pages on the CPU.
+   return refused?'cpu':pageBackend;
   },
   observe(backend,{work,milliseconds}={}) {
    if (!Object.hasOwn(samples,backend) || !(work>0) || !(milliseconds>0) || !Number.isFinite(work+milliseconds) || completedWork+work>totalWork) throw new Error('A completed disjoint useful page is required');

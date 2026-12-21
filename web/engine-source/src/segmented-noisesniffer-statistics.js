@@ -24,11 +24,64 @@ export async function segmentedNoisesnifferStatistics(image,w,{budget,signal,onP
   valid=await createSegmentedBytes(cols*rows,options);owned.push(valid);means=await createFloatPlane(cols*3,rows,options);owned.push(means);variance=await createFloatPlane(cols,rows*3,{...options,ArrayType:Float32Array});owned.push(variance);
   math=await noisesnifferStreamMath();const extrema=[255,255,255,0,0,0];
   for(let y=0;y<height;y+=stripRows){await controlCheckpoint(signal);const part=await image.surface.readWindow({x:0,y,width,height:Math.min(stripRows,height-y)},{signal});try{for(let i=0;i<part.pixels.data.length;i++){const c=i%3,v=part.pixels.data[i];extrema[c]=Math.min(extrema[c],v);extrema[c+3]=Math.max(extrema[c+3],v);}}finally{part.release();}progress('noisesniffer-extrema',Math.min(height,y+stripRows),height);}
+  const inflight=new Map();let gpuPairedStrips=0,highestStrip=-1;
+  const optionalGpu=backend!=='cpu'&&w!==8&&!!globalThis.navigator?.gpu;
+  let pairOpen=optionalGpu&&w===3&&blockPixels===32768&&width<=blockPixels&&
+   (backend==='webgpu'||width*height>=262144&&pixels>=4096);
+  const publishPair=(index,owner,map)=>{
+   let users=2;
+   for(let j=0;j<2;j++){
+    const offset=j*pixels;let live=true;
+    const release=()=>{if(live){live=false;if(--users===0)return owner.release();}};
+    if(map===gpuDcts)map.set(index+j,{variance:owner.variance,pairStride:2*pixels,pairOffset:offset,release});
+    else map.set(index+j,{validFlags:owner.validFlags.subarray(offset,offset+pixels),
+     means:owner.means.subarray(3*offset,3*(offset+pixels)),release});
+   }
+  };
+  const pair=async(index,h)=>{
+   const part=await image.surface.readWindow({x:0,y:index*stripRows,width,height:h},{signal});
+   try{
+    const transformed=await dct.run(part.pixels.data,width,h,w,{signal});
+    if(!transformed){pairOpen=false;return;}
+    publishPair(index,transformed,gpuDcts);
+    const base=await gpu.base(part.pixels.data,width,h,w,{signal,extrema});
+    if(!base){pairOpen=false;return;}
+    publishPair(index,base,gpuBases);gpuPairedStrips+=2;
+   }finally{part.release();}
+  };
+  function preparePair(i){
+   const index=i-i%2,pending=inflight.get(index);if(pending)return pending;
+   if(!pairOpen||i<=highestStrip)return;
+   highestStrip=i;
+   if(i%2||gpuDcts.has(i)||gpuBases.has(i)||(index+2)*stripRows>rows)return;
+   if(budget.recovering||budget.isBackingUnderPressure?.('gpu')||budget.isBackingUnderPressure?.('array-buffer'))return;
+   const h=2*stripRows+w-1,upload=4*Math.ceil(width*h*3/4);
+   // Peak base workspace plus retained variance, RGB and upload copies.
+   // Each provider still enforces its own budget and device limits.
+   if(budget.limit-budget.total()<180*2*pixels+3*upload+65536)return;
+   const job=pair(index,h).finally(()=>inflight.delete(index));
+   inflight.set(index,job);return job;
+  }
   pool=new WaveletStripPool(budget,{...profile,workerHeapBytes:12*1024**2+haloBytes,workerPixelBytes:perPixel,workerURL:new URL('./noisesniffer-strip-worker.js',import.meta.url),workerFactory:globalThis.Worker?()=>new Worker(new URL('./noisesniffer-strip-worker.js',import.meta.url),{type:'module'}):null});let done=0;
   await pool.run({count:Math.ceil(rows/stripRows),pixels,key:`noisesniffer/${w}/${width}/${stripRows}`,signal,prepareBytes:width*(stripRows+w)*3,
-   prepare:async i=>{const y=i*stripRows,h=Math.min(stripRows,rows-y)+w-1,part=await image.surface.readWindow({x:0,y,width,height:h},{signal});try{const transformed=await dct.run(part.pixels.data,width,h,w,{signal});if(transformed)gpuDcts.set(i,transformed);const base=await gpu.base(part.pixels.data,width,h,w,{signal,extrema});if(base)gpuBases.set(i,base);return {op:transformed?base?'precomputed':'base':base?'dct':'blocks',rgb:part.pixels.data,width,height:h,w,extrema};}finally{part.release();}},
+   preparedResult:optionalGpu?
+    job=>job.op==='precomputed'?{}:undefined:undefined,
+   prepare:async i=>{
+    const pending=preparePair(i);if(pending)await pending;
+    if(gpuDcts.has(i)&&gpuBases.has(i))return {op:'precomputed'};
+    const y=i*stripRows,h=Math.min(stripRows,rows-y)+w-1;
+    const part=await image.surface.readWindow({x:0,y,width,height:h},{signal});
+    try{
+     const transformed=gpuDcts.get(i)??await dct.run(part.pixels.data,width,h,w,{signal});
+     if(transformed)gpuDcts.set(i,transformed);
+     const base=gpuBases.get(i)??await gpu.base(part.pixels.data,width,h,w,{signal,extrema});
+     if(base)gpuBases.set(i,base);
+     if(transformed&&base)return {op:'precomputed'};
+     return {op:transformed?'base':base?'dct':'blocks',rgb:part.pixels.data,width,height:h,w,extrema};
+    }finally{part.release();}
+   },
    local:j=>j.op==='precomputed'?{}:j.op==='base'?math.base(j.rgb,j.width,j.height,j.w,j.extrema):j.op==='dct'?math.dct(j.rgb,j.width,j.height,j.w):math.blocks(j.rgb,j.width,j.height,j.w,j.extrema),
-   consume:async(r,i)=>{checkAbort(signal);let failed=false,primary;const base=gpuBases.get(i),transformed=gpuDcts.get(i);try{const y=i*stripRows,h=Math.min(stripRows,rows-y),v=base?.validFlags??r.valid,m=base?.means??r.means,values=transformed?.variance??r.variance;await valid.write(v,y*cols);for(const value of v)validCount+=value;if(m)await means.write(m,0,y,cols*3,h,{signal});for(let c=0;c<3;c++)await variance.write(values.subarray(c*h*cols,(c+1)*h*cols),0,c*rows+y,cols,h,{signal});done+=h;progress('noisesniffer-dct',done,rows);}catch(error){failed=true;primary=error;throw error;}finally{try{await retireCompositeOwners([()=>transformed?.release(),()=>base?.release()],failed?{primary}:{});}finally{gpuDcts.delete(i);gpuBases.delete(i);}}}
+   consume:async(r,i)=>{checkAbort(signal);let failed=false,primary;const base=gpuBases.get(i),transformed=gpuDcts.get(i);try{const y=i*stripRows,h=Math.min(stripRows,rows-y),v=base?.validFlags??r.valid,m=base?.means??r.means,values=transformed?.variance??r.variance,stride=transformed?.pairStride??(h*cols),offset=transformed?.pairOffset??0;await valid.write(v,y*cols);for(const value of v)validCount+=value;if(m)await means.write(m,0,y,cols*3,h,{signal});for(let c=0;c<3;c++)await variance.write(values.subarray(c*stride+offset,c*stride+offset+h*cols),0,c*rows+y,cols,h,{signal});done+=h;progress('noisesniffer-dct',done,rows);}catch(error){failed=true;primary=error;throw error;}finally{try{await retireCompositeOwners([()=>transformed?.release(),()=>base?.release()],failed?{primary}:{});}finally{gpuDcts.delete(i);gpuBases.delete(i);}}}
   });
   if(w===8){
    pool.workerHeapBytes=12*1024**2;pool.workerPixelBytes=112;
@@ -41,6 +94,6 @@ export async function segmentedNoisesnifferStatistics(image,w,{budget,signal,onP
     consume:async(r,i)=>{checkAbort(signal);const x=i%nx*bw,y=Math.floor(i/nx)*bh,tw=Math.min(bw,width-x),th=Math.min(bh,height-y),left=Math.max(x,4),top=Math.max(y,4),right=Math.min(x+tw,cols+4),bottom=Math.min(y+th,rows+4);if(left<right&&top<bottom){const values=new Float64Array((right-left)*(bottom-top)*3);for(let yy=top;yy<bottom;yy++)values.set(r.means.subarray(((yy-y)*tw+left-x)*3,((yy-y)*tw+right-x)*3),(yy-top)*(right-left)*3);await means.write(values,(left-4)*3,top-4,(right-left)*3,bottom-top,{signal});}progress('noisesniffer-means-fft',++done,nx*ny);}
    });
   }
-  return {width:cols,height:rows,blockSize:w,requestedBackend:backend,validCount,valid,means,variance,extrema,metrics:{...pool.metrics(),stripRows,...gpu.metrics(),...dct.metrics(),backend:dct.metrics().gpuDctCalls?'webgpu-native-DCT-hi-lo-guarded':gpu.metrics().backend},dispose:noisesnifferOwnerRetirement(owned.map(store=>()=>store.dispose()))};
+  return {width:cols,height:rows,blockSize:w,requestedBackend:backend,validCount,valid,means,variance,extrema,metrics:{...pool.metrics(),stripRows,gpuPairedStrips,...gpu.metrics(),...dct.metrics(),backend:dct.metrics().gpuDctCalls?'webgpu-native-DCT-hi-lo-guarded':gpu.metrics().backend},dispose:noisesnifferOwnerRetirement(owned.map(store=>()=>store.dispose()))};
  }catch(error){failed=true;primary=error;await retireCompositeOwners(owned.map(x=>()=>x.dispose()),{primary:error});throw error;}finally{pool?.clear();try{await retireCompositeOwners([()=>dct.dispose(),()=>gpu.dispose(),...Array.from(gpuDcts.values(),result=>()=>result.release()),...Array.from(gpuBases.values(),result=>()=>result.release()),()=>{gpuDcts.clear();gpuBases.clear();},allowance],failed?{primary}:{});}catch(error){await retireCompositeOwners(owned.map(store=>()=>store.dispose()),{primary:error});throw error;}}
 }

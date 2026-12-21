@@ -1,5 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
-import {COMPOSITE_STATISTICS_POLICY,COMPOSITE_STATISTICS_REVISION,compositePolicyMetadata} from './composite-policy.js';
+import {COMPOSITE_STATISTICS_POLICY,COMPOSITE_STATISTICS_REVISION,compositePolicyMetadata,resolveCompositeBackend} from './composite-policy.js';
 import {createCompositeSegmentedAnalyzer} from './composite-segmented-analyzer.js';
 import {renderCompositeSegmented} from './composite-segmented-display.js';
 import {Budget} from './cache.js';
@@ -15,6 +15,7 @@ const bytesOf=value=>ArrayBuffer.isView(value)?value.byteLength:value&&typeof va
  * finished stages are cached separately so a failed map keeps useful work. */
 export function createCompositeAnalyzer({assets,runtimes,statisticsRuntime,segmentedStorage,budget,computeProfile='aggressive',resourceHints}={}){
   statisticsRuntime=structuredClone(statisticsRuntime);runtimes=structuredClone(runtimes);assets=structuredClone(assets);const configuration=JSON.stringify([assets,runtimes]);
+ if(runtimes.webgpu)runtimes.webgpu.nativeWebGpuAdapter=true;
  const profile=resolveComputeProfile(computeProfile,resourceHints);budget??=new Budget(profile.memoryBudgetBytes);
  const pool=new NeuralGraphPool(budget,profile,{assets,runtimes}),statistics=new NativeStatistics(budget,statisticsRuntime),keys=new Set();let active,disposed=false,disposal,closing=false;const segmented=createCompositeSegmentedAnalyzer({assets,pool,statistics,profile,budget,storage:segmentedStorage??'auto'});
  return {
@@ -37,12 +38,13 @@ export function createCompositeAnalyzer({assets,runtimes,statisticsRuntime,segme
      let data;
      if(noiseCached){cacheLease=budget.reserve(bytesOf(noiseCached));data=noiseCached.data;}
      else{
+      const backend=await resolveCompositeBackend(hooks.backend??'auto',hooks.signal);
       const inputs={rgb:{data:image.data,dims:[height,width,3]}};if(quality===0)inputs.automatic={data:new Uint8Array([1]),dims:[1]};
       prepared=await statistics.run('prepare',inputs,{...hooks,workspaceBytes:32*n,outputBytes:4*n+8192});
       const model=quality||Number(prepared.result.model.data[0]);
       if(model<51||model>101)throw new EngineError('MODEL_UNAVAILABLE',`Estimated quality ${model} has no installed Noiseprint model. Choose 51–100 or 101.`);
       const gray=prepared.result.gray.data;
-      residual=await noiseprintResidual(gray,width,height,model,{...hooks,budget,pool});
+      residual=await noiseprintResidual(gray,width,height,model,{...hooks,budget,pool,backend});
       display=await statistics.run('display',{noise:{data:residual.data,dims:[height,width]}},{...hooks,workspaceBytes:16*n,outputBytes:3*n});
       data={width,height,gray,noise:residual.data,noise_rgb:display.result.noise_rgb.data,model,curve:prepared.result.curve?.data,metadata:{method:'noiseprint',quality:model,automatic:quality===0,coordinateSpace:'source-pixels',nativeOverlap:34,memorySubdivisions:residual.subdivisions}};
       // Cached arrays take over the live leases; room() cannot evict active arrays.

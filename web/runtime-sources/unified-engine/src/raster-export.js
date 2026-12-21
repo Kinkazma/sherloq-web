@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {discardExport,exportRetirement,pendingExports,retryExports} from './export-retirement.js';
 import {createResizedSdrSurface,exportDimensions} from './adaptive-sdr-resize.js';
 import {encodeMediaRaster} from './media-raster-export.js';
 import {allocateWasmMemory,wasmAllocationFailure} from './allocation.js';
@@ -25,10 +26,9 @@ export function createRasterExports(budget,{onTemporarySession}={}){
  const records=new Map(),retiring=new Map(),retirement=new WeakMap();
  async function dispose(record){
   if(record.dispose)return record.dispose();
-  let state=retirement.get(record);if(!state){state={store:false,session:false};retirement.set(record,state);}
-  // Temporary backing must remain alive while its store still owes an ACK.
-  if(!state.store){await record.store.dispose();state.store=true;}
-  if(!state.session){await record.session?.dispose();state.session=true;}
+  let close=retirement.get(record);
+  if(!close){close=exportRetirement(record.store,record.session);retirement.set(record,close);}
+  return close();
  }
  function remove(id,record){
   if(retiring.has(id))return retiring.get(id);
@@ -38,11 +38,12 @@ export function createRasterExports(budget,{onTemporarySession}={}){
  }
  return {
   async create(surface,request,{signal,onProgress,imageId,originalSha256,wasmBinary}={}){
+   if(pendingExports(budget)){await retryExports(budget);checkAbort(signal);}
    if(['avif','webp','heic','tiff'].includes(request.format)){const record=await encodeMediaRaster(surface,request,{budget,signal,onProgress,onTemporarySession,imageId,originalSha256});records.set(record.descriptor.id,record);return structuredClone(record.descriptor);}
    requireValue((request.format??'png')==='png','Only lossless PNG raster export is qualified.');requireValue(request.storage===undefined||['auto','temporary'].includes(request.storage),'Invalid raster export storage.');const compression=request.compression??6;requireValue(Number.isInteger(compression)&&compression>=0&&compression<=9,'PNG compression must be an integer0–9.');
    const original=surface,dimensions=exportDimensions(surface.descriptor,request);if(surface.descriptor.format==='rgb16')requireValue(request.bitDepth!==8&&dimensions.width===surface.descriptor.width&&dimensions.height===surface.descriptor.height,'Native PNG16 export preserves the full scientific grid.');else requireValue(request.bitDepth===undefined||request.bitDepth===8,'PNG16 requires a retained RGB16 result.');
    if(dimensions.width!==surface.descriptor.width||dimensions.height!==surface.descriptor.height)surface=createResizedSdrSurface(surface,dimensions,budget,request.resize?.algorithm);
-   const shape=surface.descriptor,plan=pngExportPlan(shape),maximum=request.maxBytes??plan.bound;requireValue(Number.isSafeInteger(maximum)&&maximum>0,'Positive raster output limit required.');const capacity=Math.min(plan.bound,maximum);await controlCheckpoint(signal);const release=budget.reserve(plan.workingBytes);let store,session,m,pointer=0,published=false;
+   const shape=surface.descriptor,plan=pngExportPlan(shape),maximum=request.maxBytes??plan.bound;requireValue(Number.isSafeInteger(maximum)&&maximum>0,'Positive raster output limit required.');const capacity=Math.min(plan.bound,maximum);await controlCheckpoint(signal);const release=budget.reserve(plan.workingBytes);let store,session,m,pointer=0;
    try{
     const selectedStorage=request.storage??(shape.storage==='temporary'?'temporary':'auto'),fits=selectedStorage!=='temporary'&&capacity+plan.rowBytes*(plan.rows+1)+4*MiB<=budget.limit-budget.retained-budget.active;
     if(!fits){session=await createTemporarySession({budget,signal,id:request.temporarySessionId});onTemporarySession?.({id:session.id,backend:session.backend});}
@@ -55,8 +56,11 @@ export function createRasterExports(budget,{onTemporarySession}={}){
     pointer=m._malloc(plan.rowBytes*plan.rows);if(!pointer)throw wasmAllocationFailure(m,'PNG source-band allocation failed.',plan.rowBytes*plan.rows);await call(prefix+'open',['number','number','number','number'],[shape.width,shape.height,plan.channels,compression]);let peak=m.HEAPU8.buffer.byteLength;
     for(let y=0;y<shape.height;y+=plan.rows){await controlCheckpoint(signal);const count=Math.min(plan.rows,shape.height-y),part=await surface.readWindow({x:0,y,width:shape.width,height:count},{signal});try{const pixels=part.pixels.data;m.HEAPU8.set(new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength),pointer);}finally{part.release();}await call(prefix+'rows',['number','number'],[pointer,count]);peak=Math.max(peak,m.HEAPU8.buffer.byteLength);onProgress?.({phase:'encode-png',fraction:(y+count)/shape.height});}
     await call(prefix+'end');await flush();await store.flush();checkAbort(signal);const id=crypto.randomUUID(),descriptor={id,revision:1,mime:'image/png',format:'png',bitDepth:plan.bitDepth,width:shape.width,height:shape.height,byteLength:written,sha256:hash.digest('hex'),imageId,sourceSurfaceId:shape.id,sourceSurfaceRevision:shape.revision,sourceFormat:shape.format,provenance:{originalSha256,coordinates:surface===original?'full-resolution':'reduced-export-only',...(surface!==original?{reduction:surface.resampling+' in linear sRGB',sourceSize:[original.descriptor.width,original.descriptor.height]}:{}),lossless:true,pixels:plan.bitDepth===16?'exact retained unsigned RGB16 surface samples':'exact surface bytes',metadata:'No original EXIF, ICC, alpha or authenticity assertions are copied.',...(shape.range?{range:[...shape.range],semantics:shape.semantics}:{}),encoder:'libpng-1.6.43/emscripten-4.0.15/'+(plan.bitDepth===16?'rows16-v1':'rows-v1'),compression},metrics:{storage:store.storage,temporaryBackend:session?.backend??null,outputCapacityBytes:capacity,encodedWriteCalls:writeCalls,maxSourceWindowBytes:plan.rowBytes*plan.rows,codecHeapCapacityBytes:peak,codecHeapMaximumBytes:plan.heapMaximumBytes,memory:budget.snapshot()}};
-    onProgress?.({phase:'complete',fraction:1});checkAbort(signal);records.set(id,{descriptor,store,session});published=true;return structuredClone(descriptor);
-   }finally{if(m){m[shape.format==='rgb16'?'_png16_export_close':'_png_export_close']();if(pointer)m._free(pointer);}try{if(!published){try{await store?.dispose();}finally{await session?.dispose();}}}finally{release();}}
+    onProgress?.({phase:'complete',fraction:1});checkAbort(signal);const copy=structuredClone(descriptor);records.set(id,{descriptor,store,session});return copy;
+   }catch(error){
+    await discardExport(budget,store,session,error);
+    throw error;
+   }finally{try{if(m){m[shape.format==='rgb16'?'_png16_export_close':'_png_export_close']();if(pointer)m._free(pointer);}}finally{release();}}
   },
   adopt(archive,{imageId,analysisId,operation,originalSha256,width,height,mime=archive?.mime??'application/zip',format=archive?.format??'npz'}){
    requireValue(archive?.store&&typeof archive.dispose==='function','Owned scientific archive required.');
@@ -72,7 +76,7 @@ export function createRasterExports(budget,{onTemporarySession}={}){
    try{const bytes=new Uint8Array(length);await record.store.readInto(bytes,offset);checkAbort(signal);return {exportId,revision,offset,bytes,totalBytes,nextOffset:offset+length,done:offset+length===totalBytes,mime:record.descriptor.mime};}finally{release();}
   },
   async release(id){const record=records.get(id);if(!record)throw new EngineError('NOT_FOUND','Raster export no longer exists.');await remove(id,record);},
-  async clear(){const results=await Promise.allSettled([...records].map(([id,record])=>remove(id,record)));const failed=results.find(r=>r.status==='rejected');if(failed)throw failed.reason;},
+  async clear(){const results=await Promise.allSettled([...records].map(([id,record])=>remove(id,record)).concat(retryExports(budget)));const failed=results.find(r=>r.status==='rejected');if(failed)throw failed.reason;},
   get size(){return records.size;}
  };
 }

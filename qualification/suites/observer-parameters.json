@@ -1,0 +1,30 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-parameters",
+  "steps": [
+    {"id": "parameters", "profile": {
+      "schema": "sherloq.observer/1",
+      "name": "interface",
+      "scenarios": [
+        "parameter-detail.frequency",
+        "parameter-noise.separation",
+        "parameter-pixels.defects",
+        "parameter-various.illuminant",
+        "parameter-jpeg.zero",
+        "parameter-noise.minmax",
+        "parameter-detail.wavelets",
+        "parameter-tampering.contrast",
+        "parameter-various.stereogram",
+        "parameter-noise.blocking",
+        "parameter-jpeg.ghosts",
+        "parameter-m2.cfa",
+        "parameter-noise.noisesniffer",
+        "parameter-tampering.resampling",
+        "parameter-various.ocr",
+        "parameter-ai.clones.d2prl",
+        "parameter-ai.sources.safire",
+        "parameter-various.median"
+      ]
+    }}
+  ]
+}

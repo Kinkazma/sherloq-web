@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {discardExport} from './export-retirement.js';
 import {mediaCodecJob} from './media-codec-client.js';
 import {createSegmentedBytes} from './segmented-bytes.js';import {createTemporarySession} from './temporary-storage.js';
 import {createSHA256} from '../vendor/hash-wasm/hashes.js';
@@ -49,7 +50,7 @@ export async function encodeMediaRaster(surface,request,{budget,signal,onProgres
  }catch(error){failure=error;throw error;}finally{
   let cleanupFailure=failure;
   const retire=async task=>{try{await task();}catch(error){if(cleanupFailure===undefined)cleanupFailure=error;else if(cleanupFailure&&typeof cleanupFailure==='object')try{cleanupFailure.details={...cleanupFailure.details,cleanupFailures:[...(cleanupFailure.details?.cleanupFailures??[]),{code:error?.code??'CLEANUP_FAILED',message:String(error?.message??error)}]};}catch{}}};
-  if(!success){await retire(()=>store?.dispose());await retire(()=>session?.dispose());}
+  if(!success)await retire(()=>discardExport(budget,store,session,failure));
   await retire(release);if(failure===undefined&&cleanupFailure!==undefined)throw cleanupFailure;
  }
 }

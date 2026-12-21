@@ -23,19 +23,31 @@ export async function writeBatchZip(entries,writer,{signal,onProgress=()=>{},zip
   const central=written;for(const entry of records)await write(zipHeader(entry,true));const centralBytes=written-central,use64=zip64||records.length>=65535||central>=0xffffffff||centralBytes>=0xffffffff||records.some(e=>e.zipSize||e.zipOffset),plan={central,centralBytes,endOffset:written,count:records.length,zip64:use64,capacity:written+(use64?98:22)};await write(scientificZipEnd(plan));await writer.close();onProgress(1);return plan;
  }catch(error){await writer.abort().catch(()=>{});throw error;}
 }
+// The ZIP can fail before the caller obtains an artifact with a cleanup
+// method. Retain the failed removal, not the contents of the archive.
+async function cleanFailedZip(temporary,options,primary){
+ try{await temporary.cleanup();}
+ catch(error){
+  options.retainCleanup?.(()=>temporary.cleanup());
+  if(primary&&typeof primary==='object')try{
+   primary.cleanupFailures=[...(primary.cleanupFailures??[]),
+    {code:error?.code??'CLEANUP_FAILED',message:String(error?.message??error)}];
+  }catch{}
+ }
+}
 export async function diskBatchZip(entries,options={}){
  let temporary,handle,writer;
  try{temporary=await createBatchTemporaryDirectory();handle=await temporary.directory.getFileHandle('archive.zip',{create:true});writer=await handle.createWritable();}
  catch(setupError){
-  if(temporary)try{await temporary.cleanup();}catch(cleanup){if(setupError&&typeof setupError==='object')try{setupError.cleanupFailures=[...(setupError.cleanupFailures??[]),{code:cleanup?.code??cleanup?.name??'CLEANUP_FAILED',message:String(cleanup?.message??cleanup)}];}catch{}throw setupError;}
+  if(temporary)try{await temporary.cleanup();}catch(cleanup){options.retainCleanup?.(()=>temporary.cleanup());if(setupError&&typeof setupError==='object')try{setupError.cleanupFailures=[...(setupError.cleanupFailures??[]),{code:cleanup?.code??cleanup?.name??'CLEANUP_FAILED',message:String(cleanup?.message??cleanup)}];}catch{}throw setupError;}
   if(options.signal?.aborted)options.signal.throwIfAborted();
   if(setupError.code==='STORAGE_QUOTA'||setupError.name==='QuotaExceededError'||typeof options.reserve!=='function')throw setupError;
   let writer;
   try{writer=await createIndexedDbExportWriter({signal:options.signal,mime:'application/zip',reserve:options.reserve});await writeBatchZip(entries,writer,options);return await writer.finish();}
-  catch(error){try{await writer?.abort(error);}catch(cleanup){if(error&&typeof error==='object')try{error.cleanupFailures=[...(error.cleanupFailures??[]),{code:cleanup?.code??cleanup?.name??'CLEANUP_FAILED',message:String(cleanup?.message??cleanup)}];}catch{}}throw error;}
+  catch(error){try{await writer?.abort(error);}catch(cleanup){options.retainCleanup?.(()=>writer.abort(error));if(error&&typeof error==='object')try{error.cleanupFailures=[...(error.cleanupFailures??[]),{code:cleanup?.code??cleanup?.name??'CLEANUP_FAILED',message:String(cleanup?.message??cleanup)}];}catch{}}throw error;}
  }
  try{await writeBatchZip(entries,writer,options);return {blob:await handle.getFile(),storage:'opfs',cleanup:()=>temporary.cleanup()};}
- catch(error){await temporary.cleanup().catch(()=>{});throw error;}
+ catch(error){await cleanFailedZip(temporary,options,error);throw error;}
 }
 // Resume reads the directory and individual payloads from file slices.
 // Compressed entries are inflated one at a time, never as a whole-archive copy.

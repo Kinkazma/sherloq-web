@@ -1,0 +1,4827 @@
+{
+  "schema": "sherloq.qualification.catalog/1",
+  "identity": {
+    "version": "0.35",
+    "engineVersion": "0.37.0-methods.1",
+    "engineCommit": "5d39aebd7194662be47bccc89b7bbb160a7ae7ba",
+    "increment": "440210e4665b4a62114cc5028b045414a0901aab55d39ab465136a7067b3e88c",
+    "dependency": "ac27baddbcc001daa130a7f317ab6dccb03892cd5bd88cd01ec0c3ae92e2507a",
+    "sourceCount": 238,
+    "sha256": "08248d9c789fb8c05a0edf5b4cda467af0f4e07b1ae3e067f5c5249ee2f16c8b"
+  },
+  "counts": {
+    "tree": 65,
+    "catalog": 60,
+    "batch": 99,
+    "operations": 65,
+    "dispatches": 66,
+    "localBatch": 98,
+    "localOperations": 64,
+    "localDispatches": 65,
+    "gpuPreferences": 69,
+    "gpuOnly": 2,
+    "deprecated": 2,
+    "experimental": 8,
+    "bundles": 111
+  },
+  "batch": [
+    {
+      "id": "ai.clones.d2prl",
+      "operation": "ai.clones.d2prl",
+      "effectiveOperation": "ai.clones.d2prl",
+      "fr": "Détection de clones par IA",
+      "params": {
+        "inputSide": 448,
+        "minimum": 500
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.clones.d2prl"
+      ]
+    },
+    {
+      "id": "clone-16",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "SIFT + G2NN + RANSAC + Panels + Text",
+      "params": {
+        "algorithm": "SIFT + G2NN + RANSAC + Panels + Text",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.725,
+        "tolerance": 50,
+        "model": "Affine",
+        "geometricThreshold": 5,
+        "geometricMinimum": 10,
+        "compare": false,
+        "reflections": true,
+        "autoRadius": true,
+        "compact": false,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "SIFT + G2NN + RANSAC + Panels + Text",
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.725,
+        "tolerance": 50,
+        "model": "Affine",
+        "geometricThreshold": 5,
+        "geometricMinimum": 10,
+        "compare": false,
+        "reflections": true,
+        "autoRadius": true,
+        "compact": false,
+        "independent": true,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.sift-g2nn-ransac-panels-text"
+      ]
+    },
+    {
+      "id": "clone-15",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "SIFT + G2NN + RANSAC",
+      "params": {
+        "algorithm": "SIFT + G2NN + RANSAC",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 20000,
+        "radius": 808.95,
+        "minimum": 7,
+        "threshold": 0.725,
+        "tolerance": 50,
+        "model": "Affine",
+        "geometricThreshold": 5,
+        "geometricMinimum": 10,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": false,
+        "compact": false,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "SIFT + G2NN + RANSAC",
+        "limit": 20000,
+        "radius": 808.95,
+        "minimum": 7,
+        "threshold": 0.725,
+        "tolerance": 50,
+        "model": "Affine",
+        "geometricThreshold": 5,
+        "geometricMinimum": 10,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": false,
+        "compact": false,
+        "independent": true,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.sift-g2nn-ransac"
+      ]
+    },
+    {
+      "id": "clone-5",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.dense",
+      "fr": "PatchMatch Zernike",
+      "params": {
+        "algorithm": "PatchMatch Zernike",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "profile": "PatchMatch Zernike",
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "flip": false,
+        "auto": true,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compact": true,
+        "regions": [],
+        "guides": [],
+        "compare": false,
+        "excluded": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.patchmatch-zernike"
+      ]
+    },
+    {
+      "id": "m2.forgeryscope",
+      "operation": "m2.forgeryscope",
+      "effectiveOperation": "m2.forgeryscope",
+      "fr": "Forgeryscope Auto",
+      "params": {
+        "profile": "auto"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "m2.forgeryscope"
+      ]
+    },
+    {
+      "id": "analysis.clones",
+      "operation": "analysis.clones",
+      "effectiveOperation": "analysis.clones",
+      "fr": "Recherche automatique de clones",
+      "params": {
+        "d2Minimum": 500,
+        "maxConcurrent": 1
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "automatic",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "analysis.clones"
+      ]
+    },
+    {
+      "id": "analysis.complete",
+      "operation": "analysis.complete",
+      "effectiveOperation": "analysis.complete",
+      "fr": "Analyse automatique complète",
+      "params": {
+        "d2Minimum": 500,
+        "maxConcurrent": 1
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "automatic",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "analysis.complete"
+      ]
+    },
+    {
+      "id": "file.digest",
+      "operation": "file.digest",
+      "effectiveOperation": "file.digest",
+      "fr": "Empreintes du fichier",
+      "params": {
+        "imageHashes": true
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "file.digest"
+      ]
+    },
+    {
+      "id": "file.hex",
+      "operation": "file.hex",
+      "effectiveOperation": "file.hex",
+      "fr": "Éditeur hexadécimal",
+      "params": {
+        "offset": 0,
+        "length": 256
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "file.hex"
+      ]
+    },
+    {
+      "id": "file.similarity",
+      "operation": "file.similarity",
+      "effectiveOperation": "file.similarity",
+      "fr": "Recherche d’images similaires",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": true,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "file.similarity"
+      ]
+    },
+    {
+      "id": "metadata.structure",
+      "operation": "metadata.structure",
+      "effectiveOperation": "metadata.structure",
+      "fr": "Structure du fichier",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "metadata.structure"
+      ]
+    },
+    {
+      "id": "metadata.exiftool",
+      "operation": "metadata.exiftool",
+      "effectiveOperation": "metadata.exiftool",
+      "fr": "EXIF — Métadonnées complètes",
+      "params": {
+        "mode": "dump"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "metadata.exiftool"
+      ]
+    },
+    {
+      "id": "metadata.thumbnail",
+      "operation": "metadata.thumbnail",
+      "effectiveOperation": "metadata.thumbnail",
+      "fr": "Analyse de la miniature",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "metadata.thumbnail"
+      ]
+    },
+    {
+      "id": "metadata.location",
+      "operation": "metadata.location",
+      "effectiveOperation": "metadata.location",
+      "fr": "Géolocalisation",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "metadata.location"
+      ]
+    },
+    {
+      "id": "metadata.c2pa",
+      "operation": "metadata.c2pa",
+      "effectiveOperation": "metadata.c2pa",
+      "fr": "C2PA — Validation de provenance",
+      "params": {
+        "trustAnchors": null
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "metadata.c2pa"
+      ]
+    },
+    {
+      "id": "inspection.magnifier",
+      "operation": "inspection.magnifier",
+      "effectiveOperation": "inspection.magnifier",
+      "fr": "Loupe améliorée",
+      "params": {
+        "mode": "contrast",
+        "percent": 20,
+        "channel": false,
+        "bounds": null
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "inspection.magnifier"
+      ]
+    },
+    {
+      "id": "inspection.histogram",
+      "operation": "inspection.histogram",
+      "effectiveOperation": "inspection.histogram",
+      "fr": "Histogramme des canaux",
+      "params": {
+        "channel": 3,
+        "start": 0,
+        "end": 255
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "inspection.histogram"
+      ]
+    },
+    {
+      "id": "inspection.adjust",
+      "operation": "inspection.adjust",
+      "effectiveOperation": "inspection.adjust",
+      "fr": "Réglages globaux",
+      "params": {
+        "brightness": 0,
+        "saturation": 0,
+        "hue": 0,
+        "gamma": 10,
+        "shadows": 0,
+        "highlights": 0,
+        "sweep": 127,
+        "width": 255,
+        "sharpen": 0,
+        "threshold": 255,
+        "equalize": 0,
+        "invert": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "inspection.adjust"
+      ]
+    },
+    {
+      "id": "inspection.sherloq7c",
+      "operation": "inspection.sherloq7c",
+      "effectiveOperation": "inspection.sherloq7c",
+      "fr": "SHERLOQ · image entière",
+      "params": {
+        "computationMode": "fast",
+        "maxSide": 512,
+        "revelation": 100,
+        "micro": 100,
+        "precision": "1e-2"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "inputScope": "whole-image",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "inspection.sherloq7c"
+      ]
+    },
+    {
+      "id": "comparison.image",
+      "operation": "comparison.image",
+      "effectiveOperation": "comparison.image",
+      "fr": "Comparaison avec une référence",
+      "params": {
+        "referenceImageId": null,
+        "view": "normal",
+        "metrics": false,
+        "equalized": false,
+        "grayscale": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "required",
+      "group": "required",
+      "requires": "reference",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "comparison.image"
+      ]
+    },
+    {
+      "id": "detail.gradient",
+      "operation": "detail.gradient",
+      "effectiveOperation": "detail.gradient",
+      "fr": "Gradient de luminance",
+      "params": {
+        "method": "krawetz",
+        "intensity": 0,
+        "mode": 2,
+        "invert": false,
+        "equalize": false,
+        "view": "native",
+        "kernelSize": 3,
+        "sampleStep": 1,
+        "sigma": 1,
+        "diskFill": 1,
+        "preSigma": 0,
+        "preSize": 9,
+        "tensorSigma": 1.5,
+        "tensorSize": 11,
+        "luma": "bt601",
+        "border": "omit"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "detail.gradient"
+      ]
+    },
+    {
+      "id": "detail.echo",
+      "operation": "detail.echo",
+      "effectiveOperation": "detail.echo",
+      "fr": "Filtre d’écho des contours",
+      "params": {
+        "radius": 2,
+        "contrast": 85,
+        "grayscale": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "detail.echo"
+      ]
+    },
+    {
+      "id": "detail.wavelets",
+      "operation": "detail.wavelets",
+      "effectiveOperation": "detail.wavelets",
+      "fr": "Seuillage par ondelettes",
+      "params": {
+        "wavelet": "db1",
+        "threshold": 0,
+        "level": null,
+        "mode": "soft"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "detail.wavelets"
+      ]
+    },
+    {
+      "id": "detail.frequency",
+      "operation": "detail.frequency",
+      "effectiveOperation": "detail.frequency",
+      "fr": "Séparation des fréquences",
+      "params": {
+        "split": 15,
+        "smooth": 25,
+        "threshold": 0,
+        "filter": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "detail.frequency"
+      ]
+    },
+    {
+      "id": "colors.plots",
+      "operation": "colors.plots",
+      "effectiveOperation": "colors.plots",
+      "fr": "RGB/HSV — Nuages de points",
+      "params": {
+        "scale": null,
+        "x": 3,
+        "y": 4,
+        "z": 5,
+        "colored": true,
+        "alpha": 1,
+        "kind": "3d",
+        "layout": "legacy"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "colors.plots"
+      ]
+    },
+    {
+      "id": "colors.space",
+      "operation": "colors.space",
+      "effectiveOperation": "colors.space",
+      "fr": "Conversion d’espace colorimétrique",
+      "params": {
+        "space": "rgb",
+        "channel": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "colors.space"
+      ]
+    },
+    {
+      "id": "colors.pca",
+      "operation": "colors.pca",
+      "effectiveOperation": "colors.pca",
+      "fr": "PCA — Analyse en composantes principales",
+      "params": {
+        "component": 0,
+        "mode": "distance",
+        "invert": false,
+        "equalize": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "colors.pca"
+      ]
+    },
+    {
+      "id": "colors.stats",
+      "operation": "colors.stats",
+      "effectiveOperation": "colors.stats",
+      "fr": "Statistiques des pixels",
+      "params": {
+        "mode": "min",
+        "inclusive": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "colors.stats"
+      ]
+    },
+    {
+      "id": "noise.separation",
+      "operation": "noise.separation",
+      "effectiveOperation": "noise.separation",
+      "fr": "Séparation du signal",
+      "params": {
+        "mode": 0,
+        "radius": 1,
+        "sigma": 3,
+        "grayscale": false,
+        "denoised": false,
+        "levels": 32
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "noise.separation"
+      ]
+    },
+    {
+      "id": "noise.minmax",
+      "operation": "noise.minmax",
+      "effectiveOperation": "noise.minmax",
+      "fr": "Écarts minimum et maximum",
+      "params": {
+        "channel": 0,
+        "minimum": 1,
+        "maximum": 0,
+        "filter": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "noise.minmax"
+      ]
+    },
+    {
+      "id": "noise.planes",
+      "operation": "noise.planes",
+      "effectiveOperation": "noise.planes",
+      "fr": "Plans de bits",
+      "params": {
+        "channel": 0,
+        "bit": 0,
+        "filter": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "noise.planes"
+      ]
+    },
+    {
+      "id": "ela.bitrate",
+      "operation": "ela.bitrate",
+      "effectiveOperation": "ela.bitrate",
+      "fr": "Analyse du dernier bit",
+      "params": {
+        "removed": 1
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "experimental": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ela.bitrate"
+      ]
+    },
+    {
+      "id": "noise.blocking",
+      "operation": "noise.blocking",
+      "effectiveOperation": "noise.blocking",
+      "fr": "Bruit par ondelettes et blocs",
+      "params": {
+        "block": 8
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "noise.blocking"
+      ]
+    },
+    {
+      "id": "noise.prnu",
+      "operation": "noise.prnu",
+      "effectiveOperation": "noise.prnu",
+      "fr": "PRNU — Identification du capteur",
+      "params": {
+        "databaseId": null
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "required",
+      "group": "required",
+      "requires": "database",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "noise.prnu"
+      ]
+    },
+    {
+      "id": "noise.noisesniffer",
+      "operation": "noise.noisesniffer",
+      "effectiveOperation": "noise.noisesniffer",
+      "fr": "Noisesniffer",
+      "params": {
+        "blockSize": 3,
+        "cellSize": 100,
+        "samplesPerBin": 20000,
+        "lowFrequencyFraction": 0.1,
+        "lowNoiseFraction": 0.5,
+        "view": "regions"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "regions",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "noise.noisesniffer"
+      ]
+    },
+    {
+      "id": "m2.splicebuster",
+      "operation": "m2.splicebuster",
+      "effectiveOperation": "m2.splicebuster",
+      "fr": "Splicebuster",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "m2.splicebuster"
+      ]
+    },
+    {
+      "id": "jpeg.quality",
+      "operation": "jpeg.quality",
+      "effectiveOperation": "jpeg.quality",
+      "fr": "Estimation de la qualité JPEG",
+      "params": {
+        "modelId": null
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "jpeg.quality"
+      ]
+    },
+    {
+      "id": "jpeg.multiple",
+      "operation": "jpeg.multiple",
+      "effectiveOperation": "jpeg.multiple",
+      "fr": "Compressions multiples",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "jpeg.multiple"
+      ]
+    },
+    {
+      "id": "jpeg.ghosts",
+      "operation": "jpeg.ghosts",
+      "effectiveOperation": "jpeg.ghosts",
+      "fr": "JPEG — Cartes fantômes",
+      "params": {
+        "low": 50,
+        "high": 90,
+        "step": 5,
+        "x": 0,
+        "y": 0,
+        "grayscale": true,
+        "includeOriginal": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "jpeg.ghosts"
+      ]
+    },
+    {
+      "id": "jpeg.zero",
+      "operation": "jpeg.zero",
+      "effectiveOperation": "jpeg.zero",
+      "fr": "ZERO — Grilles JPEG",
+      "params": {
+        "missing": true,
+        "view": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "jpeg.zero"
+      ]
+    },
+    {
+      "id": "jpeg.comprint",
+      "operation": "jpeg.comprint",
+      "effectiveOperation": "jpeg.comprint",
+      "fr": "Comprint — Empreinte de compression",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "jpeg.comprint"
+      ]
+    },
+    {
+      "id": "tampering.contrast",
+      "operation": "tampering.contrast",
+      "effectiveOperation": "tampering.contrast",
+      "fr": "Modification du contraste",
+      "params": {
+        "block": 64,
+        "mode": 2
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "tampering.contrast"
+      ]
+    },
+    {
+      "id": "tampering.resampling",
+      "operation": "tampering.resampling",
+      "effectiveOperation": "tampering.resampling",
+      "fr": "Rééchantillonnage de l’image",
+      "params": {
+        "stage": "probability",
+        "size": 3,
+        "regions": null,
+        "fourierRegions": [],
+        "fourier": {
+          "rect": null,
+          "window": "hanning",
+          "upsample": true,
+          "center": false,
+          "highpass": "simple",
+          "gamma": 4,
+          "rescale": true
+        }
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "tampering.resampling"
+      ]
+    },
+    {
+      "id": "m2.cfa",
+      "operation": "m2.cfa",
+      "effectiveOperation": "m2.cfa",
+      "fr": "CFA — Analyse adaptative de la mosaïque",
+      "params": {
+        "variant": "Original",
+        "block": 32,
+        "tile": 512
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "m2.cfa"
+      ]
+    },
+    {
+      "id": "ai.text.doctamper",
+      "operation": "ai.text.doctamper",
+      "effectiveOperation": "ai.text.doctamper",
+      "fr": "⚠️ DTD — Textes documentaires",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "experimental": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.text.doctamper"
+      ]
+    },
+    {
+      "id": "m2.trufor-v3",
+      "operation": "m2.trufor-v3",
+      "effectiveOperation": "m2.trufor-v3",
+      "fr": "TruFor",
+      "params": {},
+      "backend": "webgpu",
+      "gpuOnly": true,
+      "gpu": true,
+      "kind": "view",
+      "group": "complement",
+      "inputScope": "whole-image",
+      "external": false,
+      "signal": {},
+      "status": "declared",
+      "features": [
+        "m2.trufor-v3"
+      ]
+    },
+    {
+      "id": "m2.trufor-mini2p",
+      "operation": "m2.trufor-mini2p",
+      "effectiveOperation": "m2.trufor-mini2p",
+      "fr": "TruFor Mini 2P",
+      "params": {},
+      "backend": "webgpu",
+      "gpuOnly": true,
+      "gpu": true,
+      "kind": "view",
+      "group": "complement",
+      "inputScope": "whole-image",
+      "external": false,
+      "signal": {},
+      "status": "declared",
+      "features": [
+        "m2.trufor-mini2p"
+      ]
+    },
+    {
+      "id": "m2.trufor",
+      "operation": "m2.trufor",
+      "effectiveOperation": "m2.trufor",
+      "fr": "TruFor (Original)",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "map",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "deprecated",
+      "features": [
+        "m2.trufor"
+      ]
+    },
+    {
+      "id": "m2.trufor-mini",
+      "operation": "m2.trufor-mini",
+      "effectiveOperation": "m2.trufor-mini",
+      "fr": "TruFor Mini (V1)",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "map",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "deprecated",
+      "features": [
+        "m2.trufor-mini"
+      ]
+    },
+    {
+      "id": "m2.rita",
+      "operation": "m2.rita",
+      "effectiveOperation": "m2.rita",
+      "fr": "RITA",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "map",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.5,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "m2.rita"
+      ]
+    },
+    {
+      "id": "m2.catnet",
+      "operation": "m2.catnet",
+      "effectiveOperation": "m2.catnet",
+      "fr": "CAT-Net v2",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "map",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "m2.catnet"
+      ]
+    },
+    {
+      "id": "ai.sources.safire",
+      "operation": "ai.sources.safire",
+      "effectiveOperation": "ai.sources.safire",
+      "fr": "SAFIRE",
+      "params": {
+        "side": 16,
+        "groups": 3,
+        "kind": "kmeans",
+        "eps": 0.2,
+        "minimum": 1,
+        "binary": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.sources.safire"
+      ]
+    },
+    {
+      "id": "ai.localization.focal",
+      "operation": "ai.localization.focal",
+      "effectiveOperation": "ai.localization.focal",
+      "fr": "FOCAL",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "map",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.localization.focal"
+      ]
+    },
+    {
+      "id": "ai.localization.adaifl",
+      "operation": "ai.localization.adaifl",
+      "effectiveOperation": "ai.localization.adaifl",
+      "fr": "AdaIFL",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "map",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.localization.adaifl"
+      ]
+    },
+    {
+      "id": "ai.generation.dda",
+      "operation": "ai.generation.detect",
+      "effectiveOperation": "ai.generation.detect",
+      "fr": "⚠️ DDA",
+      "params": {
+        "method": "dda"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "experimental": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.generation.dda"
+      ]
+    },
+    {
+      "id": "ai.generation.gapl",
+      "operation": "ai.generation.detect",
+      "effectiveOperation": "ai.generation.detect",
+      "fr": "⚠️ GAPL",
+      "params": {
+        "method": "gapl"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "experimental": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.generation.gapl"
+      ]
+    },
+    {
+      "id": "ai.generation.spai",
+      "operation": "ai.generation.spai",
+      "effectiveOperation": "ai.generation.spai",
+      "fr": "⚠️ SPAI",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "experimental": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.generation.spai"
+      ]
+    },
+    {
+      "id": "ai.generation.prl",
+      "operation": "ai.generation.detect",
+      "effectiveOperation": "ai.generation.detect",
+      "fr": "⚠️ PRL",
+      "params": {
+        "method": "prl"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "experimental": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.generation.prl"
+      ]
+    },
+    {
+      "id": "ai.generation.community-forensics",
+      "operation": "ai.generation.detect",
+      "effectiveOperation": "ai.generation.detect",
+      "fr": "⚠️ Community Forensics 384",
+      "params": {
+        "method": "community-forensics"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "experimental": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.generation.community-forensics"
+      ]
+    },
+    {
+      "id": "ai.generation.bfree",
+      "operation": "ai.generation.bfree",
+      "effectiveOperation": "ai.generation.bfree",
+      "fr": "⚠️ B-Free",
+      "params": {},
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "experimental": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ai.generation.bfree"
+      ]
+    },
+    {
+      "id": "various.ocr",
+      "operation": "various.ocr",
+      "effectiveOperation": "various.ocr",
+      "fr": "OCR — Reconnaissance de texte",
+      "params": {
+        "algorithm": "ppocr-medium",
+        "language": "eng+fra",
+        "psm": 3,
+        "threshold": 0,
+        "view": "overlay",
+        "orientationCorrection": true,
+        "bitmapThreshold": 0.2,
+        "boxThreshold": 0.45,
+        "unclipRatio": 1.4
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ocr.ppocr-medium"
+      ]
+    },
+    {
+      "id": "various.median",
+      "operation": "various.median",
+      "effectiveOperation": "various.median",
+      "fr": "Filtrage médian",
+      "params": {
+        "modelId": "",
+        "variance": 5,
+        "threshold": 0.4,
+        "showScore": false,
+        "speckle": true
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "required",
+      "group": "required",
+      "requires": "median",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "various.median"
+      ]
+    },
+    {
+      "id": "various.illuminant",
+      "operation": "various.illuminant",
+      "effectiveOperation": "various.illuminant",
+      "fr": "Carte de l’illuminant",
+      "params": {
+        "block": 128,
+        "method": 1,
+        "linear": true,
+        "exclude": true,
+        "mode": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "various.illuminant"
+      ]
+    },
+    {
+      "id": "pixels.defects",
+      "operation": "pixels.defects",
+      "effectiveOperation": "pixels.defects",
+      "fr": "Pixels morts ou chauds",
+      "params": {
+        "radius": 1,
+        "threshold": 32,
+        "spread": 32,
+        "kind": 0,
+        "mode": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "pixels.defects"
+      ]
+    },
+    {
+      "id": "various.stereogram",
+      "operation": "various.stereogram",
+      "effectiveOperation": "various.stereogram",
+      "fr": "Décodage de stéréogramme",
+      "params": {
+        "mode": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "various.stereogram"
+      ]
+    },
+    {
+      "id": "ela.classic",
+      "operation": "ela.classic",
+      "effectiveOperation": "ela.classic",
+      "fr": "ELA classique",
+      "params": {
+        "quality": 75,
+        "scale": 50,
+        "contrast": 20,
+        "linear": false,
+        "grayscale": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ela.classic"
+      ]
+    },
+    {
+      "id": "ela.energy",
+      "operation": "ela.energy",
+      "effectiveOperation": "ela.energy",
+      "fr": "ELA — énergie, profil automatique",
+      "params": {
+        "quality": 0,
+        "block": 32,
+        "minimum": 3,
+        "profile": "conservative",
+        "histogramLow": 10,
+        "histogramHigh": 990,
+        "shadow": 50,
+        "highlight": 50
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "ela",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ela.energy"
+      ]
+    },
+    {
+      "id": "ela.biomes",
+      "operation": "ela.biomes",
+      "effectiveOperation": "ela.biomes",
+      "fr": "ELA — biomes",
+      "params": {
+        "quality": 0,
+        "block": 32,
+        "threshold": 2,
+        "minimum": 3,
+        "ghost": true,
+        "allGrids": false,
+        "background": true
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "ela",
+      "group": "complement",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "ela.biomes"
+      ]
+    },
+    {
+      "id": "composite",
+      "operation": "composite",
+      "effectiveOperation": "composite",
+      "fr": "Noiseprint",
+      "params": {
+        "quality": 0
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "view",
+      "group": "less",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "composite"
+      ]
+    },
+    {
+      "id": "segmentation-cmseg-generalization",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "CMSeg-Net 2025 generalization",
+      "params": {
+        "variant": "cmseg-generalization"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.cmseg-generalization"
+      ]
+    },
+    {
+      "id": "segmentation-cmseg-addnoise",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "CMSeg-Net 2025 addnoise",
+      "params": {
+        "variant": "cmseg-addnoise"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.cmseg-addnoise"
+      ]
+    },
+    {
+      "id": "segmentation-mgcfdn",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "MGCFDN 2026",
+      "params": {
+        "variant": "mgcfdn"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.mgcfdn"
+      ]
+    },
+    {
+      "id": "segmentation-mgcfdn-st",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "MGCFDN 2026 source/cible",
+      "params": {
+        "variant": "mgcfdn-st"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.mgcfdn-st"
+      ]
+    },
+    {
+      "id": "segmentation-mgcfdn-16",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "MGCFDN 2026 16×16",
+      "params": {
+        "variant": "mgcfdn-16"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.mgcfdn-16"
+      ]
+    },
+    {
+      "id": "segmentation-mgcfdn-effnet",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "MGCFDN 2026 EffNet 16×16",
+      "params": {
+        "variant": "mgcfdn-effnet"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.mgcfdn-effnet"
+      ]
+    },
+    {
+      "id": "segmentation-mgcfdn-mpdn",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "MGCFDN 2026 MPDN 16×16",
+      "params": {
+        "variant": "mgcfdn-mpdn"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.mgcfdn-mpdn"
+      ]
+    },
+    {
+      "id": "segmentation-mgcfdn-tnt",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "MGCFDN 2026 TNT 16×16",
+      "params": {
+        "variant": "mgcfdn-tnt"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.mgcfdn-tnt"
+      ]
+    },
+    {
+      "id": "segmentation-mgcfdn-vig",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "MGCFDN 2026 VIG 16×16",
+      "params": {
+        "variant": "mgcfdn-vig"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.mgcfdn-vig"
+      ]
+    },
+    {
+      "id": "segmentation-selfdm-map",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "SelfDM 2022 — carte initiale (expérimental)",
+      "params": {
+        "variant": "selfdm-map"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.selfdm-map"
+      ]
+    },
+    {
+      "id": "segmentation-selfdm-proposal",
+      "operation": "ai.clones.segmentation",
+      "effectiveOperation": "ai.clones.segmentation",
+      "fr": "SelfDM + Proposal SuperGlue · 2022 (expérimental)",
+      "params": {
+        "variant": "selfdm-proposal"
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "segmentation.selfdm-proposal"
+      ]
+    },
+    {
+      "id": "clone-0",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "SIFT",
+      "params": {
+        "algorithm": "SIFT",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "SIFT",
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.sift"
+      ]
+    },
+    {
+      "id": "clone-1",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "RootSIFT",
+      "params": {
+        "algorithm": "RootSIFT",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "RootSIFT",
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.rootsift"
+      ]
+    },
+    {
+      "id": "clone-2",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "AKAZE",
+      "params": {
+        "algorithm": "AKAZE",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.12,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "AKAZE",
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.12,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.akaze"
+      ]
+    },
+    {
+      "id": "clone-3",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "BRISK",
+      "params": {
+        "algorithm": "BRISK",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.12,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "BRISK",
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.12,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.brisk"
+      ]
+    },
+    {
+      "id": "clone-4",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "ORB",
+      "params": {
+        "algorithm": "ORB",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.12,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "ORB",
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.12,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.orb"
+      ]
+    },
+    {
+      "id": "clone-6",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.dense",
+      "fr": "PatchMatch SIFT",
+      "params": {
+        "algorithm": "PatchMatch SIFT",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "profile": "PatchMatch SIFT",
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "flip": false,
+        "auto": true,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compact": true,
+        "regions": [],
+        "guides": [],
+        "compare": false,
+        "excluded": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.patchmatch-sift"
+      ]
+    },
+    {
+      "id": "clone-7",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "XFeat · 2024",
+      "params": {
+        "algorithm": "XFeat",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "XFeat",
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.xfeat"
+      ]
+    },
+    {
+      "id": "clone-8",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "XFeat + LighterGlue · 2024",
+      "params": {
+        "algorithm": "XFeat + LighterGlue",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 2000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.9,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "XFeat + LighterGlue",
+        "limit": 2000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.9,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.xfeat-glue"
+      ]
+    },
+    {
+      "id": "clone-9",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "ALIKED · 2023",
+      "params": {
+        "algorithm": "ALIKED",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.7,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "ALIKED",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.7,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.aliked"
+      ]
+    },
+    {
+      "id": "clone-10",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "ALIKED rotation · 2023",
+      "params": {
+        "algorithm": "ALIKED rotation",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.7,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "ALIKED rotation",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.7,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.aliked-rotation"
+      ]
+    },
+    {
+      "id": "clone-11",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "ALIKED + LightGlue · 2023",
+      "params": {
+        "algorithm": "ALIKED + LightGlue",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 2000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.9,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "ALIKED + LightGlue",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 2000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.9,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.aliked-glue"
+      ]
+    },
+    {
+      "id": "clone-12",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "ALIKED rotation + LightGlue · 2023",
+      "params": {
+        "algorithm": "ALIKED rotation + LightGlue",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 2000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.9,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "ALIKED rotation + LightGlue",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 2000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.9,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.aliked-rotation-glue"
+      ]
+    },
+    {
+      "id": "clone-13",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "SIFT + LightGlue · 2023",
+      "params": {
+        "algorithm": "SIFT + LightGlue",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 2000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.9,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "SIFT + LightGlue",
+        "limit": 2000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.9,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": false,
+        "excluded": [],
+        "regions": [],
+        "guides": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.sift-glue"
+      ]
+    },
+    {
+      "id": "clone-14",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.dense",
+      "fr": "PatchMatch Zernike + PatchMatch SIFT",
+      "params": {
+        "algorithm": "PatchMatch Zernike + PatchMatch SIFT",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "profile": "PatchMatch Zernike + PatchMatch SIFT",
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "flip": false,
+        "auto": true,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compact": true,
+        "regions": [],
+        "guides": [],
+        "compare": false,
+        "excluded": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.patchmatch-zernike-patchmatch-sift"
+      ]
+    },
+    {
+      "id": "clone-17",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.dense",
+      "fr": "Extended: PatchMatch Zernike + PatchMatch SIFT",
+      "params": {
+        "algorithm": "Extended: PatchMatch Zernike + PatchMatch SIFT",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "profile": "Extended: PatchMatch Zernike + PatchMatch SIFT",
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "flip": false,
+        "auto": true,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compact": true,
+        "regions": [],
+        "guides": [],
+        "compare": false,
+        "excluded": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.extended-patchmatch-zernike-patchmatch-sift"
+      ]
+    },
+    {
+      "id": "clone-18",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.dense",
+      "fr": "PatchMatch Zernike + PatchMatch SIFT + Mirror",
+      "params": {
+        "algorithm": "PatchMatch Zernike + PatchMatch SIFT + Mirror",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "profile": "PatchMatch Zernike + PatchMatch SIFT + Mirror",
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "flip": true,
+        "auto": true,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compact": true,
+        "regions": [],
+        "guides": [],
+        "compare": false,
+        "excluded": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.patchmatch-zernike-patchmatch-sift-mirror"
+      ]
+    },
+    {
+      "id": "clone-19",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.dense",
+      "fr": "Extended: PatchMatch Zernike + PatchMatch SIFT + Mirror",
+      "params": {
+        "algorithm": "Extended: PatchMatch Zernike + PatchMatch SIFT + Mirror",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": false,
+        "reflections": false,
+        "autoRadius": true,
+        "compact": true,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "profile": "Extended: PatchMatch Zernike + PatchMatch SIFT + Mirror",
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "flip": true,
+        "auto": true,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.3,
+        "tolerance": 50,
+        "model": "Similarity",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compact": true,
+        "regions": [],
+        "guides": [],
+        "compare": false,
+        "excluded": []
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.extended-patchmatch-zernike-patchmatch-sift-mirror"
+      ]
+    },
+    {
+      "id": "clone-20",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "EfficientLoFTR · 2024",
+      "params": {
+        "algorithm": "EfficientLoFTR",
+        "alikedInputSide": 1024,
+        "alikedDetectionThreshold": 0.2,
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.2,
+        "tolerance": 50,
+        "model": "Affine",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": true,
+        "reflections": false,
+        "autoRadius": false,
+        "compact": false,
+        "independent": true,
+        "patch": 8,
+        "iterations": 8,
+        "texture": 2,
+        "longSide": 832,
+        "rotationMode": "none",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1
+      },
+      "effectiveParams": {
+        "algorithm": "EfficientLoFTR",
+        "limit": 6000,
+        "radius": 600,
+        "minimum": 7,
+        "threshold": 0.2,
+        "tolerance": 50,
+        "model": "Affine",
+        "geometricThreshold": 3,
+        "geometricMinimum": 6,
+        "compare": true,
+        "reflections": false,
+        "autoRadius": false,
+        "compact": false,
+        "independent": false,
+        "longSide": 832,
+        "excluded": [],
+        "regions": [
+          [
+            [
+              80,
+              80
+            ],
+            [
+              279,
+              80
+            ],
+            [
+              279,
+              279
+            ],
+            [
+              80,
+              279
+            ]
+          ],
+          [
+            [
+              470,
+              470
+            ],
+            [
+              669,
+              470
+            ],
+            [
+              669,
+              669
+            ],
+            [
+              470,
+              669
+            ]
+          ]
+        ],
+        "guides": [],
+        "rotations": [
+          0
+        ]
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": true,
+      "kind": "clones",
+      "group": "required",
+      "pairRequired": true,
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.efficient-loftr"
+      ]
+    },
+    {
+      "id": "clone-21",
+      "operation": "tampering.copyMove.sparse",
+      "effectiveOperation": "tampering.copyMove.sparse",
+      "fr": "SSG · 2023",
+      "params": {
+        "algorithm": "SSG",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1,
+        "compare": false,
+        "reflections": false
+      },
+      "effectiveParams": {
+        "algorithm": "SSG",
+        "normalizationLongEdge": 3000,
+        "minimumDistance": 100,
+        "spatialK": 3,
+        "ratio": 0.6,
+        "absolute": 0.1,
+        "salienceSigma": 0.001,
+        "maskThreshold": 0.4,
+        "minimumArea": 0.0001,
+        "roiRadius": 50,
+        "ssimRadius": 3,
+        "ssimOpening": 4,
+        "rngSeed": 1,
+        "regions": [],
+        "excluded": [],
+        "compare": false,
+        "reflections": false
+      },
+      "backend": "auto",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "clones",
+      "group": "recommended",
+      "external": false,
+      "signal": {
+        "threshold": 0.8,
+        "minimumPixels": 32
+      },
+      "status": "declared",
+      "features": [
+        "clone.ssg"
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "id": "original",
+      "fr": "Image originale",
+      "family": "Général",
+      "batch": [],
+      "inCatalog": false,
+      "status": "viewer"
+    },
+    {
+      "id": "file.digest",
+      "fr": "Empreintes du fichier",
+      "family": "Général",
+      "batch": [
+        "file.digest"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "file.hex",
+      "fr": "Éditeur hexadécimal",
+      "family": "Général",
+      "batch": [
+        "file.hex"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "file.similarity",
+      "fr": "Recherche d’images similaires",
+      "family": "Général",
+      "batch": [
+        "file.similarity"
+      ],
+      "inCatalog": true,
+      "status": "external"
+    },
+    {
+      "id": "metadata.structure",
+      "fr": "Structure du fichier",
+      "family": "Métadonnées",
+      "batch": [
+        "metadata.structure"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "metadata.exiftool",
+      "fr": "EXIF — Métadonnées complètes",
+      "family": "Métadonnées",
+      "batch": [
+        "metadata.exiftool"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "metadata.thumbnail",
+      "fr": "Analyse de la miniature",
+      "family": "Métadonnées",
+      "batch": [
+        "metadata.thumbnail"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "metadata.location",
+      "fr": "Géolocalisation",
+      "family": "Métadonnées",
+      "batch": [
+        "metadata.location"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "metadata.c2pa",
+      "fr": "C2PA — Validation de provenance",
+      "family": "Métadonnées",
+      "batch": [
+        "metadata.c2pa"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "inspection.magnifier",
+      "fr": "Loupe améliorée",
+      "family": "Inspection",
+      "batch": [
+        "inspection.magnifier"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "inspection.histogram",
+      "fr": "Histogramme des canaux",
+      "family": "Inspection",
+      "batch": [
+        "inspection.histogram"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "inspection.adjust",
+      "fr": "Réglages globaux",
+      "family": "Inspection",
+      "batch": [
+        "inspection.adjust"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "inspection.sherloq7c",
+      "fr": "Égalisation SHERLOQ",
+      "family": "Inspection",
+      "batch": [
+        "inspection.sherloq7c"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "comparison.image",
+      "fr": "Comparaison avec une référence",
+      "family": "Inspection",
+      "batch": [
+        "comparison.image"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "analysis.complete",
+      "fr": "Analyse automatique complète",
+      "family": "Inspection",
+      "batch": [
+        "analysis.complete"
+      ],
+      "inCatalog": false,
+      "status": "declared"
+    },
+    {
+      "id": "detail.gradient",
+      "fr": "Gradient de luminance",
+      "family": "Détails",
+      "batch": [
+        "detail.gradient"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "detail.echo",
+      "fr": "Filtre d’écho des contours",
+      "family": "Détails",
+      "batch": [
+        "detail.echo"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "detail.wavelets",
+      "fr": "Seuillage par ondelettes",
+      "family": "Détails",
+      "batch": [
+        "detail.wavelets"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "detail.frequency",
+      "fr": "Séparation des fréquences",
+      "family": "Détails",
+      "batch": [
+        "detail.frequency"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "colors.plots",
+      "fr": "RGB/HSV — Nuages de points",
+      "family": "Couleurs",
+      "batch": [
+        "colors.plots"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "colors.space",
+      "fr": "Conversion d’espace colorimétrique",
+      "family": "Couleurs",
+      "batch": [
+        "colors.space"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "colors.pca",
+      "fr": "PCA — Analyse en composantes principales",
+      "family": "Couleurs",
+      "batch": [
+        "colors.pca"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "colors.stats",
+      "fr": "Statistiques des pixels",
+      "family": "Couleurs",
+      "batch": [
+        "colors.stats"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "noise.separation",
+      "fr": "Séparation du signal",
+      "family": "Bruit",
+      "batch": [
+        "noise.separation"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "noise.minmax",
+      "fr": "Écarts minimum et maximum",
+      "family": "Bruit",
+      "batch": [
+        "noise.minmax"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "noise.planes",
+      "fr": "Plans de bits",
+      "family": "Bruit",
+      "batch": [
+        "noise.planes"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ela.bitrate",
+      "fr": "Analyse du dernier bit",
+      "family": "Bruit",
+      "batch": [
+        "ela.bitrate"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "noise.blocking",
+      "fr": "Bruit par ondelettes et blocs",
+      "family": "Bruit",
+      "batch": [
+        "noise.blocking"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "noise.prnu",
+      "fr": "PRNU — Identification du capteur",
+      "family": "Bruit",
+      "batch": [
+        "noise.prnu"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "noise.noisesniffer",
+      "fr": "Noisesniffer",
+      "family": "Bruit",
+      "batch": [
+        "noise.noisesniffer"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "m2.splicebuster",
+      "fr": "Splicebuster",
+      "family": "Bruit",
+      "batch": [
+        "m2.splicebuster"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "jpeg.quality",
+      "fr": "Estimation de la qualité JPEG",
+      "family": "JPEG",
+      "batch": [
+        "jpeg.quality"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ela.classic",
+      "fr": "ELA — Analyse du niveau d’erreur",
+      "family": "JPEG",
+      "batch": [
+        "ela.classic"
+      ],
+      "inCatalog": false,
+      "status": "declared"
+    },
+    {
+      "id": "jpeg.multiple",
+      "fr": "Compressions multiples",
+      "family": "JPEG",
+      "batch": [
+        "jpeg.multiple"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "jpeg.ghosts",
+      "fr": "JPEG — Cartes fantômes",
+      "family": "JPEG",
+      "batch": [
+        "jpeg.ghosts"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "jpeg.zero",
+      "fr": "ZERO — Grilles JPEG",
+      "family": "JPEG",
+      "batch": [
+        "jpeg.zero"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "jpeg.comprint",
+      "fr": "Comprint — Empreinte de compression",
+      "family": "JPEG",
+      "batch": [
+        "jpeg.comprint"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "tampering.contrast",
+      "fr": "Modification du contraste",
+      "family": "Retouches",
+      "batch": [
+        "tampering.contrast"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "tampering.copyMove.sparse",
+      "fr": "Détection de clones",
+      "family": "Retouches",
+      "batch": [
+        "clone-16",
+        "clone-15",
+        "clone-5",
+        "clone-0",
+        "clone-1",
+        "clone-2",
+        "clone-3",
+        "clone-4",
+        "clone-6",
+        "clone-7",
+        "clone-8",
+        "clone-9",
+        "clone-10",
+        "clone-11",
+        "clone-12",
+        "clone-13",
+        "clone-14",
+        "clone-17",
+        "clone-18",
+        "clone-19",
+        "clone-20",
+        "clone-21"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "composite",
+      "fr": "Noiseprint",
+      "family": "Retouches",
+      "batch": [
+        "composite"
+      ],
+      "inCatalog": false,
+      "status": "declared"
+    },
+    {
+      "id": "tampering.resampling",
+      "fr": "Rééchantillonnage de l’image",
+      "family": "Retouches",
+      "batch": [
+        "tampering.resampling"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "m2.cfa",
+      "fr": "CFA — Analyse adaptative de la mosaïque",
+      "family": "Retouches",
+      "batch": [
+        "m2.cfa"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "analysis.clones",
+      "fr": "Recherche automatique de clones",
+      "family": "Retouches",
+      "batch": [
+        "analysis.clones"
+      ],
+      "inCatalog": false,
+      "status": "declared"
+    },
+    {
+      "id": "ai.text.doctamper",
+      "fr": "⚠️ DTD — Textes documentaires",
+      "family": "Retouches",
+      "batch": [
+        "ai.text.doctamper"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "m2.trufor-v3",
+      "fr": "TruFor",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "m2.trufor-v3"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "m2.trufor-mini2p",
+      "fr": "TruFor Mini 2P",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "m2.trufor-mini2p"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "m2.trufor",
+      "fr": "TruFor (Original)",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "m2.trufor"
+      ],
+      "inCatalog": true,
+      "status": "deprecated"
+    },
+    {
+      "id": "m2.trufor-mini",
+      "fr": "TruFor Mini (V1)",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "m2.trufor-mini"
+      ],
+      "inCatalog": true,
+      "status": "deprecated"
+    },
+    {
+      "id": "m2.rita",
+      "fr": "RITA",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "m2.rita"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "m2.catnet",
+      "fr": "CAT-Net v2",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "m2.catnet"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.sources.safire",
+      "fr": "SAFIRE",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "ai.sources.safire"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.localization.focal",
+      "fr": "FOCAL",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "ai.localization.focal"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.localization.adaifl",
+      "fr": "AdaIFL",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "ai.localization.adaifl"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.clones.d2prl",
+      "fr": "Détection de clones par IA",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "ai.clones.d2prl"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.generation.dda",
+      "fr": "⚠️ DDA",
+      "family": "Détecteurs d’images IA",
+      "batch": [
+        "ai.generation.dda"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.generation.gapl",
+      "fr": "⚠️ GAPL",
+      "family": "Détecteurs d’images IA",
+      "batch": [
+        "ai.generation.gapl"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.generation.spai",
+      "fr": "⚠️ SPAI",
+      "family": "Détecteurs d’images IA",
+      "batch": [
+        "ai.generation.spai"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.generation.prl",
+      "fr": "⚠️ PRL",
+      "family": "Détecteurs d’images IA",
+      "batch": [
+        "ai.generation.prl"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.generation.community-forensics",
+      "fr": "⚠️ Community Forensics 384",
+      "family": "Détecteurs d’images IA",
+      "batch": [
+        "ai.generation.community-forensics"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "ai.generation.bfree",
+      "fr": "⚠️ B-Free",
+      "family": "Détecteurs d’images IA",
+      "batch": [
+        "ai.generation.bfree"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "various.ocr",
+      "fr": "OCR — Reconnaissance de texte",
+      "family": "Divers",
+      "batch": [
+        "various.ocr"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "various.median",
+      "fr": "Filtrage médian",
+      "family": "Divers",
+      "batch": [
+        "various.median"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "various.illuminant",
+      "fr": "Carte de l’illuminant",
+      "family": "Divers",
+      "batch": [
+        "various.illuminant"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "pixels.defects",
+      "fr": "Pixels morts ou chauds",
+      "family": "Divers",
+      "batch": [
+        "pixels.defects"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "various.stereogram",
+      "fr": "Décodage de stéréogramme",
+      "family": "Divers",
+      "batch": [
+        "various.stereogram"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    }
+  ],
+  "variants": {
+    "d2Sides": [
+      448,
+      896,
+      1344,
+      1792
+    ],
+    "denseAndSparse": [
+      "SIFT",
+      "RootSIFT",
+      "AKAZE",
+      "BRISK",
+      "ORB",
+      "PatchMatch Zernike",
+      "PatchMatch SIFT",
+      "XFeat",
+      "XFeat + LighterGlue",
+      "ALIKED",
+      "ALIKED rotation",
+      "ALIKED + LightGlue",
+      "ALIKED rotation + LightGlue",
+      "SIFT + LightGlue",
+      "PatchMatch Zernike + PatchMatch SIFT",
+      "SIFT + G2NN + RANSAC",
+      "SIFT + G2NN + RANSAC + Panels + Text",
+      "Extended: PatchMatch Zernike + PatchMatch SIFT",
+      "PatchMatch Zernike + PatchMatch SIFT + Mirror",
+      "Extended: PatchMatch Zernike + PatchMatch SIFT + Mirror",
+      "EfficientLoFTR",
+      "SSG"
+    ],
+    "neural": [
+      {
+        "id": "cmseg-generalization",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-cmseg-generalization"
+      },
+      {
+        "id": "cmseg-addnoise",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-cmseg-addnoise"
+      },
+      {
+        "id": "mgcfdn",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-mgcfdn"
+      },
+      {
+        "id": "mgcfdn-st",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-mgcfdn-st"
+      },
+      {
+        "id": "mgcfdn-16",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-mgcfdn-16"
+      },
+      {
+        "id": "mgcfdn-effnet",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-mgcfdn-effnet"
+      },
+      {
+        "id": "mgcfdn-mpdn",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-mgcfdn-mpdn"
+      },
+      {
+        "id": "mgcfdn-tnt",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-mgcfdn-tnt"
+      },
+      {
+        "id": "mgcfdn-vig",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-mgcfdn-vig"
+      },
+      {
+        "id": "d2prl",
+        "operation": "ai.clones.d2prl",
+        "preset": "ai.clones.d2prl"
+      },
+      {
+        "id": "forgeryscope-microscopy",
+        "operation": "m2.forgeryscope",
+        "preset": null
+      },
+      {
+        "id": "forgeryscope-duplicate",
+        "operation": "m2.forgeryscope",
+        "preset": null
+      },
+      {
+        "id": "forgeryscope-overlap",
+        "operation": "m2.forgeryscope",
+        "preset": null
+      },
+      {
+        "id": "forgeryscope-lanes",
+        "operation": "m2.forgeryscope",
+        "preset": null
+      },
+      {
+        "id": "forgeryscope-auto",
+        "operation": "m2.forgeryscope",
+        "preset": "m2.forgeryscope"
+      },
+      {
+        "id": "selfdm-map",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-selfdm-map"
+      },
+      {
+        "id": "selfdm-proposal",
+        "operation": "ai.clones.segmentation",
+        "preset": "segmentation-selfdm-proposal"
+      }
+    ],
+    "gradients": [
+      {
+        "params": {
+          "method": "sobel",
+          "intensity": 95,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 3,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "reflect"
+        },
+        "gpuOnly": false,
+        "gpu": true
+      },
+      {
+        "params": {
+          "method": "krawetz",
+          "intensity": 0,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 3,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "omit"
+        },
+        "gpuOnly": false,
+        "gpu": false
+      },
+      {
+        "params": {
+          "method": "disk",
+          "intensity": 0,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 3,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "reflect"
+        },
+        "gpuOnly": false,
+        "gpu": true
+      },
+      {
+        "params": {
+          "method": "central",
+          "intensity": 0,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 3,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "reflect"
+        },
+        "gpuOnly": false,
+        "gpu": true
+      },
+      {
+        "params": {
+          "method": "prewitt",
+          "intensity": 0,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 3,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "reflect"
+        },
+        "gpuOnly": false,
+        "gpu": true
+      },
+      {
+        "params": {
+          "method": "scharr",
+          "intensity": 0,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 3,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "reflect"
+        },
+        "gpuOnly": false,
+        "gpu": true
+      },
+      {
+        "params": {
+          "method": "farid",
+          "intensity": 0,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 5,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "reflect"
+        },
+        "gpuOnly": false,
+        "gpu": true
+      },
+      {
+        "params": {
+          "method": "gaussian",
+          "intensity": 0,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 9,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "reflect"
+        },
+        "gpuOnly": false,
+        "gpu": true
+      },
+      {
+        "params": {
+          "method": "kirsch",
+          "intensity": 0,
+          "mode": 2,
+          "invert": false,
+          "equalize": false,
+          "view": "native",
+          "kernelSize": 3,
+          "sampleStep": 1,
+          "sigma": 1,
+          "diskFill": 1,
+          "preSigma": 0,
+          "preSize": 9,
+          "tensorSigma": 1.5,
+          "tensorSize": 11,
+          "luma": "bt601",
+          "border": "reflect"
+        },
+        "gpuOnly": false,
+        "gpu": true
+      }
+    ],
+    "equalization": [
+      {
+        "id": "histogram",
+        "value": 100
+      },
+      {
+        "id": "clahe",
+        "value": 5
+      },
+      {
+        "id": "ahe",
+        "value": 8
+      },
+      {
+        "id": "bbhe",
+        "value": 100
+      },
+      {
+        "id": "dsihe",
+        "value": 100
+      },
+      {
+        "id": "mmbebhe",
+        "value": 100
+      },
+      {
+        "id": "rmshe",
+        "value": 2
+      },
+      {
+        "id": "rsihe",
+        "value": 2
+      },
+      {
+        "id": "rswhe-m",
+        "value": 2
+      },
+      {
+        "id": "rswhe-d",
+        "value": 2
+      },
+      {
+        "id": "dhe",
+        "value": 0
+      },
+      {
+        "id": "bpdhe",
+        "value": 1.0762
+      },
+      {
+        "id": "wthe",
+        "value": 0.5
+      },
+      {
+        "id": "esihe",
+        "value": 1
+      },
+      {
+        "id": "cvc",
+        "value": 7
+      },
+      {
+        "id": "agcwd",
+        "value": 0.5
+      },
+      {
+        "id": "sherloq7c",
+        "value": 100
+      }
+    ],
+    "sherloq7cDefaults": {
+      "micro": 100,
+      "precision": "1e-2",
+      "backend": "auto",
+      "maxSide": 512,
+      "computationMode": "fast"
+    },
+    "codecs": [
+      "jpeg",
+      "webp",
+      "avif",
+      "heic",
+      "png",
+      "jp2",
+      "jxl",
+      "gif"
+    ],
+    "gestures": {
+      "ela.classic": {
+        "field": "scale",
+        "kind": "local",
+        "final": "native"
+      },
+      "detail.gradient": {
+        "field": "intensity",
+        "kind": "pixel-proxy",
+        "final": "native"
+      },
+      "inspection.sherloq7c": {
+        "field": "revelation",
+        "kind": "explicit",
+        "final": "explicit"
+      },
+      "inspection.magnifier": {
+        "field": "percent",
+        "kind": "local",
+        "final": "view"
+      },
+      "inspection.adjust": {
+        "field": "brightness",
+        "kind": "pixel-proxy",
+        "final": "native"
+      },
+      "detail.echo": {
+        "field": "radius",
+        "kind": "pixel-proxy",
+        "final": "native"
+      }
+    }
+  },
+  "standalone": [
+    {
+      "id": "trufor-v3-r48",
+      "operation": "m2.trufor-v3",
+      "version": "3.0.0-experimental.20261128",
+      "precision": "float32",
+      "descriptorSha256": "999213ff24e0e7afdbbf2eaad558acdf2957dc7353fdf1333200de7b0a9fc771",
+      "graphSha256": "078016b5d6efeae0eb5dd0a5e2d63513eab2ff340ba9c8f62823e081c9f85bc1",
+      "graphBytes": 264848867,
+      "auxiliary": [
+        {
+          "bytes": 18372,
+          "sha256": "685198cf31a40791940ee1603e68b0a23d7fe3fb98fb8dffc487d124958059ef"
+        },
+        {
+          "bytes": 1590020,
+          "sha256": "cd1bd5c4a6b759d539e85146577731e9eab4ac90098c7e7883cedb0200cddc56"
+        }
+      ]
+    },
+    {
+      "id": "trufor-mini2p",
+      "operation": "m2.trufor-mini2p",
+      "precision": "float32",
+      "descriptorSha256": "8ebccb787c74363d7145147a7cb3c812b33fdc9f35b9a06d347672efa101f656",
+      "graphSha256": "3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733",
+      "graphBytes": null,
+      "auxiliary": []
+    }
+  ],
+  "gaps": {
+    "noBatch": [
+      "original"
+    ],
+    "external": [
+      "file.similarity"
+    ],
+    "defaultsWithoutPreset": [
+      "subimages.detect",
+      "tampering.copyMove.brisk",
+      "tampering.copyMove.akaze",
+      "tampering.copyMove.orb",
+      "tampering.resampling.fourier",
+      "jpeg.recompression"
+    ],
+    "variantWithoutPreset": [
+      "forgeryscope-microscopy",
+      "forgeryscope-duplicate",
+      "forgeryscope-overlap",
+      "forgeryscope-lanes"
+    ],
+    "noFeature": [],
+    "missingResources": [],
+    "unlistedResources": []
+  },
+  "sources": {
+    "app.html": {
+      "sha256": "2d6f7a88a2bf5ba69bdd628f7437d5def73cf9a6a04998b9e59a11a79835a816"
+    },
+    "app.js": {
+      "sha256": "bb08e6cf72dafb9dc71e3c877285e8f9f07cee359dd40b34c45c7c67daf88a01"
+    },
+    "workspace.js": {
+      "sha256": "82f84e2b9d23869cdcdf1a8f5bdcf292513c72ac0729b8f694e52bd05aa2c11a"
+    },
+    "tool-workspace.js": {
+      "sha256": "837c4c6d95ad139c5cc36912c6f2f2127336f90f65e3820a2cbff32fba5d43a1"
+    },
+    "tool-client.js": {
+      "sha256": "a2c5d0a540715e46e7e2cedd2a896140dbd400e23cc0695d39e2df25e75527c1"
+    },
+    "integrated-config.json": {
+      "sha256": "54018c6de6e8e40be90b9dc0541bdf6bd0a05ce8888ccf7e4a7b6b34095e6ee1"
+    },
+    "batch-catalog.js": {
+      "sha256": "acd46b0287437267248e92b7babde854a2e1c22162e247e7ccb0961606c4fdce"
+    },
+    "batch-import.js": {
+      "sha256": "be85a191d64ba59a83a70ae01279da163769af234ffb769782a2b4e7bae4370f"
+    },
+    "batch-runner.js": {
+      "sha256": "58311dd8d95afa8a60cd837c887e796b8859656720ad20aaeca98806bcb292f8"
+    },
+    "backend-mode-preferences.js": {
+      "sha256": "3bae09a2af6964b56d871192ff3f6ec742b132588892d0a1a615d1bfccf8f0df"
+    },
+    "trufor-webgpu.js": {
+      "sha256": "3a79276a47f1e736abf78392f06d2532ad9fbdd2de78a0c2903f5658af1c3ecf"
+    },
+    "tool-tree.js": {
+      "sha256": "6f2b778019827d05eaf97c1ab4339227b8f19e1b6af8616ff8a3f1ee95e55fe2"
+    },
+    "tool-catalog.js": {
+      "sha256": "bec9a26cea70731cbf7452ade66df2cf47b1d60d4efff3a0be047ea61a8f6c86"
+    },
+    "tool-defaults.js": {
+      "sha256": "07b4b6f13357b627dce069253c746f3cba962907c16023c2515745022160a5c2"
+    },
+    "sparse-controls.js": {
+      "sha256": "59c63869f9a65ecc3e7b278b49dbaa8135d7affdb0cae767148fd59c6d34d716"
+    },
+    "neural-clone-ui.js": {
+      "sha256": "d2a65b3b303ff824b49f597d885f738dc481d424ffc1cd64889f16f6290bd75a"
+    },
+    "feature-catalog.json": {
+      "sha256": "369a872468a3a129936933a434ad509fb06d61c54ddaef014b23fa6d0ef0543a"
+    },
+    "dependency-config.json": {
+      "sha256": "6c56cf3bfd63adf64949a548ed507c643fd99fbcdd212456d42d155827095117"
+    },
+    "dependency-manifest-ac27baddbcc001daa130a7f317ab6dccb03892cd5bd88cd01ec0c3ae92e2507a.json": {
+      "sha256": "ac27baddbcc001daa130a7f317ab6dccb03892cd5bd88cd01ec0c3ae92e2507a"
+    },
+    "unified-engine/src/index.js": {
+      "sha256": "ee39b5432ab16a90cc674771c6987cd756a3c34e92703d9d53fc417c3a9865a5"
+    },
+    "gradient-methods.js": {
+      "sha256": "8bcbd39ef9ea4351ce4ab6c113a8559f9b45805766f700f43eb133076a0e1766"
+    },
+    "clone-methods.js": {
+      "sha256": "a6453bc7dc63337fec492d97ee14efcb1f16c18b8a6af5191d9c8f8043b1d34c"
+    },
+    "parameter-preview-policy.js": {
+      "sha256": "15a8cb0f8ff82577b57d6a6e9472601c00776dc64d218f373d021afb9c7d854b"
+    },
+    "trufor-v3/model.json": {
+      "sha256": "999213ff24e0e7afdbbf2eaad558acdf2957dc7353fdf1333200de7b0a9fc771"
+    },
+    "trufor-mini2p/model.json": {
+      "sha256": "8ebccb787c74363d7145147a7cb3c812b33fdc9f35b9a06d347672efa101f656"
+    }
+  }
+}

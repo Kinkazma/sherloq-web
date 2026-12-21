@@ -1,0 +1,16 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-regions-session",
+  "steps": [
+    {
+      "id": "regions-session",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": [
+          "regions-session"
+        ]
+      }
+    }
+  ]
+}

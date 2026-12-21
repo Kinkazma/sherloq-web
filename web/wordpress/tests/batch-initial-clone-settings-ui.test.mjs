@@ -1,3 +1,4 @@
+import {manifest,withManifest} from './edition-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseHTML} from 'linkedom';
@@ -29,7 +30,7 @@ async function fixture({saved, configuration, configurationAfterImport, actualRu
   const previous = {document: globalThis.document, localStorage: globalThis.localStorage, fetch: globalThis.fetch};
   globalThis.document = document; let stored = saved ? JSON.stringify(saved) : null;
   globalThis.localStorage = {getItem: key => key === settingsKey ? stored : null, setItem(key, value) {if (key === settingsKey) stored = value;}};
-  globalThis.fetch = async () => ({ok: true, json: async () => ({engineVersion: 'ui-protocol', engineCommit: 'pinned', runtimeSourceIncrementSha256: 'pinned'})});
+  globalThis.fetch=withManifest(async () => ({ok: true, json: async () => ({engineVersion: 'ui-protocol', engineCommit: 'pinned', runtimeSourceIncrementSha256: 'pinned'})}));
   window.HTMLInputElement.prototype.setCustomValidity = function (message) {this._customValidationMessage = String(message);};
   window.HTMLInputElement.prototype.checkValidity = window.HTMLInputElement.prototype.reportValidity = function () {return valid(this);};
   Object.defineProperty(window.HTMLSelectElement.prototype, 'value', {configurable: true,

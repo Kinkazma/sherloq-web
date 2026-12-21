@@ -1,0 +1,42 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-generators",
+  "steps": [
+    {
+      "id": "technical-ai",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-technical-ai",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "ai.generation.dda-default-1mp",
+            "ai.generation.gapl-default-1mp",
+            "ai.generation.spai-default-1mp",
+            "ai.generation.prl-default-1mp",
+            "ai.generation.community-forensics-default-1mp",
+            "ai.generation.bfree-default-1mp"
+          ],
+          "samples": [
+            "lab35-camera-control",
+            "lab35-camera-small"
+          ]
+        },
+        "modes": [
+          "auto"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "jobsPerSession": 6
+        }
+      }
+    }
+  ]
+}

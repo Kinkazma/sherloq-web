@@ -1,0 +1,14 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-display",
+  "steps": [
+    {
+      "id": "affichage",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": ["display-ui"]
+      }
+    }
+  ]
+}

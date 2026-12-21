@@ -59,7 +59,7 @@ export async function segmentedMedian(image,p,{budget,model,medianPool,cpuKernel
    // The selector preserves headroom; each real window/prediction then charges
    // its own lease. Do not charge the same headroom a second time while reading.
    const hooks={signal,fast:cpuKernel!=='reference',workerHeadroomBytes:sourceWindowBytes+model.metadata.features*4+256,readBlocks:medianSurfaceReader(image.surface,{cooperate,onRead:ms=>{sourceReads++;sourceReadMs+=ms;}}),onProgress:f=>onProgress?.(.8*f)};
-   runner=featureRunner??createMedianGpuRunner({budget,backend,signal});analysis=await runner.run({width:w,height:h},model,hooks,{medianPool,cpuKernel});
+   runner=featureRunner??createMedianGpuRunner({budget,backend,signal});analysis=await runner.run({width:w,height:h},model,hooks,{medianPool,cpuKernel,preferGpuPages:!featureRunner});
    runtime={workers:1,...analysis.runtime};delete analysis.runtime;if(runner&&!featureRunner){await runner.dispose();runner=null;}
   }
   checkAbort(signal);const analysisMs=performance.now()-at,renderStarted=performance.now(),rendered=await medianGrid(analysis,p,{signal,cooperate});

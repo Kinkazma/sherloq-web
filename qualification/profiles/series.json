@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "series",
+  "target": "chromium",
+  "select": {"cases": ["file.digest-default-1mp", "ela.classic-g20-l0-h0-1mp"]},
+  "modes": ["cpu"],
+  "series": [112, 113, 114],
+  "repeat": 5,
+  "requirements": {"axes": ["functional", "cleanup"]},
+  "limits": {"caseSeconds": 120, "sessionSeconds": 1800, "stallSeconds": 90}
+}

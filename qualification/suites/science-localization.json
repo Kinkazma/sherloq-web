@@ -1,0 +1,37 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-localization",
+  "steps": [
+    {
+      "id": "localization",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-localization",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "ai.localization.focal-default-1mp",
+            "ai.localization.adaifl-default-1mp",
+            "ai.sources.safire-default-1mp"
+          ],
+          "samples": [
+            "lab35-camera-control"
+          ]
+        },
+        "modes": [
+          "auto"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "jobsPerSession": 1
+        }
+      }
+    }
+  ]
+}

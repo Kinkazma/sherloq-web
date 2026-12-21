@@ -1,5 +1,5 @@
-import {createToolClient} from '../tool-client.js?v=0.34.0';
-import {m2ToolConfiguration} from '../tool-models.js?v=0.34.0';
+import {createToolClient} from '../tool-client.js?v=0.33.2';
+import {m2ToolConfiguration} from '../tool-models.js?v=0.33.2';
 import {createM2WorkerClient} from '../unified-engine/src/m2-worker-client.js';
 import {withNoiseprintCut} from './noiseprint-configuration.mjs';
 
@@ -25,7 +25,7 @@ export async function createTruforMini2PToolClient(clientOptions={}) {
     m2Factory:async options=>{
       if(options.method!=='trufor')throw Error('Mini2-P accepts only its TruFor operation');
       worker=await createM2WorkerClient({memoryBudgetBytes:options.memoryBudgetBytes,
-        computeProfile:options.computeProfile,methods:{trufor:configuration}}, {
+        computeProfile:options.computeProfile,methods:{trufor:{...configuration,batchModelReuse:clientOptions.batchModelReuse===true}}}, {
         workerFactory(){return new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'});},
       });
       return worker;

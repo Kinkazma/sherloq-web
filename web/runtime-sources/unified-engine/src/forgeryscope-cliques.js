@@ -55,7 +55,7 @@ class IntSet {
  * A group mask is the union of original_indices, preserving duplicate overwrite
  * and native first-clique ownership. No clique is silently truncated.
  */
-export async function forgeryscopeCliqueGroups(info,{signal}={}){
+export async function forgeryscopeCliqueGroups(info,{signal,onCliqueStats}={}){
   const graph=new Map(),pairs=new Map(),cliques=[];
   for(let i=0;i<info.length;i++){
     const {panel_id0:a,panel_id1:b}=info[i];
@@ -63,16 +63,7 @@ export async function forgeryscopeCliqueGroups(info,{signal}={}){
     if(!graph.has(a))graph.set(a,new IntSet());if(!graph.has(b))graph.set(b,new IntSet());
     graph.get(a).add(b);graph.get(b).add(a);pairs.set(`${Math.min(a,b)}:${Math.max(a,b)}`,i);
   }
-  let steps=0;
-  async function search(r,p,x){
-    if(++steps%128===0)await checkpoint(signal);
-    if(!p.size&&!x.size){if(r.size>1)cliques.push([...r]);return;}
-    for(const v of [...p]){
-      const n=graph.get(v);await search(r.unionOne(v),p.intersection(n),x.intersection(n));p.delete(v);x.add(v);
-    }
-  }
-  await checkpoint(signal);
-  await search(new IntSet(),new IntSet(graph.keys()),new IntSet());
+  await collectForgeryscopeCliques(graph,pairs.size,cliques,signal,onCliqueStats);
   cliques.sort((a,b)=>b.length-a.length);
   const used=new Set(),result=[];
   function group(panelIds,indices){
@@ -90,4 +81,72 @@ export async function forgeryscopeCliqueGroups(info,{signal}={}){
   }
   for(const [key,index] of pairs)if(!used.has(key))result.push(group(key.split(':').map(Number),[index]));
   return result;
+}
+
+// Keep the native IntSet traversal. Ties in the stable size sort determine
+// which clique receives a shared pair, so changing the pivot order is unsafe.
+async function collectForgeryscopeCliques(graph,edges,cliques,signal,onCliqueStats){
+  const stats=typeof onCliqueStats==='function'?
+    {vertices:graph.size,edges,yields:0,yieldMs:0,cutByX:0,cutAfter:0,completeSets:0}:null;
+  let visits=0,checks=0;
+  async function pause(){
+    if(!stats)return checkpoint(signal);
+    const start=performance.now();
+    await checkpoint(signal);
+    stats.yields++;
+    stats.yieldMs+=performance.now()-start;
+    if(stats.yields%512===0)onCliqueStats({...stats,visits,searching:true});
+  }
+  async function search(r,p,x){
+    if(++visits%128===0)await pause();
+    if(!p.size){
+      if(!x.size&&r.size>1)cliques.push([...r]);
+      return;
+    }
+
+    // Each excluded vertex already sees R. If one also sees all of P,
+    // every remaining extension could add it, hence none is maximal.
+    excluded:for(const u of x){
+      const n=graph.get(u);
+      if(n.size<r.size+p.size)continue;
+      for(const v of p){
+        if(++checks%4096===0)await pause();
+        if(!n.has(v))continue excluded;
+      }
+      if(stats)stats.cutByX++;
+      return;
+    }
+
+    // With X ruled out, a complete P has exactly one maximal extension.
+    // The existing group builder sorts its panel IDs before using them.
+    complete:if(p.size>1){
+      for(const u of p){
+        const n=graph.get(u);
+        if(n.size<r.size+p.size-1)break complete;
+        for(const v of p){
+          if(++checks%4096===0)await pause();
+          if(u!==v&&!n.has(v))break complete;
+        }
+      }
+      cliques.push([...r,...p]);
+      if(stats)stats.completeSets++;
+      return;
+    }
+
+    for(const v of [...p]){
+      const n=graph.get(v),next=p.intersection(n);
+      // The child mutates its own candidate set. Test coverage before descent.
+      const covered=next.size===p.size-1;
+      await search(r.unionOne(v),next,x.intersection(n));
+      if(covered){
+        // After this child, v would be in X and cover all remaining siblings.
+        if(stats)stats.cutAfter+=p.size-1;
+        return;
+      }
+      p.delete(v);x.add(v);
+    }
+  }
+  await pause();
+  await search(new IntSet(),new IntSet(graph.keys()),new IntSet());
+  if(stats)onCliqueStats({...stats,visits,maximal:cliques.length});
 }

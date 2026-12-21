@@ -1,0 +1,16 @@
+{
+  "schema": "sherloq.recording-series/1",
+  "stations": [
+    {"name":"a","id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","target":"chromium","gpuLaunch":"enabled"},
+    {"name":"b","id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","target":"webkit"}
+  ],
+  "series": [
+    {"name":"presentation","suite":"observer-presentation","on":["a"],"draw":"same"},
+    {"name":"pair","suite":"observer-trufor-pair","on":["a"],"draw":"same"},
+    {"name":"zones","suite":"observer-zones","on":["b"],"draw":"same"},
+    {"name":"reprise","suite":"observer-lesson-resume","on":["a"],"draw":"same"},
+    {"name":"bloc","suite":"observer-wp-frame","on":["a"],"draw":"same"},
+    {"name":"archive","suite":"observer-batch-export","on":["a"],"draw":"same"},
+    {"name":"reprise-lot","suite":"observer-batch-resume","on":["a"],"draw":"same"}
+  ]
+}

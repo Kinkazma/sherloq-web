@@ -1,6 +1,5 @@
 import {originalBatchScientificScope} from './original-source-regions-batch.js?v=0.33.2';
 import {createBatchPreparationClient} from './batch-preparation-client.js?v=0.33.2';
-import {batchLibraries,nextFrame} from './batch-import.js?v=0.33.2';
 import {clipPolygon,pdfTextPolygons,projectPdfExclusions,rectanglePolygon,rectangleComplement,scientificScopeEnvelope} from './batch-scope-geometry.js?v=0.33.2';
 export const SCIENTIFIC_SCOPE_POLICY=Object.freeze({schema:'sherloq.scientific-scope/1',version:'batch-preparation-2',coordinates:'original-pixels',maxTextAcquisitionFraction:.25,remainder:'excluded-unclassified',unknown:'needs-review',pageTextPolicy:'source-pixel-plane-only'});
 const acquisition=new Map([['Microscopy','microscopy'],['Blots','gel'],['Body Imaging','photography']]);
@@ -51,7 +50,7 @@ export async function retainReviewedAcquisitions(scope,{reviewedAt=new Date().to
 export function createScientificPreparation({computeProfile='maximum',onProgress=()=>{},clientFactory=createBatchPreparationClient}={}){
  let client;
  const getClient=async()=>client??=await clientFactory({computeProfile:typeof computeProfile==='function'?computeProfile():computeProfile,memoryBudgetBytes:4*1024**3});
- async function pages(model,signal){
+ async function pages(model,signal,{batchLibraries,nextFrame}){
   const studies=model.studies.filter(s=>s.kind==='pdf');if(!studies.length)return;
   const {pdfjs}=await batchLibraries();
   for(const study of studies){
@@ -76,10 +75,12 @@ export function createScientificPreparation({computeProfile='maximum',onProgress
  }
  return {async prepare(model,{signal}={}){
   try{
-  const {restoreManualScientificScope}=await import('./batch-scope-manual.js?v=0.33.2'),manual=new Set();
+  const [{restoreManualScientificScope},files]=await Promise.all([
+   import('./batch-scope-manual.js?v=0.33.2'),import('./batch-import.js?v=0.35')
+  ]),{nextFrame}=files,manual=new Set();
   for(const image of model.images){signal?.throwIfAborted();if(image.originalSourceRegions||image.preparation?.originalSourceRegions){image.originalSourceRegions??=structuredClone(image.preparation.originalSourceRegions);image.sourceSha256??=image.originalSourceRegions.sourceSha256;if(image.preparation?.version!=='original-source-regions-batch-1')image.preparation=await originalBatchScientificScope(image,{editedScope:image.preparation});manual.add(image);}else if(await restoreManualScientificScope(image))manual.add(image);}
   const pending=model.images.filter(image=>!manual.has(image));
-  if(pending.length)await pages({...model,images:pending,studies:model.studies.filter(study=>pending.some(image=>image.occurrences?.some(o=>o.studyId===study.id)))},signal);
+  if(pending.length)await pages({...model,images:pending,studies:model.studies.filter(study=>pending.some(image=>image.occurrences?.some(o=>o.studyId===study.id)))},signal,files);
   for(const [index,image]of model.images.entries()){
    signal?.throwIfAborted();onProgress({phase:'preparation',image,index,total:model.images.length,...(manual.has(image)?{humanScopePreserved:true}:{})});
    if(manual.has(image)){image.family=image.preparation.family;if(image.preparation.status!=='ready')image.selected=false;await nextFrame();continue;}

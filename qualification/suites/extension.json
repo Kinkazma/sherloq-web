@@ -1,0 +1,12 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "extension",
+  "steps": [
+    {"id":"variants","profile":"analytical-plus"},
+    {"id":"medium","profile":"analytical-10"},
+    {"id":"large","profile":"analytical-30"},
+    {"id":"equalization","profile":"ela-scale"},
+    {"id":"series","profile":"series"},
+    {"id":"differential","profile":"differential"}
+  ]
+}

@@ -1,3 +1,4 @@
+import {finishOwnerQueue} from './fin-gpu.mjs';
 import {EngineError,requireValue,checkAbort} from './errors.js';
 import {nativeGpuSync,nativeGpuAsync,gpuFallbackError} from './gpu-native-boundary.js';
 import {getExecutionScheduler} from './execution-scheduler.js';
@@ -85,7 +86,7 @@ export class WaveletReconstructionGpu{
  async retireDevice(){
   const device=this.device;if(device&&!this.deviceDestroyed){device.destroy();this.deviceDestroyed=true;}
   await drainWaveletGpuOperations(this);
-  if(device){try{await device.queue.onSubmittedWorkDone();}catch(error){if(!device.lost)throw error;await device.lost;}}
+  if(device){await finishOwnerQueue(this,device,()=>device.queue.onSubmittedWorkDone());}
   this.device=null;this.pipeline=null;this.forwardPipeline=null;this.diagonalPipeline=null;this.forwardLease?.();this.forwardLease=null;this.residentUpPipeline=null;this.residentRgbPipeline=null;this.residentLease?.();this.residentLease=null;this.pipelineLease?.();this.pipelineLease=null;this.unregister?.();this.unregister=null;
  }
  async dispose(){this.closed=true;return this.disposal??=(async()=>{if(this.completion)await this.completion;await this.retireDevice();})().catch(error=>{this.disposal=null;throw error;});}

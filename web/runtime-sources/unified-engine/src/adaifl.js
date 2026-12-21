@@ -3,7 +3,7 @@ import {installWorkerMessageProtocol,workerMessageFailure} from './worker-messag
 import {deserializeWorkerError} from './errors.js';
 import {prepareResearchRows} from './m3-research-rows.js';
 import {ADAIFL_MODEL} from './adaifl-assets.js';export {ADAIFL_MODEL};
-import {EngineError,requireValue,checkAbort} from './errors.js';import {verifyM3Bytes,fetchM3Asset} from './m3-asset.js';
+import {EngineError,requireValue,checkAbort} from './errors.js';import {researchGraph} from './m3-asset.js';
 const MiB=1024**2,stages=['embedding',...Array.from({length:12},(_,i)=>'block-'+String(i).padStart(2,'0')),'decoder'];let next=0;
 export class AdaiflEngine{
  constructor(image,budget,profile){requireValue(image?.format==='rgb8'&&Number.isInteger(image.width)&&image.width>0&&Number.isSafeInteger(image.width*image.height*3)&&Number.isInteger(image.height)&&image.height>0&&(typeof image.readRows==='function'||image.data instanceof Uint8Array&&image.data.length===image.width*image.height*3),'ADAIFL requires RGB8 pixels.');requireValue(budget&&typeof budget.reserve==='function'&&profile&&Number.isInteger(profile.maxWorkers)&&profile.maxWorkers>0,'ADAIFL requires shared memory admission and worker profile.');this.image=image;this.budget=budget;this.profile=profile;this.prefix='m3-adaifl-'+(++next)+'/';this.lifetime=new AbortController();this.disposed=false;this.running=false;}
@@ -54,7 +54,7 @@ export class AdaiflEngine{
        const supplied=model.graphs[stage],identity=ADAIFL_MODEL.graphs[stage];onProgress?.({phase:'adaifl-'+stage,fraction:i/stages.length});checkAbort(signal);
        // Only the current stage's weights cross the worker boundary. Large
        // AdaIFL distributions can therefore remain external and stream on demand.
-       const bytes=supplied.data?await verifyM3Bytes(supplied.data,identity,signal):await fetchM3Asset(new URL(supplied.url,globalThis.location.href),identity,signal);checkAbort(signal);final=await this.rpc({task:'stage',stage,model:bytes});if(final.metadata.heapBytes>maximumHeapBytes)throw new EngineError('MEMORY_LIMIT','ADAIFL runtime exceeded admitted heap.');runs.push(final.metadata);
+       const bytes=await researchGraph(this,supplied,identity,signal);checkAbort(signal);final=await this.rpc({task:'stage',stage,model:bytes});if(final.metadata.heapBytes>maximumHeapBytes)throw new EngineError('MEMORY_LIMIT','ADAIFL runtime exceeded admitted heap.');runs.push(final.metadata);
       }
       checkAbort(signal);output={map:final.map,mask:final.mask,metadata:{image_shape:[this.image.height,this.image.width],analysis_shape:[1024,1024],native_shape:[64,64],seed:1701,threshold:.5,dynamic_regions:true,dynamic_experts:true,provider,runs,failures,attempts:attempts+1,maximumHeapBytes,gpuEstimatedBytes:gpuBytes,workerAdmittedBytes:admitted,preflightExecutions:0,qualification:'native-floating-arithmetic-differences-measured'}};freeResult=this.budget.reserve(output.map.byteLength+output.mask.byteLength+16384);this.budget.put(key,{value:output,byteLength:output.map.byteLength+output.mask.byteLength+16384});break;
      }catch(error){checkAbort(signal);failures.push({provider,stage:'useful-work',code:error.code,message:error.message});if(provider==='webgpu'&&backend==='auto'&&['ADAIFL_FAILED','WORKER_FAILED','MEMORY_LIMIT'].includes(error.code)){provider='wasm';attempts++;continue;}if(error.code==='MEMORY_LIMIT'&&maximumHeapBytes<2048*MiB&&attempts<3){maximumHeapBytes=Math.min(2048*MiB,maximumHeapBytes*2);attempts++;continue;}throw error;}

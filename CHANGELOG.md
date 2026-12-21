@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.35.0 — Web sources and portable qualification
+
+- Reuse model graphs across compatible tasks and bound temporary allocations for SIFT, image segmentation, noise analysis and tiled processing.
+- Bind batch recovery to the original bytes, settings and engine edition. Retain usable results across partial failures and group errors by operation.
+- Restore panel settings after source binding. Keep explicit settings imports active on open panels.
+- Refresh the TruFor display and preserve separate V3 and Mini 2P routes, the original models and the linked studies.
+- Add a [portable qualification runner](qualification/README.md) with pinned inputs, staged resources, resumable receipts and offline comparisons. Browser and hardware qualification remain separate from this source publication.
+
 ## 0.34.0 — TruFor WebGPU and workspace controls · 2026-12-03
 
 - Use the WebGPU V3 graph for TruFor and add TruFor Mini 2P for preliminary batch screening. Keep TruFor (Original) and TruFor Mini (V1) available in Deprecated tools and optional in new offline installations.

@@ -1,3 +1,4 @@
+import {wasmRange} from './memory-range.js';
 import "../../runtime-context.js?v=0.33.3";
 import {copyTypedArray,wasmAllocationFailure} from './allocation.js';
 import createJpegModule from '../vendor/libjpeg/jpeg.js';
@@ -21,7 +22,7 @@ export async function inspectJpegBlob(source,{signal,allowCmyk=false}={}){
  }
  requireValue(end>0,'Missing JPEG scan marker.');const prefix=await source.read(0,end,{signal});try{return jpegHeader(prefix.bytes,{allowCmyk});}finally{prefix.release();}
 }
-export async function decodeJpegRows(source,header,store,{budget,signal,chunkBytes=4*1024**2,onProgress}={}){
+export async function decodeJpegRows(source,header,store,{directRaster=false,budget,signal,chunkBytes=4*1024**2,onProgress}={}){
  const width=header.sourceWidth,height=header.sourceHeight,rowBytes=width*3;
  requireValue(store.byteLength===width*height*3&&Number.isSafeInteger(chunkBytes)&&chunkBytes>=rowBytes,'Invalid JPEG scanline destination or staging size.');
  // Progressive coefficient storage is global inside libjpeg. Baseline decode
@@ -36,7 +37,7 @@ export async function decodeJpegRows(source,header,store,{budget,signal,chunkByt
   m=await moduleInstance();input=m._malloc(source.byteLength);output=m._malloc(rows*rowBytes);if(!input||!output)throw new EngineError('MEMORY_ALLOCATION','JPEG scanline allocation failed.');
   await source.visit((bytes,offset)=>m.HEAPU8.set(bytes,input+offset),{signal});checkAbort(signal);
   decoder=m._jpeg_rows_open(input,source.byteLength,width,height);if(!decoder)throw new EngineError(m._jpeg_rows_error()===2?'MEMORY_ALLOCATION':'INVALID_INPUT','JPEG scanline decoder could not open the source.');
-  admitHeap();let y=0;while(y<height){await controlCheckpoint(signal);const count=m._jpeg_rows_read(decoder,output,rows);if(count<=0||count>rows||y+count>height)throw new EngineError(m._jpeg_rows_error()===2?'MEMORY_ALLOCATION':'INVALID_INPUT','JPEG scanline decode failed.');admitHeap();const bytes=copyTypedArray(m.HEAPU8.subarray(output,output+count*rowBytes),{label:'jpeg-output'});await store.write(bytes,y*rowBytes);checkAbort(signal);y+=count;onProgress?.(y/height);}
+  admitHeap();let y=0;while(y<height){await controlCheckpoint(signal);const count=m._jpeg_rows_read(decoder,output,rows);if(count<=0||count>rows||y+count>height)throw new EngineError(m._jpeg_rows_error()===2?'MEMORY_ALLOCATION':'INVALID_INPUT','JPEG scanline decode failed.');admitHeap();const bytes=directRaster?wasmRange(m,output,count*rowBytes):copyTypedArray(m.HEAPU8.subarray(output,output+count*rowBytes),{label:'jpeg-output'});await store.write(bytes,y*rowBytes);checkAbort(signal);y+=count;onProgress?.(y/height);}
   if(!m._jpeg_rows_finish(decoder))throw new EngineError(m._jpeg_rows_error()===2?'MEMORY_ALLOCATION':'INVALID_INPUT','JPEG scanline decoder could not finish.');await store.flush();checkAbort(signal);
   return {rowsPerChunk:rows,encodedWorkingBytes:source.byteLength,coefficientAllowanceBytes:coefficients,workingReservationBytes:fixed+rows*rowBytes*2+extraHeap,codecHeapCapacityBytes:m.HEAPU8.buffer.byteLength};
  }finally{if(decoder)m._jpeg_rows_close(decoder);if(input)m._free(input);if(output)m._free(output);for(const done of heapReleases)done();release();}

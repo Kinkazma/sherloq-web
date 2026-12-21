@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {deserializeEngineError} from './errors.js';
 import {serializeEngineError} from './errors.js';
 import {EngineError,checkAbort,createCooperator} from './errors.js';
@@ -15,7 +15,7 @@ export async function stereoFlowStage(image,offset,plane,{budget,signal,onProgre
   // too large. Bound two halo inputs, three result/copy buffers, the native
   // five-field row cache and the pipeline before choosing the automatic path.
   const gpuExtra=6*1024**2+20*Math.min(262144,outputWidth*height*5)+outputWidth*5*78*8+outputWidth*Math.min(96,height)*20;
-  const admitted=stereoPagedFlowBytes(outputWidth,height)+gpuExtra<=budget.limit-budget.retained-budget.active;
+  const admitted=outputWidth*height>=262144&&stereoPagedFlowBytes(outputWidth,height)+gpuExtra<=budget.limit-budget.retained-budget.active;
   return stereoPagedFlow(image,offset,plane,{budget,signal,onProgress,original,gaussianGpu:backend==='cpu'||original||backend==='auto'&&!admitted?null:gaussianGpu,requiredGpu:backend==='webgpu'});
  }
  const extra=outputWidth*height*20,gpuEligible=backend!=='cpu'&&!original&&!!globalThis.navigator?.gpu&&(backend==='webgpu'||outputWidth*height>=262144),gpuAdmitted=bytes+staging+extra+outputWidth*height*20+32*1024**2<=budget.limit-budget.retained-budget.active&&bytes+extra<1900*1024**2,useGpu=gpuEligible&&(gpuAdmitted||backend==='webgpu');
@@ -26,7 +26,8 @@ export async function stereoFlowStage(image,offset,plane,{budget,signal,onProgre
   // Large resident CPU and GPU runs share the exact SIMD matrix arithmetic.
   // Optional GPU filters yield inside this module under the parent's scheduler.
   // The independent original worker remains the reference and small/bounded path.
-  if(useModern)local=await createStereoGpuStream({budget,profile:{...profile,...(!useGpu?{stereoGpuSelection:'native'}:{})},signal,required:backend==='webgpu'});
+  if(useModern)local=await createStereoGpuStream({budget,profile:{...profile,
+     stereoSegmentedGpuAdmitted:backend==='auto'&&useGpu&&gpuAdmitted,...(!useGpu?{stereoGpuSelection:'native'}:{})},signal,required:backend==='webgpu'});
   else if(globalThis.Worker)worker=new Worker(new URL('./stereo-stream-worker.js',import.meta.url),{type:'module'});else local=await createStereoStream();
   const call=async j=>{checkAbort(signal);if(closed)throw new EngineError('CANCELLED','Stereo flow stopped.');if(local){await cooperate();if(j.op==='create')return local.create(j.width,j.height);if(j.op==='input')return local.put(j.rgb,j.width,j.top,j.rows,j.offset);if(j.op==='flow')return local.flow(j.original);return {values:local.read(j.offset,j.count)};}return new Promise((resolve,reject)=>{pending=reject;worker.onmessage=({data})=>{pending=null;data.error?reject(deserializeEngineError(data.error)):resolve(data.result);};worker.onerror=e=>{pending=null;reject(new EngineError('WORKER_FAILED',e.message||'Farneback worker failed.'));};worker.postMessage(j,j.rgb?[j.rgb.buffer]:[]);});};
   await call({op:'create',width:outputWidth,height});const rows=Math.max(1,Math.floor(blockPixels/width));

@@ -1,3 +1,4 @@
+import {applyInterfaceTextSize,readStartupInterfaceTextSize} from './interface-text-size.js?v=0.35';
 import {offlinePlan,offlineMissing,OFFLINE_CHUNKS} from './offline-browser-store.js?v=0.33.2';
 import {downloadDependencyArchive} from './dependency-library.js?v=0.33.2';
 import {indexResourceTar} from './dependency-tar.js?v=0.33.2';
@@ -16,7 +17,7 @@ let featureChoices;
 const serverPresenceByManifest=new Map();
 let language=['fr','en'].includes(appearance.get('lang'))?appearance.get('lang'):(/(^|,)fr/i.test((navigator.languages||[navigator.language]).join(','))?'fr':'en'),plan,installedPlan,discovery,archive,busy=false,abort,promptInstall,downloadId;
 const t=(fr,en)=>language==='fr'?fr:en;
-function applyAppearance(){document.documentElement.dataset.theme=theme;document.documentElement.style.setProperty('--ui-font',font==='montserrat'?'"Montserrat", Arial, sans-serif':'"iowan-old-style-bt", "Iowan Old Style", Georgia, serif');$('interface-font').value=font;document.querySelector('meta[name=theme-color]').content=theme==='light'?'#fafafa':'#292a2d';}
+function applyAppearance(){applyInterfaceTextSize(document,readStartupInterfaceTextSize());document.documentElement.dataset.theme=theme;document.documentElement.style.setProperty('--ui-font',font==='montserrat'?'"Montserrat", Arial, sans-serif':'"iowan-old-style-bt", "Iowan Old Style", Georgia, serif');$('interface-font').value=font;document.querySelector('meta[name=theme-color]').content=theme==='light'?'#fafafa':'#292a2d';}
 function rememberAppearance(){try{const saved=JSON.parse(localStorage.getItem('sherloq.workspace.preferences'))||{};if(typeof saved!=='object'||Array.isArray(saved))return;localStorage.setItem('sherloq.workspace.preferences',JSON.stringify({...saved,font,theme}));}catch{}}
 function appURL(path,root=base){const url=new URL(path,root);url.hash=new URLSearchParams({lang:language,theme,font}).toString();return url;}
 function updateLinks(){const back=appURL('app.html'),fonts=adobeFontURL(new URLSearchParams(location.search).get('fonts'));if(fonts&&!plan?.local)back.searchParams.set('fonts',fonts);$('back-app').href=back;if(plan){$('launch-setup').href=appURL('app.html',plan.appBase);$('open').href=appURL('app.html',plan.appBase);}}

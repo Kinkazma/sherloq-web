@@ -1,20 +1,67 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {TypedPages} from './m3-typed-pages.js';
 import {normalizeResourceError} from './errors.js';
 
 // An append is one publication: allocation failure cannot expose a prefix and
 // duplicate it when the same already-computed native tile is consumed again.
+// The LightGlue and ForgeryScope pool uses synchronous acknowledgement.
+// Keep the original TypedPages capacity policy and its RangeError handling.
 export class SiftPointPages extends TypedPages{
- finish(){const bytes=this.length*this.width*this.Type.BYTES_PER_ELEMENT,release=this.account(bytes);let output;try{output=new this.Type(this.length*this.width);for(const page of this.pages)output.set(page.data.subarray(0,page.used*this.width),page.start*this.width);}catch(error){release?.();throw normalizeResourceError(error,{allocationKind:'array-buffer',requestedBytes:bytes});}this.account.backing?.(output,'sift-ranked-raw');for(const page of this.pages){page.data=null;page.backing?.();page.release?.();}this.pages=[];return output;}
- append(array){
-  const length=this.length,count=this.pages.length,used=this.pages.at(-1)?.used;
-  try{super.append(array);for(const page of this.pages)page.backing??=this.account.backing?.(page.data,'sift-point-page');}catch(error){
-   for(const page of this.pages.splice(count)){page.data=null;page.backing?.();page.release?.();}
-   if(count)this.pages[count-1].used=used;this.length=length;
-   throw normalizeResourceError(error,{allocationKind:'array-buffer',requestedBytes:array.byteLength});
+ transfers=0;
+ transferredBytes=0;
+ finish(){
+  if(!this.assembled){
+   const bytes=this.length*this.width*this.Type.BYTES_PER_ELEMENT,release=this.account(bytes);
+   try{
+    const output=new this.Type(this.length*this.width);
+    for(const page of this.pages)output.set(page.data.subarray(0,page.used*this.width),page.start*this.width);
+    this.account.backing?.(output,'sift-ranked-raw');
+    this.assembled=output;
+   }catch(error){
+    release?.();
+    throw normalizeResourceError(error,{allocationKind:'array-buffer',
+     requestedBytes:error?.details?.requestedBytes??bytes});
+   }
   }
+  this.dispose();
+  const output=this.assembled;this.assembled=null;
+  return output;
+ }
+ dispose(){
+  for(const page of this.pages){
+   page.backing?.();page.backing=null;
+   page.release?.();page.release=null;page.data=null;
+  }
+  this.pages=[];
+ }
+ append(array,credit){
+  const length=this.length,count=this.pages.length,used=this.pages.at(-1)?.used;
+  const account=this.account;
+  let refusal;
+  // Only super.append allocates new point pages. A final ranking is
+  // a separate owner and never draws on a previous worker's credit.
+  this.account=bytes=>{
+   refusal=undefined;
+   const share=credit?.(bytes);
+   if(share){this.transfers++;this.transferredBytes+=bytes;return share;}
+   try{return account(bytes);}catch(error){refusal=error;throw error;}
+  };
+  try{
+   super.append(array);
+   for(let i=count;i<this.pages.length;i++){
+    const page=this.pages[i];
+    page.backing=account.backing?.(page.data,'sift-point-page');
+   }
+  }catch(error){
+   for(const page of this.pages.splice(count)){page.backing?.();page.release?.();page.data=null;}
+   if(count)this.pages[count-1].used=used;
+   this.length=length;
+   // TypedPages can wrap the last policy refusal in a generic error.
+   throw normalizeResourceError(refusal??error,{publicationBytes:array.byteLength});
+  }finally{this.account=account;}
  }
 }
+
 let nextCheckpoint=0;
 export function createSiftCheckpoint(){
  return {id:++nextCheckpoint,stores:new Map(),frees:[],units:new Set(),values:new Map(),pending:new Map(),metrics:null,

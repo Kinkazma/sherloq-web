@@ -1,0 +1,8 @@
+{
+  "schema":"sherloq.profile/1","name":"gpu-enabled","target":"chromium","gpuLaunch":"enabled",
+  "select":{"cases":["detail.gradient-sobel-1mp","ela.classic-g20-l0-h0-1mp"]},
+  "modes":["cpu","accelerated","auto"],"repeat":2,
+  "requirements":{"axes":["functional","scientific","acceleration","cleanup","differential"]},
+  "limits":{"caseSeconds":270,"startupSeconds":60,"reserveSeconds":30,"minFreeMiB":1536,
+            "jobsPerSession":2,"attempts":2}
+}

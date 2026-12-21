@@ -1,0 +1,24 @@
+{
+  "schema": "sherloq.panel-controls/1",
+  "cases": [
+    {"tool":"analysis.complete","field":"automatic-view","widget":"choice","before":"corroboration","after":"ela-preview"},
+    {"tool":"analysis.clones","field":"automatic-relation","widget":"choice","before":"within","after":"all"},
+    {"tool":"composite","field":"composite-stage","widget":"choice","before":"map","after":"noise"},
+    {"tool":"jpeg.quality","field":"tool-recompression","widget":"choice","before":"jpeg","after":"webp","experimental":true},
+    {"tool":"noise.prnu","field":"training","widget":"files","before":0,"after":2,"attachments":["596aa1e7cb875eb79f437e310381d26b338a81c2da23439704a73c4651e8c4bb","cc02f8ca188b167c775a7101b5d767d1e71792cf762c33d6fa15a4599b5a8de7"]},
+    {"tool":"ai.generation.dda","field":"tool-backend","widget":"choice","before":"auto","after":"cpu","experimental":true},
+    {"tool":"ai.generation.gapl","field":"tool-backend","widget":"choice","before":"auto","after":"cpu","experimental":true},
+    {"tool":"ai.generation.prl","field":"tool-backend","widget":"choice","before":"auto","after":"cpu","experimental":true},
+    {"tool":"ai.generation.community-forensics","field":"tool-backend","widget":"choice","before":"auto","after":"cpu","experimental":true},
+    {"tool":"ai.generation.bfree","field":"tool-backend","widget":"choice","before":"webgpu","after":"cpu","experimental":true},
+    {"tool":"ai.generation.spai","field":"tool-backend","widget":"choice","before":"webgpu","after":"cpu","experimental":true},
+    {"tool":"ai.localization.adaifl","field":"tool-research-view","widget":"choice","before":"overlay","after":"mask"},
+    {"tool":"ai.localization.focal","field":"tool-research-view","widget":"choice","before":"overlay","after":"map"},
+    {"tool":"ai.text.doctamper","field":"tool-layer","widget":"layer","before":"current","after":"alternative","experimental":true},
+    {"tool":"jpeg.comprint","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
+    {"tool":"m2.rita","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
+    {"tool":"m2.catnet","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
+    {"tool":"m2.splicebuster","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
+    {"tool":"m2.trufor-mini2p","field":"tool-layer","widget":"layer","before":"current","after":"alternative"}
+  ]
+}

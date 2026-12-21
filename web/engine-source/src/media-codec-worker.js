@@ -1,13 +1,13 @@
 import {createSHA256} from '../vendor/hash-wasm/hashes.js';
 import {jpegHeader,readTiff,tiffImageHeader} from './image-headers.js';
-import {decodeRawNativeImport,decodeRasterNativeImport,nativeRasterHeader} from './native-color-import.js';
-import {decodeAvifNative} from './avif-hdr-runtime.js';
+import {decodeRawNativeImport,decodeRasterNativeImport,nativeRasterHeader,nativeRasterHeaderFromInfo} from './native-color-import.js';
+import {decodeAvifNative,openingAvifResources} from './avif-hdr-runtime.js';
 import {managedOpeningPreview} from './managed-opening-preview.js';
 import {captureOwnedSourcePrefixIntegrity} from './source-prefix-integrity.js';
 import {heicCell,heicGrid} from './heic-grid.js';
 import {serializeEngineError,deserializeEngineError,EngineError,requireValue} from './errors.js';
 import {extendedImageFormat,sourceImageFormat,isoChroma,webpChroma,isCameraRaw} from './media-format.js';
-import {readVerifiedMediaResource} from './media-resource-integrity.js';
+import {readVerifiedMediaResource,MEDIA_RESOURCE_PINS} from './media-resource-integrity.js';
 let sequence=0;const pending=new Map();
 function request(name,value,transfer=[]){const id=++sequence;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});self.postMessage({request:name,sequence:id,value},transfer);});}
 const progress=(phase,fraction)=>self.postMessage({progress:{phase,fraction}});
@@ -38,7 +38,12 @@ async function decode({blob,name,inspectOnly=false,sourceSha256,colorBackend='au
  const managedJpeg=format==='JPEG'?jpegHeader(bytes,{allowCmyk:true}):null;
  const originalTiff=format==='TIFF'?tiffImageHeader(readTiff(bytes,0,bytes.length,{allowBigTiff:true})):null,managedTiff=originalTiff?.photometric===5&&originalTiff.samples===4?originalTiff:null;
  requireValue(format,'This image encoding is not supported by the extended image reader.');
- const captured=inspectOnly?null:await captureOwnedSourcePrefixIntegrity(bytes,{reserveMemory:()=>()=>{},onProgress:fraction=>progress('original-sha256',fraction)});
+ const loadNow=!inspectOnly&&!isCameraRaw(name);
+ const tiff16=originalTiff&&nativeRasterHeaderFromInfo(originalTiff,'TIFF');
+ const generic=managedJpeg||['HEIC','JP2','J2K','JXL'].includes(format)||originalTiff&&!tiff16;
+ const decoder=loadNow&&generic?magick():null;
+ const avif=loadNow&&format==='AVIF'?openingAvifResources():null;
+ const [captured,openingMagick,openingResources]=await Promise.all([inspectOnly?null:captureOwnedSourcePrefixIntegrity(bytes,{reserveMemory:()=>()=>{},onProgress:fraction=>progress('original-sha256',fraction)}),decoder,avif]);
  const nativeProgress=p=>self.postMessage({progress:p});
  let nativeResult,retained=false;
  const nativeRequest=async(action,value,transfer=[])=>{if(action==='decode-header'){value.format=sourceImageFormat(bytes,name)??value.format;value.sourceFormat=value.format;const admission=await request(action,value,transfer);retained=!!admission.retainOriginal;return admission;}return request(action,value,transfer);};
@@ -52,12 +57,52 @@ async function decode({blob,name,inspectOnly=false,sourceSha256,colorBackend='au
   nativeResult=await decodeRawNativeImport({blob,sourceSha256:rawSha256,inspectOnly,colorBackend},{request:nativeRequest,onProgress:nativeProgress,onPreview:preview});
  }
  else if(format==='AVIF'){
-  const result=await decodeAvifNative(bytes,{inspectOnly,colorBackend,threads:navigator.hardwareConcurrency??1,onHeader:h=>nativeRequest('decode-header',h),onWorkspaceReady:value=>nativeRequest('decode-residency',value),onProgress:nativeProgress,onPreview:preview,onBand:async({nativeBytes,displayBytes,y,rows,width})=>{await nativeRequest('decoded-native-band',{bytes:nativeBytes,y,rows,width},[nativeBytes.buffer]);await nativeRequest('decoded-band',{bytes:displayBytes,y,rows,width},[displayBytes.buffer]);}});nativeResult=inspectOnly?{header:result}:result;
- }else if((format==='PNG'||format==='TIFF')&&nativeRasterHeader(bytes,format))nativeResult=await decodeRasterNativeImport({bytes,format,inspectOnly,colorBackend},{request:nativeRequest,onProgress:nativeProgress,onPreview:preview});
+  const result=await decodeAvifNative(bytes,{inspectOnly,openingResources,colorBackend,threads:navigator.hardwareConcurrency??1,onHeader:h=>nativeRequest('decode-header',h),onWorkspaceReady:value=>nativeRequest('decode-residency',value),onProgress:nativeProgress,onPreview:preview,onBand:async({nativeBytes,displayBytes,y,rows,width})=>{await nativeRequest('decoded-native-band',{bytes:nativeBytes,y,rows,width},[nativeBytes.buffer]);await nativeRequest('decoded-band',{bytes:displayBytes,y,rows,width},[displayBytes.buffer]);}});nativeResult=inspectOnly?{header:result}:result;
+ }else if(tiff16||format==='PNG'&&nativeRasterHeader(bytes,format))nativeResult=await decodeRasterNativeImport({bytes,format,inspectOnly,colorBackend},{request:nativeRequest,onProgress:nativeProgress,onPreview:preview});
  if(nativeResult){const sourceFormat=sourceImageFormat(bytes,name)??nativeResult.header.format;nativeResult.header.format=nativeResult.header.sourceFormat=sourceFormat;if(inspectOnly)return nativeResult.header;return{...nativeResult,provenance:{...nativeResult.provenance,format:sourceFormat,sourceFormat},sourceIntegrity:captured.manifest,...(retained?{originalBytes:bytes}:{})};}
- const m=await magick(),settings=new m.MagickReadSettings({format:m.MagickFormat[format]??format,frameIndex:0,frameCount:1});
+ const m=openingMagick??await magick(),settings=new m.MagickReadSettings({format:m.MagickFormat[format]??format,frameIndex:0,frameCount:1});
  const info=m.MagickImageInfo.create(bytes,settings);
  return decodeGeneric({m,settings,info,imageInput:bytes,bytes,name,format,inspectOnly,manifest:captured?.manifest,managedJpeg,managedTiff});
+}
+
+// The pinned source and target profiles, Q8 transform and rendering intent
+// were checked on every RGB8 triple. Other conversions use the installed CMS.
+async function exactSrgbIdentity(m,image,profile,header,bytes){
+ if(header?.channels!==3||!header.icc||header.progressive||!(bytes instanceof Uint8Array)||
+    m.Quantum.depth!==8||image.depth!==8||image.hasAlpha||image.channelCount!==3||
+    image.colorSpace!==m.ColorSpace.sRGB||image.renderingIntent!==m.RenderingIntent.Perceptual||image.blackPointCompensation!==false||
+    MEDIA_RESOURCE_PINS.magick.sha256!=='5393a3ae339a9b165a60ebc0fd5f71ff7a3471d1790e44e22a6ec1ecbf06ffca'||
+    MEDIA_RESOURCE_PINS.srgb.sha256!=='43a3c4fdd280876312a6e0f98fb408528d5ba8ba0af6f9f78b7939730303d77a')return false;
+ const parts=header.markers.filter(item=>item.marker===0xe2);
+ if(parts.length!==1||parts[0].length!==474)return false;
+ const offset=parts[0].offset+4,icc=profile.data;
+ if(!(icc instanceof Uint8Array)||icc.length!==456||
+    String.fromCharCode(...bytes.subarray(offset,offset+14))!=='ICC_PROFILE\x00\x01\x01'||
+    !icc.every((v,i)=>v===bytes[offset+14+i]))return false;
+ try{
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',icc));
+  return Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')==='12afb4d9953adee0607d347daee5b78b18d6b3cab2d572b88970703f5edb37bc';
+ }catch{return false;}
+}
+
+// The decoded ICC bytes and Relative Q8 transform were verified on all RGB8 triples.
+async function exactJxlIdentity(m,image,profile,source){
+ try{
+  if(source?.coder!=='JXL'||source.sourceModel!=='RGB'||source.selection?.metadataComplete!==true||
+     source.selection.preferredQuantumDepth!==8||source.alpha?.present!==false||
+     source.valueEncoding?.extraChannelCount!==0||source.valueEncoding.uninspectedExtraChannels!==0||
+     !Array.isArray(source.channels)||source.channels.length!==3||
+     !source.channels.every((v,i)=>v.name==='RGB'[i]&&v.role==='color'&&v.codedType==='uint'&&v.codedBits===8&&v.exponentBits===0)||
+     m.Quantum.depth!==8||image.depth!==8||image.hasAlpha!==false||image.channelCount!==3||
+     image.colorSpace!==m.ColorSpace.sRGB||image.colorType!==m.ColorType.TrueColor||
+     image.renderingIntent!==m.RenderingIntent.Relative||image.blackPointCompensation!==false||
+     MEDIA_RESOURCE_PINS.magick.sha256!=='5393a3ae339a9b165a60ebc0fd5f71ff7a3471d1790e44e22a6ec1ecbf06ffca'||
+     MEDIA_RESOURCE_PINS.srgb.sha256!=='43a3c4fdd280876312a6e0f98fb408528d5ba8ba0af6f9f78b7939730303d77a')return false;
+  const icc=profile.data;
+  if(!(icc instanceof Uint8Array)||icc.length!==504)return false;
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',icc));
+  return Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')==='87948cdb39dc5fe2044fa8a340b09b27ad06a3a0795f6eed5b8ef4cbcf6ea051';
+ }catch{return false;}
 }
 
 async function decodeGeneric({m,settings,info,imageInput,bytes,name,format,inspectOnly,manifest,managedJpeg,managedTiff,seekableHeapBytes,bandBytes,encodedSource}){
@@ -85,25 +130,33 @@ async function decodeGeneric({m,settings,info,imageInput,bytes,name,format,inspe
   Object.assign(header,{sourceWidth,sourceHeight,width:image.width,height:image.height,orientation,orientationApplied:true});
   const rgb8Geometry={owner:header.rgb8GeometryOwner,sourceWidth,sourceHeight,width:image.width,height:image.height,orientation,orientationApplied:true};
   const profile=image.getColorProfile(),cicp=image.getAttribute('heic:cicp');
-  if(profile)image.transformColorSpace(new m.ColorProfile(await readVerifiedMediaResource('srgb')));
+  let profileIdentity=false;
+  if(profile){
+   const target=await readVerifiedMediaResource('srgb');
+   profileIdentity=!seekableHeapBytes&&(format==='JXL'
+    ?await exactJxlIdentity(m,image,profile,sourceSamples)
+    :await exactSrgbIdentity(m,image,profile,managedJpeg,bytes));
+   if(!profileIdentity)image.transformColorSpace(new m.ColorProfile(target));
+  }
   // CMYK samples are not RGB samples. With no embedded profile,
   // request ImageMagick's CMYK-to-sRGB conversion before exporting RGB bands.
   if((managedJpeg?.channels===4||managedTiff)&&image.colorSpace!==m.ColorSpace.sRGB)image.colorSpace=m.ColorSpace.sRGB;
-  const openingPixels=await managedOpeningPreview({width:image.width,height:image.height,readRows:(y,rows)=>image.getPixels(pixels=>pixels.toByteArray(0,y,image.width,rows,'RGB')),transform:!profile&&cicp?.split(/[\/,]/)[1]==='16'?rgb=>pqToSdr(rgb,cicp):undefined});
+  const mapPq=!profile&&cicp?.split(/[\/,]/)[1]==='16'?preparePqToSdr(cicp):undefined;
+  const openingPixels=await managedOpeningPreview({width:image.width,height:image.height,readRows:(y,rows)=>image.getPixels(pixels=>pixels.toByteArray(0,y,image.width,rows,'RGB')),transform:mapPq});
   await preview({pixels:openingPixels,sourceWidth:image.width,sourceHeight:image.height,orientation:1,decoder:'ImageMagick shared SDR preview',presentationOnly:true});
-  provenance={decoder:'ImageMagick-7.1.2-32/magick-wasm-0.0.44',format:header.format,sourceFormat:header.sourceFormat,chroma:header.chroma,sourceSize:[sourceWidth,sourceHeight],orientation:header.orientation,orientationApplied:true,analysisDepth:8,sourceSamples,sourceSamplesLimitation,icc:profile?'converted to sRGB':'absent; native RGB conversion',frames:'first image only',alpha:image.hasAlpha?'present, RGB channels retained without alpha':'absent',cicp:profile?null:cicp,...(managedJpeg?.channels===4?{sourceColorSpace:managedJpeg.sourceColorSpace,sourceChannels:4,adobeColorTransform:managedJpeg.adobeColorTransform,nativeJpegVerified:false,colorConversion:profile?'embedded CMYK ICC to sRGB':'ImageMagick native CMYK to sRGB'}:{}),...(managedTiff?{sourceColorSpace:'CMYK',sourceChannels:4,sourceDepth:managedTiff.depth,depth:managedTiff.depth,nativeTiffVerified:false,colorConversion:profile?'embedded CMYK ICC to sRGB':'ImageMagick native CMYK to sRGB'}:{})};
+  provenance={decoder:'ImageMagick-7.1.2-32/magick-wasm-0.0.44',format:header.format,sourceFormat:header.sourceFormat,chroma:header.chroma,sourceSize:[sourceWidth,sourceHeight],orientation:header.orientation,orientationApplied:true,analysisDepth:8,sourceSamples,sourceSamplesLimitation,...(profileIdentity?{colorConversion:'verified RGB8 identity to sRGB'}:{}),icc:profileIdentity?'sRGB-equivalent RGB8; no transform':profile?'converted to sRGB':'absent; native RGB conversion',frames:'first image only',alpha:image.hasAlpha?'present, RGB channels retained without alpha':'absent',cicp:profile?null:cicp,...(managedJpeg?.channels===4?{sourceColorSpace:managedJpeg.sourceColorSpace,sourceChannels:4,adobeColorTransform:managedJpeg.adobeColorTransform,nativeJpegVerified:false,colorConversion:profile?'embedded CMYK ICC to sRGB':'ImageMagick native CMYK to sRGB'}:{}),...(managedTiff?{sourceColorSpace:'CMYK',sourceChannels:4,sourceDepth:managedTiff.depth,depth:managedTiff.depth,nativeTiffVerified:false,colorConversion:profile?'embedded CMYK ICC to sRGB':'ImageMagick native CMYK to sRGB'}:{})};
   const bandRows=seekableHeapBytes?Math.min(32,Math.floor(bandBytes/(image.width*3))):32;
   for(let y=0;y<image.height;y+=bandRows){const rows=Math.min(bandRows,image.height-y);const rgb=image.getPixels(pixels=>pixels.toByteArray(0,y,image.width,rows,'RGB'));requireValue(rgb instanceof Uint8Array&&rgb.length===image.width*rows*3,'Invalid decoded RGB band.');
-   if(!profile&&cicp?.split(/[\/,]/)[1]==='16')pqToSdr(rgb,cicp);
+   mapPq?.(rgb);
    await request('decoded-band',{bytes:rgb,y,rows,width:image.width,...(y===0?{rgb8Geometry}: {})},[rgb.buffer]);progress('decode',(y+rows)/image.height);
   }
  });return {header,provenance,...identity,...(admission.retainOriginal?{originalBytes:bytes}:{})};
 }
-function pqToSdr(rgb,cicp){
+function preparePqToSdr(cicp){
  const bt2020=cicp.split(/[\/,]/)[0]==='9',m1=2610/16384,m2=2523/32,c1=3424/4096,c2=2413/128,c3=2392/128;
  const lut=Float64Array.from({length:256},(_,i)=>{const p=(i/255)**(1/m2);return 10000/203*(Math.max(0,p-c1)/(c2-c3*p))**(1/m1);});
  const out=v=>Math.round(255*Math.max(0,Math.min(1,v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055)));
- for(let i=0;i<rgb.length;i+=3){const r=lut[rgb[i]],g=lut[rgb[i+1]],b=lut[rgb[i+2]];rgb[i]=out(bt2020?1.660491*r-.587641*g-.072850*b:r);rgb[i+1]=out(bt2020?-.124550*r+1.132900*g-.008350*b:g);rgb[i+2]=out(bt2020?-.018151*r-.100579*g+1.118730*b:b);}
+ return rgb=>{for(let i=0;i<rgb.length;i+=3){const r=lut[rgb[i]],g=lut[rgb[i+1]],b=lut[rgb[i+2]];rgb[i]=out(bt2020?1.660491*r-.587641*g-.072850*b:r);rgb[i+1]=out(bt2020?-.124550*r+1.132900*g-.008350*b:g);rgb[i+2]=out(bt2020?-.018151*r-.100579*g+1.118730*b:b);}};
 }
 async function encode({width,height,format,quality,chroma,lossless=false,threads=1,compression=6,nativeBytes}){
  if(format==='avif'){

@@ -1,0 +1,13 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "portable-color",
+  "portableControl": "ycbcr",
+  "target": "chromium",
+  "select": {
+    "sizes": [1], "tiers": ["core"], "kinds": ["analysis"],
+    "configurations": ["file.digest", "file.hex", "metadata.structure", "metadata.location"]
+  },
+  "modes": ["cpu"],
+  "requirements": {"axes": ["functional", "scientific", "cleanup", "decoding"]},
+  "limits": {"caseSeconds": 60, "stallSeconds": 45, "startupSeconds": 45, "reserveSeconds": 10}
+}

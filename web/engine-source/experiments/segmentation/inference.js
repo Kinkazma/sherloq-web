@@ -1,3 +1,4 @@
+import {installWorkerMessageProtocol,workerMessageFailure} from '../../src/worker-message-protocol.js';
 import {requireValue, checkAbort, EngineError} from '../../src/errors.js';
 import {SEGMENTATION_MODELS} from './models.js';
 import {createCmsegInference} from './cmseg-inference.js';
@@ -24,8 +25,8 @@ export function createSegmentationInference({budget, profile, variant, modelUrl,
   const runtimeFactoryUrl = new URL(hybrid ? '../../vendor/segmentation/factory.mjs' : '../../vendor/d2prl/factory.mjs', import.meta.url).href;
   const wasmPaths = {mjs: runtimeFactoryUrl, wasm: new URL(hybrid ? '../../vendor/segmentation/ort-wasm-simd-threaded.jsep.wasm' : '../../vendor/d2prl/ort-wasm-simd-threaded.wasm', import.meta.url).href};
   const residentBytes = 512 * 1024 ** 2 + gpuBudgetBytes + 3 * (model.splitGraph ? model.assetBytes : model.bytes) + (model.splitGraph ? model.bridgeBytes : 0);
-  let worker, residentRelease, residentAdmittedBytes=0,busy = false, disposed = false;
-  const dropIdle = () => {if (!busy) {worker?.terminate(); worker = undefined; residentRelease?.(); residentRelease = undefined;residentAdmittedBytes=0;}};
+  let worker,lastAnalysis, residentRelease, residentAdmittedBytes=0,busy = false, disposed = false;
+  const dropIdle = () => {if (!busy) {worker?.terminate(); worker = undefined; lastAnalysis=undefined; residentRelease?.(); residentRelease = undefined;residentAdmittedBytes=0;}};
   const unregister = budget.registerReclaimer(dropIdle);
   return {
     model, backend: hybrid ? 'webgpu-cpu' : 'cpu',
@@ -34,11 +35,11 @@ export function createSegmentationInference({budget, profile, variant, modelUrl,
     independentZoneWorker: !hybrid,
     get residentBytes() {return residentRelease ? residentAdmittedBytes : 0;},
     releaseIdle() {dropIdle();},
-    async run(input, {signal, onProgress,scientificScope} = {}) {
+    async run(input, {signal, onProgress,scientificScope,analysisToken} = {}) {
       if (busy) throw new EngineError('BUSY', 'Segmentation inference busy');
       requireValue(!disposed && input instanceof Float32Array && input.length === 3 * model.side ** 2 && input.every(Number.isFinite), 'Prepared model tensor required');
       checkAbort(signal);
-      let temporaryRelease, outputRelease, abort, complete = false,domain;
+      let temporaryRelease, outputRelease, abort, protocol, complete = false,domain;
       try {
         if(scientificScope){busy=true;domain=await prepareMgcfdnScientificScope(scientificScope,{model,budget,signal});busy=false;}
         if(domain?.partial&&worker&&residentAdmittedBytes===residentBytes)dropIdle();
@@ -46,6 +47,7 @@ export function createSegmentationInference({budget, profile, variant, modelUrl,
         const outputBytes = (model.kind === 'softmax' ? 3 : 1) * model.side ** 2 * 4;
         temporaryRelease = budget.reserve(input.byteLength * 2 + outputBytes * 2);
         outputRelease = budget.reserve(outputBytes); busy = true;
+        const workerReuses=Number(!!worker);
         if (!worker) {
           residentAdmittedBytes=residentBytes+(domain?.partial?1024**2:0);residentRelease = budget.reserve(residentAdmittedBytes);
           worker = new Worker(new URL(hybrid ? model.splitGraph ? './inference-split-gpu-worker.js' : './inference-gpu-worker.js' : './inference-worker.js', import.meta.url), {type: 'module'});
@@ -54,24 +56,40 @@ export function createSegmentationInference({budget, profile, variant, modelUrl,
           abort = () => reject(new EngineError('CANCELLED', 'Segmentation inference cancelled'));
           signal?.addEventListener('abort', abort, {once: true});
           worker.onerror = event => reject(new EngineError('WORKER_FAILED', event.message));
-          worker.onmessage = ({data}) => {
-            try {
-              if (data.phase) {onProgress?.({phase: data.phase}); return;}
-              if (!data.ok) throw new EngineError(data.code ?? 'MODEL_FAILED', data.error);
+          const label='segmentation-response';
+          protocol=installWorkerMessageProtocol(worker,data=>{
+              if (data.phase!==undefined) {
+                if (data.ok!==undefined || !['model-load','inference','split-head-webgpu','split-head-wasm'].includes(data.phase))
+                  throw workerMessageFailure(label,'message','invalid-progress');
+                onProgress?.({phase:data.phase}); return;
+              }
+              if (typeof data.ok!=='boolean') throw workerMessageFailure(label,'message','invalid-response');
+              if (!data.ok) throw new EngineError(data.code??'MODEL_FAILED',data.error,{details:data.details});
               requireValue(data.raw instanceof Float32Array && data.raw.byteLength === outputBytes && Number.isInteger(data.heapBytes) && data.heapBytes <= 512 * 1024 ** 2, 'Bounded model result');
               if (hybrid) requireValue(data.gpu?.devices > 0 && data.gpu.allocations > 0 && data.gpu.peakAccountedBytes <= gpuBudgetBytes && data.gpu.errors.length === 0, 'Actual bounded GPU execution required');
               resolve(data);
-            } catch (error) {reject(error);}
-          };
+          },{label,onFailure:error=>reject(error?.name==='DataCloneError'?workerMessageFailure(label):error)});
           const copy = input.slice();
-          worker.postMessage({input: copy, model, modelUrl, ortUrl, runtimeFactoryUrl, wasmPaths, gpuBudgetBytes,...(domain?.partial?{mgcfScope:{indices:domain.indices,side:domain.side,count:domain.count,metadata:domain.metadata}}:{})}, [copy.buffer]);
+          try{protocol.post({input: copy, model, modelUrl, ortUrl, runtimeFactoryUrl, wasmPaths, gpuBudgetBytes,...(domain?.partial?{mgcfScope:{indices:domain.indices,side:domain.side,count:domain.count,metadata:domain.metadata}}:{})}, [copy.buffer]);}
+          catch(error){
+            if(error?.name==='DataCloneError')throw workerMessageFailure('segmentation-request','postMessage','send-failed');
+            throw error;
+          }
           if (signal?.aborted) abort();
         });
         checkAbort(signal);
         if(domain?.partial)requireValue(result.metadata?.scientificScope?.graph?.policy===domain.metadata.graphTransform&&result.metadata.scientificScope.gridSha256===domain.metadata.gridSha256,'Native MGCFDN scientific receipt missing');
+        
+        const stages=model.splitGraph?2:1,sessionReuses=result.sessionReuses;
+        const carried=workerReuses&&lastAnalysis!==undefined&&lastAnalysis!==analysisToken;
+        const onnxLifecycle=Number.isInteger(sessionReuses)&&sessionReuses>=0&&sessionReuses<=stages
+          ?{sessionCreates:stages-sessionReuses,sessionReuses,workerCreates:1-workerReuses,
+            workerReuses,priorSessionReuses:carried?sessionReuses:0}:undefined;
+        lastAnalysis=analysisToken;
         complete = true;
-        return {raw: result.raw, heapBytes: result.heapBytes, ort: result.ort, modelId: model.id, gpu: result.gpu,...(domain?{metadata:{scientificScope:domain.partial?result.metadata.scientificScope:domain.metadata}}:{}), timings: result.timings, release: outputRelease};
+        return {...(onnxLifecycle?{onnxLifecycle}:{}),raw: result.raw, heapBytes: result.heapBytes, ort: result.ort, modelId: model.id, gpu: result.gpu,...(domain?{metadata:{scientificScope:domain.partial?result.metadata.scientificScope:domain.metadata}}:{}), timings: result.timings, release: outputRelease};
       } finally {
+        if(protocol){protocol.dispose();worker.onerror=null;}
         signal?.removeEventListener('abort', abort); temporaryRelease?.();domain?.release(); busy = false;
         if (!complete) {outputRelease?.(); dropIdle();}
       }

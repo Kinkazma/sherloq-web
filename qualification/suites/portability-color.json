@@ -1,0 +1,10 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "portability-color",
+  "steps": [
+    {"id":"chromium","profile":"portable-color","target":"chromium"},
+    {"id":"firefox","profile":"portable-color","target":"firefox","compareWith":"chromium"},
+    {"id":"webkit","profile":"portable-color","target":"webkit","compareWith":"chromium"},
+    {"id":"chrome","profile":"portable-color","target":"chrome","compareWith":"chromium"}
+  ]
+}

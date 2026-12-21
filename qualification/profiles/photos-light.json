@@ -1,0 +1,9 @@
+{
+  "schema":"sherloq.profile/1",
+  "name":"photos-light",
+  "target":"chromium",
+  "select":{"nativePhotos":["file.digest-default-1mp","file.hex-default-1mp"]},
+  "modes":["cpu"],
+  "requirements":{"axes":["functional","cleanup","scientific","acceleration"]},
+  "limits":{"caseSeconds":60,"startupSeconds":45,"jobsPerSession":8,"reserveSeconds":10}
+}

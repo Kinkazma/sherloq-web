@@ -1,0 +1,257 @@
+{
+  "schema": "sherloq.science-program/1",
+  "reviewedSelectorsSha256": "a073e0037714e09e200e6f56dcf40b6b5ac9d774c897bcde7f1dea64e8ab95ae",
+  "familyByAdditionalOperation": {
+    "ela.energy": "JPEG", "ela.biomes": "JPEG",
+    "ai.clones.segmentation": "Retouches", "m2.forgeryscope": "Retouches"
+  },
+  "operations": {
+    "file.digest": {
+      "handler": "originalBytes", "variants": ["default", "bytes"],
+      "property": "Longueur et SHA-256 des octets originaux. SHA-1, SHA-384 et SHA-512 jusqu’à 16 Mio.",
+      "next": "Figer des vecteurs indépendants pour MD5, SHA-3 et les empreintes perceptuelles. Modifier seulement les métadonnées et vérifier les empreintes qui changent."
+    },
+    "file.hex": {
+      "handler": "originalBytes", "variants": ["default", "interior"],
+      "property": "Décalage et octets de la fenêtre comparés au fichier avant import.",
+      "next": "Traverser une limite de page, lire le dernier octet et demander une fenêtre hors bornes. Vérifier l’intégrité du fichier après navigation."
+    },
+    "file.similarity": {
+      "next": "Vérifier localement le contrôle désactivé et l’absence de requête ou de transmission d’octets. Ne déclencher aucune recherche externe."
+    },
+    "metadata.structure": {
+      "handler": "exif", "variants": ["default"],
+      "property": "En-tête JPEG, taille APP1, orientation et GPS fictifs dans le rapport.",
+      "next": "Tronquer un segment à plusieurs offsets et déplacer des balises. Distinguer une structure illisible de l’absence de données."
+    },
+    "metadata.exiftool": {
+      "handler": "exif", "variants": ["default", "no-exif"],
+      "property": "Coordonnées signées et témoin sans EXIF avec champs JPEG de base.",
+      "next": "Contrôler un inventaire de balises attendues, leurs types, les doublons, les contenus binaires et les rapports volumineux."
+    },
+    "metadata.thumbnail": {
+      "handler": "exif", "variants": ["default", "no-exif"],
+      "property": "Octets et dimensions de la miniature embarquée, ou absence sur témoin.",
+      "next": "Croiser orientation et contenu discordants entre miniature et original. Vérifier les bornes d’un aperçu tronqué."
+    },
+    "metadata.location": {
+      "handler": "exif", "variants": ["default", "no-exif"],
+      "property": "Signe et valeur GPS, absence de coordonnées et de lien sur témoin.",
+      "next": "Tester le zéro, les quatre hémisphères et des fractions de seconde. Comparer les rationnels et observer l’absence de requête extérieure."
+    },
+    "metadata.c2pa": {
+      "handler": "exif", "variants": ["unsigned"],
+      "property": "Témoin non signé. Absence de manifeste sans conclusion de confiance.",
+      "next": "Préparer les cas signé intact, octets altérés, manifeste invalide et chaîne inconnue. Distinguer intégrité, signature et confiance."
+    },
+    "inspection.magnifier": {
+      "handler": "transform", "variants": ["default", "equalize"],
+      "property": "Tables de contraste et d’égalisation reconstruites sur l’image entière.",
+      "next": "Déplacer une région jusqu’au bord et confronter les pixels, le cadrage et le zoom à un calcul local. Contrôler le dernier déplacement."
+    },
+    "inspection.histogram": {
+      "handler": "histogram", "variants": ["default", "ch0", "ch1", "ch2"],
+      "property": "1 024 cases, cumuls, couleurs distinctes et statistiques du canal entier.",
+      "next": "Comparer les intervalles partiels, les vues logarithmiques et les canaux 16 bits. Vérifier la masse et chaque classe avec une image constante."
+    },
+    "inspection.adjust": {
+      "handler": "transform", "variants": ["default"],
+      "property": "Identité des échantillons au réglage neutre.",
+      "next": "Déduire les valeurs non neutres sur rampes et aplats, puis contrôler gamma, teinte, saturation, netteté et ordre des opérations."
+    },
+    "inspection.sherloq7c": {
+      "next": "Calculer les résidus des contraintes, la monotonie locale et les erreurs colorimétriques. Comparer précision normale et accrue sur gris constant et microcontrastes."
+    },
+    "comparison.image": {
+      "handler": "transform", "variants": ["default"],
+      "property": "La vue normale restitue les pixels de la deuxième image de la paire.",
+      "next": "Injecter un écart connu puis mesurer différence, SSIM et Butteraugli selon leurs conventions. Contrôler le rejet de géométries incompatibles."
+    },
+    "analysis.complete": {
+      "next": "Définir les branches attendues, en faire échouer une, contrôler les contributions conservées et reprendre uniquement le travail manquant."
+    },
+    "detail.gradient": {
+      "handler": "properties", "variants": ["default", "sobel"],
+      "property": "Krawetz exact et direction de Sobel sur les aplats et sept transitions verticales.",
+      "next": "Tester impulsions obliques, bords et autres dérivées. Comparer les composantes, la phase circulaire et la cohérence avant palette."
+    },
+    "detail.echo": {
+      "next": "Injecter un front et une impulsion. Mesurer positions, signe et amplitude des échos pour plusieurs rayons jusque sur les bords."
+    },
+    "detail.wavelets": {
+      "next": "Vérifier la reconstruction à seuil nul, les coefficients, les familles d’ondelettes et le prolongement aux bords sur des tailles impaires."
+    },
+    "detail.frequency": {
+      "next": "Placer des sinusoïdes connues de part et d’autre de la coupure. Comparer spectre et reconstruction globale, notamment sur une grille non dyadique."
+    },
+    "colors.plots": {
+      "next": "Figer l’échantillon, les axes et les couleurs. Vérifier les coordonnées RVB et HSV avant projection 2D et 3D, puis après rotation."
+    },
+    "colors.space": {
+      "handler": "transform", "variants": ["default"],
+      "property": "Projection d’un canal RVB en gris sur mire.",
+      "next": "Fixer point blanc, transfert et arrondis pour chaque conversion. Comparer les huit espaces supplémentaires, les gris et les angles de teinte."
+    },
+    "colors.pca": {
+      "handler": "properties",
+      "variants": ["distance-0", "distance-1", "distance-2", "project-0", "project-1", "project-2", "crossprod-0", "crossprod-1", "crossprod-2"],
+      "property": "Moyenne, covariance, équation propre, orthonormalité et rendu des neuf vues.",
+      "next": "Comparer les sous-espaces propres dégénérés, les aplats et les composantes de variance nulle. Vérifier la stabilité du nuage échantillonné."
+    },
+    "colors.stats": {
+      "handler": "transform", "variants": ["default", "avg", "max", "ties"],
+      "property": "Rang minimal, médian ou maximal et règle de départage des ex æquo.",
+      "next": "Permuter les trois canaux et multiplier les ex æquo doubles et triples, y compris en profondeur supérieure."
+    },
+    "noise.separation": {
+      "next": "Comparer les cinq filtres sur bruit à graine fixée. Mesurer biais en zone constante, variance résiduelle et franchissement d’une frontière."
+    },
+    "noise.minmax": {
+      "handler": "transform", "variants": ["default"],
+      "property": "Extrema stricts de luminance sur huit voisins, bords exclus.",
+      "next": "Ajouter égalités, extrema par canal et densité. Comparer les coordonnées des points à chaque changement de bande."
+    },
+    "noise.planes": {
+      "handler": "transform", "variants": ["default", "msb", "filtered"],
+      "property": "Extraction binaire et majorité 3 × 3 à bords répétés.",
+      "next": "Balayer les bits et les canaux avec des motifs unitaires et leur complément. Vérifier les transitions entre tuiles."
+    },
+    "ela.bitrate": {
+      "handler": "transform", "variants": ["default", "fractional", "two"],
+      "property": "Reste étiré pour 0,5, 1 et 2 bits enlevés sur la rampe complète.",
+      "next": "Comparer le résidu avant étirement sur des rampes partielles et des valeurs constantes. Vérifier séparément les arrondis aux frontières."
+    },
+    "noise.blocking": {
+      "next": "Mesurer la variance par bloc et la réponse aux frontières pour tailles paires et impaires. Tester les derniers blocs incomplets."
+    },
+    "noise.prnu": {
+      "next": "Préparer une base de capteurs séparée des photos évaluées. Vérifier corrélation normalisée, classement et fausses attributions, puis distinguer accumulation voulue et fuite."
+    },
+    "noise.noisesniffer": {
+      "next": "Fixer l’échantillonnage et comparer les statistiques de blocs 3, 5, 7 et 8. Mesurer les régions et les fausses alertes hors insertion."
+    },
+    "m2.splicebuster": {
+      "next": "Comparer caractéristiques de bruit, carte et segmentation sur insertion contrôlée et image authentique. Mesurer séparément petites régions et fond."
+    },
+    "jpeg.quality": {
+      "handler": "jpeg", "variants": ["default"],
+      "property": "Tables de quantification et cohérence arithmétique de la courbe de 100 points.",
+      "next": "Reproduire les recompressions avec un second encodeur spécifié. Séparer minimum, prédiction du modèle et qualité d’origine sur JPEG et non-JPEG."
+    },
+    "ela.classic": {
+      "handler": "properties", "variants": ["g20-l0-h0", "g20-l1-h0", "g100-l0-h0", "g100-l1-h0", "default", "lossless-png"],
+      "property": "Niveaux admissibles du rendu JPEG sans égalisation, résidu nul en PNG sans perte.",
+      "next": "Figer le codec et la recompression. Comparer spatialement le résidu avant gain puis après linéarisation et égalisation. Inclure les raccords locaux et le cas JPEG XL à qualité 51."
+    },
+    "ela.energy": {
+      "next": "Vérifier énergie par bloc, agrégats globaux et choix automatique du profil à partir de résidus de valeur connue."
+    },
+    "ela.biomes": {
+      "next": "Comparer appartenance et frontières des territoires sur grilles décalées. Quantifier les fusions et scissions indépendamment des couleurs."
+    },
+    "jpeg.multiple": {
+      "handler": "jpeg", "variants": ["default", "single"],
+      "property": "Neuf histogrammes AC de luminance et décompte des votes sur JPEG séquentiel.",
+      "next": "Évaluer la sensibilité et les fausses alertes sur compressions simples et doubles, alignées et décalées, avec facteurs chromatiques et progressif."
+    },
+    "jpeg.ghosts": {
+      "next": "Balayer qualités et décalages de grille. Contrôler l’emplacement du minimum et la normalisation face à une recompression indépendante."
+    },
+    "jpeg.zero": {
+      "next": "Construire les 64 phases et un témoin sans grille. Compter les votes, les grilles étrangères ou manquantes et l’erreur de localisation."
+    },
+    "jpeg.comprint": {
+      "next": "Comparer les empreintes de compression brutes, les distances par zone et les masques obtenus de part et d’autre du seuil."
+    },
+    "tampering.contrast": {
+      "next": "Appliquer une courbe connue sur une seule zone et confronter histogrammes, indicateurs par canal et décision combinée à un témoin intact."
+    },
+    "tampering.copyMove.sparse": {
+      "next": "Comparer points, descripteurs, correspondances et géométrie des groupes. Mesurer les erreurs après rotation, masquage et recompression, avec témoin répétitif."
+    },
+    "tampering.copyMove.dense": {
+      "next": "Fixer les graines et les passes. Confronter les champs Zernike et SIFT séparément puis après fusion, miroir et recherche étendue."
+    },
+    "composite": {
+      "next": "Confronter le résidu Noiseprint brut et son alignement aux limites de blocs. Séparer les effets de provenance et de recompression."
+    },
+    "tampering.resampling": {
+      "next": "Mesurer les pics spectraux et la carte de probabilité pour plusieurs facteurs connus. Décaler fenêtrage et région pour éprouver les faux pics."
+    },
+    "m2.cfa": {
+      "next": "Contrôler la phase de la mosaïque, les dimensions de blocs et les raccords pour original, JPEG 95 et entrée sans JPEG."
+    },
+    "analysis.clones": {
+      "next": "Rejouer les branches isolées puis réunies. Contrôler le comptage des contributions, les doublons géométriques et les erreurs partielles."
+    },
+    "ai.text.doctamper": {
+      "next": "Annoter le texte remplacé jusque dans les marges. Comparer carte et décision autour du seuil propre au modèle, puis vérifier les montants manqués."
+    },
+    "m2.forgeryscope": {
+      "next": "Sur des planches annotées, vérifier détection des panneaux, pistes, recouvrements et agrégation automatique face aux quatre profils explicites."
+    },
+    "ai.clones.segmentation": {
+      "handler": "mask", "variants": ["default", "repeated"],
+      "property": "Mesure du masque binaire exporté à la résolution de la source, sans seuil de réussite.",
+      "next": "Séparer les onze configurations, contrôler source et cible, projection, bruit et échecs par région. Fixer un critère avant validation indépendante."
+    },
+    "m2.trufor-v3": {
+      "next": "Comparer ONNX Runtime Web et un futur candidat ExecuTorch WebGPU à poids, entrée, domaine et précision fixés. Évaluer carte brute, confiance, score, masque et décision."
+    },
+    "m2.trufor-mini2p": {
+      "next": "Fixer une référence propre à Mini 2P. Mesurer les décisions perdues et les régions manquées face au modèle complet sur un lot indépendant."
+    },
+    "m2.trufor": {
+      "next": "Conserver la référence historique avec ses poids, sa carte, sa confiance et son score. Isoler les comparaisons de compatibilité."
+    },
+    "m2.trufor-mini": {
+      "next": "Identifier la révision Mini V1 et ses écarts historiques. Contrôler la lecture d’anciens résultats séparément de Mini 2P."
+    },
+    "m2.rita": {
+      "next": "Comparer les bords avant et après retrait du remplissage. Mesurer le déplacement du masque sur dimensions impaires."
+    },
+    "m2.catnet": {
+      "next": "Vérifier l’alignement RVB et DCT, les tables JPEG utilisées et la projection de la carte. Tester un recadrage décalé d’un pixel."
+    },
+    "ai.sources.safire": {
+      "next": "Comparer les partitions après permutation des étiquettes. Mesurer les régions perdues entre K-means et DBSCAN, avec cartes de confiance."
+    },
+    "ai.localization.focal": {
+      "next": "Contrôler la carte fusionnée, la segmentation et les petites insertions. Comparer les partitions indépendamment du nom des classes."
+    },
+    "ai.localization.adaifl": {
+      "next": "Éprouver le routage des régions dynamiques et les raccords. Confronter les cartes avant seuil sur zones imbriquées."
+    },
+    "ai.clones.d2prl": {
+      "handler": "mask", "variants": ["side448", "side896", "side1344", "side1792", "repeated"],
+      "property": "Mesure source et cible du masque exporté sur copie et motif répétitif, sans critère d’acceptation.",
+      "next": "Fixer graine et itérations. Contrôler le retour aux coordonnées originales pour les quatre grilles, zones isolées, imbriquées, exclusions et recomposition."
+    },
+    "ai.generation.detect": {
+      "next": "Séparer DDA, GAPL, PRL et Community Forensics. Fixer par méthode prétraitement, score et seuil. Compter faux positifs et faux négatifs par provenance."
+    },
+    "ai.generation.spai": {
+      "next": "Mesurer le score agrégé, sa stabilité au recadrage et les changements de décision à proximité du seuil propre à SPAI."
+    },
+    "ai.generation.bfree": {
+      "next": "Vérifier prétraitement et score sur paires réencodées. Réserver des générateurs et des sources authentiques absents de la calibration."
+    },
+    "various.ocr": {
+      "next": "Comparer PP-OCR et Tesseract sur documents bilingues. Mesurer boîtes, ordre de lecture, erreurs par caractère et exactitude des montants."
+    },
+    "various.median": {
+      "next": "Figer le modèle importé et une série de noyaux 1, 3 et 5. Comparer caractéristiques et scores, puis contrôler l’absence de confusion avec la compression."
+    },
+    "various.illuminant": {
+      "next": "Injecter deux éclairages connus. Comparer les angles des vecteurs chromatiques et l’erreur aux frontières pour chaque estimateur."
+    },
+    "pixels.defects": {
+      "handler": "transform", "variants": ["default", "mask", "correction"],
+      "property": "Pixel central isolé, coins exclus, nombre de candidats, masque et correction.",
+      "next": "Déplacer les défauts sur les raccords, varier rayon et seuil, ajouter des paires voisines. Vérifier les pixels corrigés et les faux positifs."
+    },
+    "various.stereogram": {
+      "next": "Comparer la disparité, le contour de silhouette et la profondeur reconstruite sur motifs périodiques et sur témoin sans relief."
+    }
+  }
+}

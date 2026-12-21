@@ -1,2 +1,2 @@
 // Generated from canonical sources; no runtime hashing or probes.
-export const USEFUL_WORK_CODE_IDENTITY = Object.freeze({"schema":"sherloq.useful-work-code/1","sha256":"18f27aa0489c883f770e089f083cc02d4f5e854d12d265a25cf5aef00d26683d","engineFiles":7173,"uiFiles":401});
+export const USEFUL_WORK_CODE_IDENTITY = Object.freeze({"schema":"sherloq.useful-work-code/1","sha256":"59609188f72c37c1513668933c38b1a8b658536c6b5da10e14da30711b7d63e5","engineFiles":7202,"uiFiles":406});

@@ -21,7 +21,24 @@ export async function createPairedPatchMatch(factory,{budget,operation=direct,ar
  requireValue(budget?.reserve&&typeof onRetirementOwner==='function'&&typeof retireOutput==='function','Iteration facade requires parent and output debt registry');
  requireValue(['host','recipe'].includes(initialSourceMode),'Declared initial source mode');
  const life=new AbortController(),debts=new Set(),constructionLossErrors=new WeakSet(),constructionUnavailableErrors=new WeakSet();let retirementFailures=[],omittedRetirementFailures=0;const attemptAll=actions=>settleAll(actions,failures=>{for(const error of failures)if(!retirementFailures.some(previous=>Object.is(previous,error))){if(retirementFailures.length<64)retirementFailures.push(error);else omittedRetirementFailures=Math.min(Number.MAX_SAFE_INTEGER,omittedRetirementFailures+1);}});let state,historical,busy=false,closed=false,retired=false,closing,runDone=Promise.resolve();
- const snapshotStats=s=>{const result={...s.retiredStats};for(const[k,v]of Object.entries(s.gpu?.stats??{}))result[k]=(result[k]??0)+v;return result;};
+ // Numeric counters include retired work. Keep the current context's
+ // settings typed, with ordered settings per context only after a restart.
+ const setting=k=>k==='halfConversion'||k.startsWith('f16')||k.startsWith('f32')||k.startsWith('packed');
+ const contextSettings=stats=>Object.fromEntries(Object.entries(stats).filter(([k])=>setting(k)));
+ const snapshotStats=s=>{
+  const prior=s.retiredStats,live=s.gpu?.stats;
+  if(!live)return structuredClone(prior);
+  const result={...live};
+  for(const [k,v] of Object.entries(prior))if(typeof v==='number'&&!setting(k)){
+   if(typeof live[k]==='number')result[k]=v+live[k];
+   else if(!Object.hasOwn(live,k))result[k]=v;
+  }
+  // Every GPU owner starts at iterations=0, including failed constructors.
+  // An early host replay alone is not evidence of a retired GPU context.
+  if(Object.hasOwn(prior,'iterations'))result.gpuContextSettings=[
+   ...(prior.gpuContextSettings??[contextSettings(prior)]),contextSettings(live)];
+  return structuredClone(result);
+ };
  const retireGpu=async s=>{if(s.gpu){s.gpuReady=false;const total=snapshotStats(s);await s.gpu.dispose();s.retiredStats=total;s.gpu=null;s.gpuReady=false;}if(s.frame){await s.frame.dispose();s.frames.delete(s.frame);s.frame=null;}if(s.initialFramePending){await s.initialFramePending.dispose();s.frames.delete(s.initialFramePending);s.initialFramePending=null;}s.pendingEngine=null;};
  const retireState=async s=>{
   if(!s)return;
@@ -60,7 +77,7 @@ export async function createPairedPatchMatch(factory,{budget,operation=direct,ar
  };
  const owner={
   get retirementErrors(){return{errors:[...retirementFailures],omitted:omittedRetirementFailures};},
-  get residentBytes(){return historical?.residentBytes??0;},get stats(){const stats=state?snapshotStats(state):owner.lastStats;return stats?{backend:'webgpu',progressMode:'iteration-pair-atomic',...stats}:undefined;},
+  get residentBytes(){return historical?.residentBytes??0;},get stats(){const stats=state?snapshotStats(state):structuredClone(owner.lastStats);return stats?{backend:'webgpu',progressMode:'iteration-pair-atomic',...stats}:undefined;},
   async run(params,hooks={}){
    requireValue(!closed&&!busy,'PatchMatch unavailable');busy=true;let finishRun;runDone=new Promise(r=>finishRun=r);
    try{const {zmFeatures,cnnFeatures,cnnFinalFeatures=cnnFeatures,side=448,iterations=40,randomState,referenceThreads=8,scientificMask=null}=params,{signal,onProgress,onTrace,checkpointKey}=hooks;
@@ -132,7 +149,7 @@ export async function createPairedPatchMatch(factory,{budget,operation=direct,ar
      try{await transaction.prepare(slot,work,{operation,label:'patchmatch:iteration-'+index,signal:selected});}
      catch(error){
       if(s.gpu?.isNumericAdmissionError(error)){
-       s.historical=true;s.gpu.invalidateBatch();await transaction.resetFailedPrefix(slot);
+       s.numericRefusals=(s.numericRefusals??0)+1;s.historical=true;s.gpu.invalidateBatch();await transaction.resetFailedPrefix(slot);
        await transaction.prepare(slot,work,{operation,label:'patchmatch:iteration-replay-'+index,signal:selected});
       }else if(s.gpu?.isContextLostError(error)||constructionLossErrors.has(error)){
        s.restoringLost=true;await retireGpu(s);if(!s.host)await ensureHost(s,selected);
@@ -147,6 +164,13 @@ export async function createPairedPatchMatch(factory,{budget,operation=direct,ar
      if(transaction.prefix===batch.finals.length){
       if(s.previousTransaction){await s.previousTransaction.dispose();s.transactions.delete(s.previousTransaction);}
       s.previousTransaction=transaction;s.batch=null;
+      // A partial pair still owns its calendar. Re-enter only after both
+      // host outputs have been committed and the next pair can load them.
+      if(s.historical&&s.numericRefusals===1&&!final&&batch.cpuReplay&&s.gpu&&
+         s.gpu===batch.engine&&!budget.recovering&&!budget.isBackingUnderPressure?.('gpu')&&
+         budget.limit-budget.total()>=48*N+2048&&s.gpu.canResumeBatch(accepted)){
+       s.historical=false;
+      }
      }
      if(s.frame){await s.frame.dispose();s.frames.delete(s.frame);s.frame=null;}
      s.initialRecipeOwner?.releaseMaterialized();checkAbort(selected);onProgress?.({iteration:index,iterations,phase:'iteration-validated',completed:s.calls,total:5*(iterations-1)+3,fraction:s.calls/(5*(iterations-1)+3),progressMode:'iteration-pair-atomic',checkpointBatchSize:2});checkAbort(selected);

@@ -1,0 +1,25 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "page-workspace",
+  "target": "chromium",
+  "select": {
+    "families": ["pca", "last-bit", "ela", "gradient", "workspace"],
+    "sizes": [1]
+  },
+  "rotation": {
+    "sampling": "sample",
+    "seed": 112,
+    "cycle": 2,
+    "take": {"workspace": 3},
+    "picks": {"ela": ["jpeg", "jxl", "energy", "biomes", "auto", "synthesis"]}
+  },
+  "modes": ["auto"],
+  "requirements": {"axes": ["functional"]},
+  "limits": {
+    "caseSeconds": 480,
+    "startupSeconds": 75,
+    "reserveSeconds": 45,
+    "minFreeMiB": 3072,
+    "attempts": 2
+  }
+}

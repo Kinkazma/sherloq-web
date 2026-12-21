@@ -14,9 +14,9 @@ class SpectralPool{
   if(!this.slots.delete(slot))return;
   slot.protocol.dispose();slot.worker.terminate();slot.pending?.reject(error);slot.pending=null;slot.release();this.retired++;
  }
- obtain(lease){
+ obtain(lease,warm){
   let slot=[...this.slots].find(s=>!s.busy);
-  if(slot){slot.busy=true;this.reuses++;lease.retainMemory(RESIDENT)();return slot;}
+  if(slot){slot.busy=true;this.reuses++;if(!warm)lease.retainMemory(RESIDENT)();return slot;}
   const release=lease.retainMemory(RESIDENT);let worker;
   try{
    worker=new Worker(new URL('./spai-preprocess-worker.js',import.meta.url),{type:'module'});
@@ -37,7 +37,7 @@ class SpectralPool{
    try{slot.protocol.post(job,transfers);}catch(error){slot.pending=null;reject(error);}
   });
  }
- async run(image,origins,padding,{maxWorkers,signal,onProgress,patches,extractPatch,shareSource=true}={}){
+ async run(image,origins,padding,{maxWorkers,signal,onProgress,patches,extractPatch,shareSource=true,retainOutputs=false}={}){
   check(signal);const missing=origins.map((_,i)=>i).filter(i=>!patches[i]);
   if(!missing.length)return {workers:0,cachedPatches:origins.length};
   const shared=shareSource&&!!image.data&&globalThis.crossOriginIsolated===true&&typeof SharedArrayBuffer==='function';
@@ -46,19 +46,31 @@ class SpectralPool{
   const sourceBytes=shared?image.data.byteLength:0,outputBytes=missing.length*3*3*224*224*4;
   // Reserve all returned tensors and a bounded per-lane FFT workspace before
   // allocating. CPU width shrinks elastically under the shared memory policy.
-  const lease=await this.scheduler.acquire({cpu:maximum,minCpu:1,bytes:sourceBytes+outputBytes,bytesForCpu:n=>n*(RESIDENT+SCRATCH),domains:{'array-buffer':sourceBytes+outputBytes},signal,resourceOwner:'spai-preprocessing',label:'spai-spectral-FFT'});
+  const idle=()=>{let n=0;for(const slot of this.slots)if(!slot.busy)n++;return n;};
+  const base=sourceBytes+outputBytes;
+  const acquire=warm=>this.scheduler.acquire({cpu:maximum,minCpu:1,bytes:base,
+    bytesForCpu:n=>n*SCRATCH+(warm?Math.max(0,n-idle()):n)*RESIDENT,
+    domains:{'array-buffer':base},signal,resourceOwner:'spai-preprocessing',label:'spai-spectral-FFT'});
+  let lease=await acquire(retainOutputs);
+  // A concurrent batch or pressure can take an idle slot while we await
+  // admission. Revalidate before creating anything. No slot is pinned in queue.
+  let reused=retainOutputs?lease.cpu-(lease.bytes-base-lease.cpu*SCRATCH)/RESIDENT:0;
+  if(reused>0&&idle()<reused){lease.release();reused=0;lease=await acquire(false);}
   const slots=[];let next=0,complete=origins.length-missing.length,rgb,failed;
   const abort=()=>{for(const slot of slots)this.drop(slot);};
   signal?.addEventListener('abort',abort,{once:true});
   const started=performance.now(),before={starts:this.starts,reuses:this.reuses};
   try{
    check(signal);
+   if(this.closed)throw new EngineError('DISPOSED','SPAI pool retired.');
    if(shared){rgb=new Uint8Array(new SharedArrayBuffer(sourceBytes));rgb.set(image.data);}
-   for(let i=0;i<lease.cpu;i++)slots.push(this.obtain(lease));
+   for(let i=0;i<lease.cpu;i++)slots.push(this.obtain(lease,i<reused));
    const lane=async slot=>{
     try{
      while(next<missing.length&&!failed){
       check(signal);const index=missing[next++],job=shared?{rgb,width:image.width,height:image.height,origin:origins[index],padding}:{raw:await extractPatch(image,origins[index],padding,{signal})};
+      check(signal);
+      if(!this.slots.has(slot))throw slot.error??new EngineError('CANCELLED','SPAI slot retired.');
       const result=await this.rpc(slot,job);check(signal);
       const feeds={};for(const key of ['x','x_low','x_high']){
        if(!(result[key] instanceof Float32Array)||result[key].length!==3*224*224)throw Error('Invalid SPAI FFT worker output');
@@ -71,6 +83,8 @@ class SpectralPool{
    };
    const settled=await Promise.allSettled(slots.map(lane));
    const failure=settled.find(r=>r.status==='rejected');if(failure)throw failure.reason;
+   check(signal);
+   if(retainOutputs)return {releaseOutputs:lease.retainMemory(outputBytes)};
    return {workers:slots.length,workerStarts:this.starts-before.starts,workerReuses:this.reuses-before.reuses,residentWorkers:this.slots.size,transport:shared?'shared-rgb':'one-window-transfer',milliseconds:performance.now()-started,cachedPatches:origins.length-missing.length};
   }finally{
    signal?.removeEventListener('abort',abort);rgb=null;
@@ -78,7 +92,7 @@ class SpectralPool{
    lease.release();
   }
  }
- dispose(){for(const slot of [...this.slots])this.drop(slot);this.unreclaim();}
+ dispose(){this.closed=true;for(const slot of [...this.slots])this.drop(slot);this.unreclaim();}
 }
 export function spectralPool(scheduler,budget){
  if(!scheduler||scheduler.budget!==budget)throw new TypeError('SPAI preprocessing requires the shared scheduler and its budget');

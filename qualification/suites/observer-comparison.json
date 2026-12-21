@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-comparison",
+  "steps": [
+    {"id": "comparaison", "profile": {
+      "schema": "sherloq.observer/1",
+      "name": "interface",
+      "scenarios": ["comparison-pair"]
+    }}
+  ]
+}

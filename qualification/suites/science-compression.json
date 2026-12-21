@@ -1,0 +1,18 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-compression",
+  "steps": [
+    {"id": "compression", "useInputs": true, "profile": {
+      "schema": "sherloq.profile/1",
+      "name": "science-compression",
+      "target": "chromium",
+      "select": {
+        "nativePhotos": ["jpeg.comprint-default-1mp", "composite-default-1mp"],
+        "samples": ["lab35-camera-control"]
+      },
+      "modes": ["auto"],
+      "requirements": {"axes": ["functional", "cleanup"]},
+      "limits": {"jobsPerSession": 1}
+    }}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-files",
+  "steps": [
+    {
+      "id": "files",
+      "profile": {
+        "schema": "sherloq.observer/1",
+        "name": "interface",
+        "scenarios": ["settings-ui", "exports-ui", "session-ui"]
+      }
+    }
+  ]
+}

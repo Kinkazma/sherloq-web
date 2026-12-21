@@ -1,0 +1,24 @@
+{
+  "schema": "sherloq.profile/1",
+  "name": "analytical",
+  "target": "chromium",
+  "select": {
+    "cases": [
+      "file.digest-default-1mp", "file.hex-interior-1mp",
+      "metadata.structure-default-1mp", "metadata.exiftool-default-1mp",
+      "metadata.location-default-1mp", "metadata.thumbnail-default-1mp", "metadata.c2pa-unsigned-1mp",
+      "metadata.exiftool-no-exif-1mp", "metadata.thumbnail-no-exif-1mp", "metadata.location-no-exif-1mp",
+      "inspection.histogram-ch1-1mp", "inspection.adjust-default-1mp", "inspection.magnifier-equalize-1mp",
+      "colors.stats-ties-1mp", "colors.space-default-1mp",
+      "colors.pca-distance-0-1mp", "colors.pca-project-1-1mp", "colors.pca-crossprod-2-1mp",
+      "noise.planes-filtered-1mp", "noise.minmax-default-1mp",
+      "ela.bitrate-fractional-1mp", "ela.classic-lossless-png-1mp", "ela.classic-g20-l0-h0-1mp",
+      "pixels.defects-mask-1mp", "comparison.image-default-1mp",
+      "detail.gradient-default-1mp", "detail.gradient-sobel-1mp",
+      "jpeg.quality-default-1mp", "jpeg.multiple-single-1mp", "jpeg.multiple-default-1mp"
+    ]
+  },
+  "modes": ["cpu"],
+  "requirements": {"axes": ["functional", "scientific", "cleanup"]},
+  "limits": {"caseSeconds": 90, "stallSeconds": 75, "startupSeconds": 45, "reserveSeconds": 10}
+}

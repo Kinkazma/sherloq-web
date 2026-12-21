@@ -1,0 +1,13 @@
+{
+  "schema": "sherloq.recording-matrix/1",
+  "suite": "field-sample",
+  "draw": "same",
+  "seed": 112,
+  "cycle": 0,
+  "stations": [
+    {"name": "a", "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "target": "chromium",
+     "gpuLaunch": "enabled", "windows": ["23:00-07:00"], "timezone": "Europe/Paris"},
+    {"name": "b", "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "target": "firefox"},
+    {"name": "c", "id": "cccccccccccccccccccccccccccccccc", "target": "webkit"}
+  ]
+}

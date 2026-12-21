@@ -1,0 +1,54 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "science-pairs",
+  "steps": [
+    {
+      "id": "private-pairs",
+      "useInputs": true,
+      "profile": {
+        "schema": "sherloq.profile/1",
+        "name": "science-pairs",
+        "target": "chromium",
+        "select": {
+          "nativePhotos": [
+            "ai.generation.dda-default-1mp",
+            "ai.generation.gapl-default-1mp",
+            "ai.generation.spai-default-1mp",
+            "ai.generation.prl-default-1mp",
+            "ai.generation.community-forensics-default-1mp",
+            "ai.generation.bfree-default-1mp"
+          ],
+          "samples": [
+            "lab35-mr-01",
+            "lab35-mr-02",
+            "lab35-mr-03",
+            "lab35-mr-04",
+            "lab35-mr-05",
+            "lab35-mr-06",
+            "lab35-mr-07",
+            "lab35-mr-08",
+            "lab35-mr-09",
+            "lab35-mr-10",
+            "lab35-mr-11",
+            "lab35-mr-12"
+          ]
+        },
+        "modes": [
+          "cpu"
+        ],
+        "requirements": {
+          "axes": [
+            "functional",
+            "cleanup"
+          ]
+        },
+        "limits": {
+          "caseSeconds": 180,
+          "startupSeconds": 60,
+          "jobsPerSession": 6,
+          "reserveSeconds": 15
+        }
+      }
+    }
+  ]
+}

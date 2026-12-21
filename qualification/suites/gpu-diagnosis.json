@@ -1,0 +1,8 @@
+{
+  "schema":"sherloq.suite/1","name":"gpu-diagnosis",
+  "steps":[
+    {"id":"default","profile":"gpu-check"},
+    {"id":"enabled","profile":"gpu-enabled"},
+    {"id":"installed","profile":"gpu-check","target":"chrome"}
+  ]
+}

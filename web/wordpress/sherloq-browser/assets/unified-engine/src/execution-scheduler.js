@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {EngineError, checkAbort, requireValue} from './errors.js';
 import {BACKING_KINDS} from './resource-registry.js';
 
@@ -116,7 +116,10 @@ export class ExecutionScheduler {
         if (request.reclaiming) { index++; continue; }
         const pressure=this.blockingPressure(request);
         if(pressure){request.waitingFor='memory';request.waitingResource=pressure.kind;request.waitingDependencies=[pressure.operation];index++;continue;}
-        const freeCpu=Math.max(0,this.capacity.cpu-this.used.cpu-reservedCpu),freeGpu=Math.max(0,this.capacity.gpu-this.used.gpu-reservedGpu);
+        const target=this.liveTarget;
+        const cpuLimit=target?Math.max(target.cpu,request.minCpu):this.capacity.cpu;
+        const gpuLimit=target?Math.max(target.gpu,request.gpu):this.capacity.gpu;
+        const freeCpu=Math.max(0,cpuLimit-this.used.cpu-reservedCpu),freeGpu=Math.max(0,gpuLimit-this.used.gpu-reservedGpu);
         const needsGpu=request.gpu>freeGpu,needsCpu=request.minCpu>freeCpu;
         if(needsGpu||needsCpu){
           this.markQueued(request,needsGpu?'gpu':'cpu');

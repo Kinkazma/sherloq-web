@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.suite/1",
+  "name": "pilot",
+  "steps": [
+    {"id":"core","profile":"smoke"},
+    {"id":"batch","profile":"batch","after":["core"]},
+    {"id":"analytical","profile":"analytical","after":["core"]},
+    {"id":"interaction","profile":"interaction"},
+    {"id":"accelerator","profile":"paired"}
+  ]
+}

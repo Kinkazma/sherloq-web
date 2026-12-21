@@ -1,0 +1,12 @@
+{
+  "schema":"sherloq.suite/1","name":"science-neural",
+  "steps":[
+    {"id":"pair","useInputs":true,"profile":{
+      "schema":"sherloq.profile/1","name":"science-neural","target":"chromium",
+      "select":{"nativePhotos":["m2.rita-default-1mp","m2.catnet-default-1mp"],
+        "samples":["lab35-camera-control","lab35-camera-translate","lab35-camera-small"]},
+      "modes":["auto"],"requirements":{"axes":["functional","cleanup"]},
+      "limits":{"caseSeconds":180,"startupSeconds":60,"jobsPerSession":3,"reserveSeconds":15}
+    }}
+  ]
+}

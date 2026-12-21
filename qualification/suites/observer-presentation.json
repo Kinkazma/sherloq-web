@@ -1,0 +1,11 @@
+{
+  "schema": "sherloq.observers/1",
+  "name": "observer-presentation",
+  "steps": [
+    {"id": "controls", "profile": {
+      "schema": "sherloq.observer/1",
+      "name": "interface",
+      "scenarios": ["pca-layout", "ela-radicalisation"]
+    }}
+  ]
+}

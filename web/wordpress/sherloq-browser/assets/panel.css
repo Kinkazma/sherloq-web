@@ -10,7 +10,7 @@
 .embedded-panel #inspector{position:absolute;right:8px;top:8px;bottom:8px;width:280px;max-width:90%;z-index:8;box-shadow:0 4px 15px #0005;border:1px solid var(--line)}
 .embedded-panel #inspector>.dock-title,.embedded-panel #inspector section:not(:first-of-type){display:none}.embedded-panel #inspector section{padding:9px}
 .embedded-panel .image-area{position:relative}
-.panel-actions{display:flex;gap:5px;align-items:center;padding:3px 7px}.panel-actions button{font-size:11px;min-height:25px}
+.panel-actions{display:flex;gap:5px;align-items:center;padding:3px 7px}.panel-actions button{font-size:calc(11px * var(--sherloq-text-scale, 1));min-height:25px}
 .embedded-panel .parameter-bar .panel-actions{padding:0}
 .embedded-panel.original-mode #tool-controls,.embedded-panel.original-mode #analysis-controls,.embedded-panel.original-mode #composite-controls,.embedded-panel.original-mode #automatic-controls{display:none!important}
 .embedded-panel #energy-presentation{padding:3px 8px}
@@ -28,9 +28,9 @@
 .embedded-panel .preset-bar{border:0;padding:0;margin-left:auto;background:transparent}
 .embedded-panel .preset-bar>.toolbar-spacer{display:none}
 .embedded-panel #analysis-controls .badge{display:none}
-.embedded-panel .ela-mode{padding:0;border:0;flex:none}.ela-tabs{display:flex;gap:0}.ela-tabs button{border-radius:0;font-size:11px;padding:4px 7px}.ela-tabs button:first-child{border-radius:4px 0 0 4px}.ela-tabs button:last-child{border-radius:0 4px 4px 0}.ela-tabs button[aria-selected=true]{background:var(--selected);box-shadow:inset 0 -2px var(--accent)}
+.embedded-panel .ela-mode{padding:0;border:0;flex:none}.ela-tabs{display:flex;gap:0}.ela-tabs button{border-radius:0;font-size:calc(11px * var(--sherloq-text-scale, 1));padding:4px 7px}.ela-tabs button:first-child{border-radius:4px 0 0 4px}.ela-tabs button:last-child{border-radius:0 4px 4px 0}.ela-tabs button[aria-selected=true]{background:var(--selected);box-shadow:inset 0 -2px var(--accent)}
 .embedded-panel #energy-controls{display:contents}
-.embedded-panel .energy-four{display:contents}.embedded-panel .energy-four>label{display:flex;align-items:center;gap:4px;font-size:11px}.embedded-panel .energy-four output{display:none}.embedded-panel .energy-pair input[type=range]{width:65px}.embedded-panel .energy-pair input[type=number]{width:48px}
+.embedded-panel .energy-four{display:contents}.embedded-panel .energy-four>label{display:flex;align-items:center;gap:4px;font-size:calc(11px * var(--sherloq-text-scale, 1))}.embedded-panel .energy-four output{display:none}.embedded-panel .energy-pair input[type=range]{width:65px}.embedded-panel .energy-pair input[type=number]{width:48px}
 .embedded-panel #energy-presentation{padding:0}.embedded-panel .automatic-progress{padding:3px 0;border:0;margin-left:auto}.embedded-panel .automatic-progress[open]{flex-basis:100%;max-height:10rem}
 .embedded-panel #composite-controls{flex:none}.embedded-panel #composite-controls .parameter-bar{padding:5px 7px}.embedded-panel #composite-detail:empty{display:none}
 .embedded-panel #window-desk{min-height:0}.embedded-panel #viewport{cursor:default;touch-action:auto}.embedded-panel #canvas{touch-action:none;cursor:grab}
@@ -46,7 +46,7 @@
 .embedded-panel #task-zones[aria-pressed=true]{background:var(--selected);box-shadow:inset 0 0 0 1px var(--accent)}
 .embedded-panel #viewport.drawing,.embedded-panel #viewport.drawing #canvas{cursor:crosshair}
 .embedded-panel .sparse-filters{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;flex-basis:100%;order:2;padding:0;border:0;background:transparent}
-.embedded-panel .sparse-filters label{display:inline-flex;align-items:center;gap:4px;font-size:11px;margin:0}
+.embedded-panel .sparse-filters label{display:inline-flex;align-items:center;gap:4px;font-size:calc(11px * var(--sherloq-text-scale, 1));margin:0}
 .embedded-panel .sparse-filters input[type=number]{width:64px}
 .embedded-panel #sparse-biomes-only[aria-pressed=true]{background:var(--selected);box-shadow:inset 0 0 0 1px var(--accent)}
 .embedded-panel .highlight-new-features option[data-new-feature],.embedded-panel.highlight-new-features option[data-new-feature]{background:color-mix(in srgb,var(--novelty-color) 20%,var(--panel));color:var(--ink)}
@@ -67,7 +67,7 @@
 .embedded-panel #energy-biome-controls{flex-basis:100%;width:100%}
 .embedded-panel .energy-biome-grid{padding:0;gap:8px}
 .embedded-panel .energy-biome-grid .energy-four{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
-.embedded-panel .energy-biome-grid .energy-four>label{display:grid;grid-template-columns:108px minmax(0,1fr);align-items:center;gap:5px;font-size:11px}
+.embedded-panel .energy-biome-grid .energy-four>label{display:grid;grid-template-columns:108px minmax(0,1fr);align-items:center;gap:5px;font-size:calc(11px * var(--sherloq-text-scale, 1))}
 .embedded-panel .energy-biome-grid .energy-pair input[type=range]{width:100%!important;min-width:0;flex:1;margin:0}
 .embedded-panel #energy-biome-toolbar{margin:3px 0 0;padding:0}
 .embedded-panel #energy-biome-toolbar>button,.embedded-panel #energy-biome-toolbar select{min-height:25px;padding:3px 6px}
@@ -82,6 +82,59 @@
 /* Source-region commands stay with the current tool, never in a second sidebar. */
 .panel-actions .individual-region-inline{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;flex-wrap:wrap}
 .panel-actions .individual-region-inline[hidden]{display:none!important}
-.individual-region-inline .detection-text-option{padding:0;font-size:11px}
+.individual-region-inline .detection-text-option{padding:0;font-size:calc(11px * var(--sherloq-text-scale, 1))}
 .individual-region-inline .individual-region-history{display:inline-flex;gap:4px}
 .individual-region-inline .individual-region-history[hidden]{display:none!important}
+
+:host([data-large-text]) .embedded-panel :is(#analysis-controls, #tool-controls, #automatic-controls, .tool-fields, .tool-attachments) label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:host([data-large-text]) .embedded-panel :is(button, select, input, textarea, .tool-actions, .parameter-bar) {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+}
+
+:host([data-large-text]) .embedded-panel .tool-fields input[type="number"] {
+  inline-size: min(6em, 100%);
+}
+
+:host([data-large-text]) .embedded-panel :is(.tool-fields, .tool-attachments) select {
+  width: auto;
+  max-width: min(25em, 100%);
+}
+
+:host([data-large-text]) .embedded-panel :is(.ela-tabs, .preset-bar, .pca-plot-controls) {
+  flex-wrap: wrap;
+}
+
+:host([data-large-text]) .embedded-panel .tool-method-warning {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: 30px;
+}
+
+:host([data-large-text]) .embedded-panel .tool-method-warning > span {
+  display: block;
+  max-height: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+:host([data-large-text]) .embedded-panel .local-histogram-controls select {
+  max-inline-size: 100%;
+}
+
+:host([data-large-text]) .embedded-panel :is(.local-histogram-body, .local-histogram-details) {
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+:host([data-large-text]) .embedded-panel #tool-controls.sparse-clone-controls {
+  max-height: 52%;
+  overflow: auto;
+}
