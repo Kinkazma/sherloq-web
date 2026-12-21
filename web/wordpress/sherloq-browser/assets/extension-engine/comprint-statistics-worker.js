@@ -30,6 +30,9 @@ self.onmessage=async({data})=>{
   for(const key of keys){python.globals.set('output_key',key);const d=python.runPython('list(outputs[output_key].shape)'),dims=d.toJs();d.destroy();const v=python.runPython('np.ascontiguousarray(outputs[output_key]).ravel()');try{const values=v.toJs().slice();outputs[key]={data:values,dims};transfers.push(values.buffer);}finally{v.destroy();}}
   python.runPython('import json');const metadata=JSON.parse(python.runPython('json.dumps(metadata,allow_nan=False)'));
   metadata.runtime={pyodide:'0.26.4',role:data.role,heapBytes:python._module.HEAPU8.buffer.byteLength,maximumHeapBytes:data.heapBytes,maximumEnforced:true,pythonInstalledOnUserComputer:false,remoteInference:false};metadata.operation=operation;metadata.workerSeconds=(performance.now()-start)/1000;metadata.runtimeLoadSeconds=loadSeconds;
+  if(data.role==='main'&&operation==='fit_retained_chunked'){
+   python.runPython("STATE.clear()");
+  }
   self.postMessage({id,outputs,metadata},transfers);
   if(operation==='release_state')self.close();
  }catch(error){self.postMessage({id,error:{code:'COMPRINT_STATISTICS',message:String(error.message??error),operation}});}

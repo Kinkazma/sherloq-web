@@ -24,15 +24,32 @@ export function getD2prlParameterLease(view){
  const entry=parameters.get(view);return entry?live(view,entry):null;
 }
 
+// Checkpoints follow indices 0, 8192, ... including the boundary value.
+// Read the live length even for a short tail or a resized/detached view.
+function completeFiniteBlock(view,words,begin,end,message){
+ if(words){
+  // IEEE 754 binary32. Adding one to the unsigned exponent overflows into
+  // bit 31 exactly for exponent 255 (all NaNs and both infinities).
+  const stop=Math.min(end,words.length);
+  let overflow=0;
+  for(let i=begin;i<stop;i++)overflow|=(words[i]&0x7f800000)+0x00800000;
+  if(overflow<0)requireValue(false,message);
+  return stop===end;
+ }
+ for(let i=begin;i<end;i++){
+  if(!(i<view.length))return false;
+  if(!Number.isFinite(view[i]))requireValue(false,message);
+ }
+ return true;
+}
 async function scan(view,{signal,message,checkpoint,entry}){
  checkAbort(signal);if(entry)live(view,entry);let stamp=performance.now();
- for(let i=0;i<view.length;i++){
-  requireValue(Number.isFinite(view[i]),message);
-  if((i&8191)===0){
+ const words=view.length>=8192 && view.buffer instanceof ArrayBuffer && !view.buffer.resizable
+  ?new Uint32Array(view.buffer,view.byteOffset,view.length):null;
+ for(let begin=0,end=1;completeFiniteBlock(view,words,begin,end,message);begin=end,end+=8192){
    checkAbort(signal);if(entry)live(view,entry);
    if(checkpoint){const pending=checkpoint();if(pending?.then)await pending;}
    else if(performance.now()-stamp>=8){await controlCheckpoint(signal);stamp=performance.now();}
-  }
  }
  checkAbort(signal);if(entry)live(view,entry);
 }

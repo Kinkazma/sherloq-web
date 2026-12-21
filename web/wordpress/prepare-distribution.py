@@ -50,6 +50,28 @@ def put(path, data):
     path.write_bytes(data)
 
 
+def model_metadata(name):
+    return name == 'unified-engine/package.json' or (
+        name.startswith(('trufor-mini2p/', 'trufor-product/', 'trufor-v3/'))
+        and name.endswith('.json'))
+
+
+def stage_model_checks(output, overlay, revision):
+    """Keep the reviewed offline checks alongside the model source descriptors."""
+    if not getattr(overlay, 'snapshot', False) or 'trufor-product/integration.json' not in overlay.files:
+        return
+    records = {row['file']: row for row in overlay.receipt['canonicalFiles']}
+    repository = ROOT.parents[1]
+    for script in ('check-trufor-identities.py', 'check-model-descriptors.py', 'trufor_composition.py',
+                   'tests/test_model_descriptors.py', 'tests/test_trufor_identities.py'):
+        name = 'web/scripts/' + script
+        data = (subprocess.check_output(['git', 'show', revision + ':./' + name], cwd=repository)
+                if revision else (repository / name).read_bytes())
+        if digest(data) != records[name]['sha256']:
+            raise ValueError('Model checker differs from reviewed source: ' + name)
+        put(output / 'public' / name, data)
+
+
 def reviewed_publication_metadata(root, manifest, overlay):
     """Keep reviewed receipt identities when re-exporting an assembled runtime.
 
@@ -133,7 +155,7 @@ def pack(output, source_revision=None, local_only=None, resource_policy=None):
             put(output / 'public/web/wordpress/sherloq-browser' / name, adapted if adapted is not None else source.read_bytes())
         # Readable runtime source and notices accompany the exact executable
         # resources. They are not fetched at startup simply because published.
-        if not restricted and (source.suffix.lower() in {'.js', '.mjs', '.c', '.cc', '.cpp', '.h', '.hpp', '.py', '.sh', '.md', '.wgsl'} or any(x in source.name.lower() for x in ['license', 'notice', 'copyright'])):
+        if not restricted and (model_metadata(relative) or source.suffix.lower() in {'.js', '.mjs', '.c', '.cc', '.cpp', '.h', '.hpp', '.py', '.sh', '.md', '.wgsl'} or any(x in source.name.lower() for x in ['license', 'notice', 'copyright'])):
             put(output / 'public/web/runtime-sources' / relative, adapted if adapted is not None else source.read_bytes())
     for name, record in runtime_overlay.extra_resources.items():
         if name in manifest['files']:
@@ -194,6 +216,7 @@ def pack(output, source_revision=None, local_only=None, resource_policy=None):
             slot = str(Path(runtime['destination']).relative_to('sherloq-browser/assets'))
             runtime['files'] = {name: manifest['files'][slot + '/' + name]['sha256'] for name in runtime['files']}
         delivered_lock_bytes = encode(delivered)
+    stage_model_checks(output, runtime_overlay, source_revision)
     put(output / 'manifest-template.json', manifest_bytes)
     put(resource / 'manifest-template.json', manifest_bytes)
     # Source and executable metadata keep their distinct reviewed identities.
@@ -269,6 +292,13 @@ def write_bootstrap_archive(archive, plugin, names):
                     shutil.copyfileobj(stream, destination)
 
 
+def check_finalized(plugin, origin):
+    overlay = _delivery.qualified_runtime_overlay(ROOT)
+    if not getattr(overlay, 'snapshot', False):
+        raise ValueError('Final verification requires a reviewed source snapshot')
+    return overlay.verify_finalized(plugin, origin, delivery_bytes, encode)
+
+
 def finalize(output, origin, *, offline=False, local_test=False, private_overlay=None):
     if not offline:
         github = re.fullmatch(r'https://raw\.githubusercontent\.com/[^/]+/[^/]+/[a-f0-9]{40}/(?:[\w.-]+/)*', origin or '')
@@ -336,6 +366,8 @@ def finalize(output, origin, *, offline=False, local_test=False, private_overlay
             f.write("\nrequire_once __DIR__ . '/private/report.php';\n")
         app = plugin / 'assets/app.html'
         app.write_text(app.read_text().replace('</body>', '<script type="module" src="private-report.js?v=' + version + '"></script></body>'))
+    if (ROOT / 'runtime-patches/current-snapshot.json').is_file() or 'trufor-product/integration.json' in manifest['files']:
+        check_finalized(plugin, manifest['remoteBase'])
     names = sorted(p for p in plugin.rglob('*') if p.is_file())
     size = sum(p.stat().st_size for p in names)
     archive = output / 'private' / ('sherloq-browser-' + version + ('-offline' if offline else '-github') + '.zip')
@@ -361,6 +393,7 @@ if __name__ == '__main__':
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--private-overlay', type=Path, help='Private site integration; included only in the private installer')
     p.add_argument('--finalize', action='store_true', help='Use already packed resources')
+    p.add_argument('--verify-final', action='store_true', help='Check existing private/sherloq-browser without writing')
     p.add_argument('--origin', help='Immutable GitHub raw URL ending with /web-assets/')
     p.add_argument('--offline', action='store_true', help='Private candidate; requires importing resources before analysis')
     p.add_argument('--local-test', action='store_true', help='Allow localhost fixture origin; never distribute this artifact')
@@ -370,6 +403,12 @@ if __name__ == '__main__':
     p.add_argument('--local-only-manifest', type=Path, help='JSON list (or files list) of restricted paths: retain identities for local import without publishing payloads')
     p.add_argument('--resource-policy', type=Path, help='Reviewed sherloq.resource-policy/1 metadata for local-only files absent from physical runtime slots')
     a = p.parse_args()
+    if a.verify_final:
+        if a.finalize or a.private_overlay or a.engine_source or bool(a.origin) == a.offline:
+            p.error('--verify-final requires either --offline or --origin and no build operation')
+        identity = check_finalized(a.output / 'private/sherloq-browser', a.origin)
+        print(json.dumps({'manifest': identity, 'verified': True}))
+        raise SystemExit(0)
     local_only = None
     if a.local_only_manifest:
         local_only = json.loads(a.local_only_manifest.read_text())

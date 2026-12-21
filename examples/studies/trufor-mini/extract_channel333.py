@@ -5,6 +5,9 @@ Run with --help for explicit input/output paths. Does not modify the model.
 """
 import argparse
 import hashlib
+from io import BytesIO
+import os
+import stat
 import json
 from pathlib import Path
 import sys
@@ -71,8 +74,15 @@ def main():
         raise FileExistsError('Choose a new output path')
     if args.output.suffix != '.npz':
         raise ValueError('--output must end in .npz')
-    with args.weights.open('rb') as stream:
-        sha = hashlib.file_digest(stream, 'sha256').hexdigest()
+    def open_weight(path, flags):
+        return os.open(path, flags | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0))
+
+    with open(args.weights, 'rb', opener=open_weight) as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size != 275_168_069:
+            raise ValueError('Expected the original study checkpoint')
+        data = stream.read(info.st_size + 1)
+    sha = hashlib.sha256(data).hexdigest()
     if sha != EXPECTED_SHA256:
         raise ValueError('Checkpoint SHA256 differs from the original study model')
     sys.path.insert(0, str(args.src.resolve()))
@@ -83,7 +93,9 @@ def main():
     cfg.MODEL.PRETRAINED = ''
     cfg.freeze()
     model = myEncoderDecoder(cfg=cfg)
-    checkpoint = torch.load(args.weights, map_location='cpu', weights_only=True)
+    with BytesIO(data) as snapshot:
+        checkpoint = torch.load(snapshot, map_location='cpu', weights_only=True)
+    del data
     model.load_state_dict(checkpoint['state_dict'], strict=True)
     del checkpoint
     with Image.open(args.image) as image:

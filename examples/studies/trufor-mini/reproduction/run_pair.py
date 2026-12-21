@@ -52,7 +52,11 @@ def tensor_fingerprint(state):
     return h.hexdigest()
 
 
-def read_models(original_path, mini_path, threads):
+def read_models(original_path, mini_path, threads, *, trusted_original_sha256=None, trusted_mini_sha256=None):
+    if __package__:
+        from .verified_weights import MINI, ORIGINAL, load_verified
+    else:
+        from verified_weights import MINI, ORIGINAL, load_verified
     import functools
     import torch
     from torch import nn
@@ -68,8 +72,9 @@ def read_models(original_path, mini_path, threads):
         pass
     spec_path = HERE/'reconstruction/mini-spec.json'
     spec = json.loads(spec_path.read_text()) if spec_path.is_file() else None
-    original_hash = digest(original_path)
-    original_bundle = torch.load(original_path, map_location='cpu', weights_only=True)
+    if spec is None and (trusted_original_sha256 is not None or trusted_mini_sha256 is not None):
+        raise ValueError('Alternate serializations also require the frozen tensor specification')
+    original_bundle, original_hash = load_verified(original_path, ORIGINAL, trusted_sha256=trusted_original_sha256)
     original_state = original_bundle['state_dict']
     original_state_hash = tensor_fingerprint(original_state)
     if original_hash != ORIGINAL_SHA256:
@@ -86,8 +91,7 @@ def read_models(original_path, mini_path, threads):
     original = original.float().eval().requires_grad_(False)
     del original_bundle, original_state
 
-    mini_hash = digest(mini_path)
-    bundle = torch.load(mini_path, map_location='cpu', weights_only=True)
+    bundle, mini_hash = load_verified(mini_path, MINI, trusted_sha256=trusted_mini_sha256)
     mini_state_hash = tensor_fingerprint(bundle['state'])
     if spec is not None:
         if mini_state_hash != spec['mini_state_sha256']:
@@ -232,6 +236,8 @@ def parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--original-weights', type=Path, required=True)
     p.add_argument('--mini-weights', type=Path, required=True)
+    p.add_argument('--trusted-original-sha256', help='Only for an independently authenticated serialization')
+    p.add_argument('--trusted-mini-sha256', help='Only for an independently authenticated serialization')
     p.add_argument('--data-root', type=Path, required=True, help='Root directory for the corpus-relative paths in the manifest')
     p.add_argument('--manifest', type=Path, default=HERE/'cases.json')
     p.add_argument('--output', type=Path, required=True, help='New directory for results.jsonl and run metadata')
@@ -267,7 +273,9 @@ def main():
         cases = cases[:args.limit]
     if not cases:
         p.error('No selected cases')
-    original, mini, identity = read_models(args.original_weights, args.mini_weights, args.threads)
+    original, mini, identity = read_models(args.original_weights, args.mini_weights, args.threads,
+                                            trusted_original_sha256=args.trusted_original_sha256,
+                                            trusted_mini_sha256=args.trusted_mini_sha256)
     import torch
     import numpy as np
     args.output.mkdir(parents=True, exist_ok=False)

@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.35.0";
+import "../../runtime-context.js?v=0.35.1";
 import {sourceRegionDomainShape} from './source-region-capabilities.js';
 import{neuralWindowBridgeAvailable}from'./neural-window-engine-link.js';
 import{sparseCopyParams,SPARSE_COPY_ALGORITHMS}from'./sparse-copy.js';

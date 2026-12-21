@@ -38,11 +38,11 @@ def immutable(value,directory=False):
     return value
 
 
-def reviewed_runtime_increment(manifest):
+def reviewed_runtime_increment(manifest, *, snapshot=None):
     """Compose reviewed layers without rewriting their predecessor receipts."""
     if (ROOT/'runtime-patches/current-snapshot.json').is_file():
-        overlay=runtime_delivery.qualified_runtime_overlay(ROOT)
-        if not all(manifest['files'].get(name)==record['after'] for name,record in overlay.files.items()):
+        overlay=snapshot if snapshot is not None else runtime_delivery.qualified_runtime_overlay(ROOT)
+        if dict(manifest, remoteBase=None) != overlay.manifest or 'remoteBase' not in manifest:
             raise ValueError('Staged inventory differs from the complete runtime snapshot')
         return {},{},None
     path=ROOT/'runtime-patches/batch-scientific-regions-20261013.json'
@@ -90,7 +90,10 @@ def stage(args):
     destination=args.output/'local'/args.version
     if destination.exists(): raise ValueError('Use a fresh output directory; a staged inventory is immutable')
     plugin=destination/'sherloq-browser'; assets=plugin/'assets'
-    changes,payloads,increment=reviewed_runtime_increment(manifest)
+    snapshot = None
+    if (ROOT / 'runtime-patches/current-snapshot.json').is_file():
+        snapshot = runtime_delivery.qualified_runtime_overlay(ROOT)
+    changes,payloads,increment=reviewed_runtime_increment(manifest,snapshot=snapshot)
     for sha,data in payloads.items():
         put(args.output/'resource-overlay/web-assets/chunks'/(sha+'.bin'),data)
     for name in args.runtime_override:
@@ -140,6 +143,9 @@ def stage(args):
     shell=offline.write_shell(plugin,manifest,identity,args.version)
     # Inventory metadata is outside its own shell graph to avoid hash cycles.
     put(assets/'__manifest.json',manifest_bytes)
+    if snapshot is not None:
+        snapshot.verify_model_clients(assets, args.version, delivery_bytes,
+                                      overrides=manifest if changes else None)
     put(destination/'manifest.json',manifest_bytes)
     put(destination/'features.json',encode(catalogue))
     put(destination/'offline-shell.json',(assets/'offline-shell.json').read_bytes())

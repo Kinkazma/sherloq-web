@@ -4,7 +4,6 @@ Requires the original TruFor source/config and original checkpoint.
 Run with --help for explicit input/output paths. Does not modify the model.
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -66,15 +65,15 @@ def main():
     parser.add_argument('--image', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True, help='New output .npz file')
     parser.add_argument('--device', choices=['cpu', 'cuda', 'mps'], default='cpu')
+    parser.add_argument('--trusted-original-sha256', help='Only for an independently authenticated serialization')
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError('Choose a new output path')
     if args.output.suffix != '.npz':
         raise ValueError('--output must end in .npz')
-    with args.weights.open('rb') as stream:
-        sha = hashlib.file_digest(stream, 'sha256').hexdigest()
     from rebuild_mini import load_original_state
-    original_state = load_original_state(args.weights)
+    original_state = load_original_state(args.weights, trusted_sha256=args.trusted_original_sha256)
+    sha = args.trusted_original_sha256 or EXPECTED_SHA256
     sys.path.insert(0, str(args.src.resolve()))
     from config import _C
     from models.cmx.builder_np_conf import myEncoderDecoder

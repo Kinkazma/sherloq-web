@@ -1,0 +1,39 @@
+{
+  "decoding": "Published TIFF scheduling retained for all three operations; study cooperative-decoder times are not transplanted.",
+  "engine": {
+    "evidence": "Extracted from the served unified-engine/package.json and checked against publication SOURCE-IDENTITY.json; M2 ready has no version field.",
+    "packageSha256": "e445645385b31fae0528159749447ad1f83247d2835c90dd4e8c8ef0a56894d9",
+    "publicationIdentitySha256": "218f2732440c3876003413eb30bc89ffad4848da64d5339ed3c24da02ccbfdf9",
+    "shellVersion": "0.35.1",
+    "sourceRevision": "0d548faa1542699207981548bc8f04266f700a2e",
+    "version": "0.37.0-methods.1"
+  },
+  "models": {
+    "m2.trufor-mini2p": {
+      "backend": null,
+      "baseCodeSha256": "7440aff0892a75544089cd41e57e235a9440a99be071aaa3a0fa40161f747e67",
+      "codeIdentity": "9ec78204d4bfdc3aca0f5d2063e48c203f96d38a0e5f2ea2a2c7b4ee06ef98f6",
+      "graphSha256": "3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733",
+      "guardProfile": "v1",
+      "productEntrySha256": "ba17521ddc6650cd18e0a487ba85ebe71b44efe70eefde3502f2f5c0f0ec97f0",
+      "qualifiedTransportSha256": "515fc27a8d6bfd2fb39cf2ca105b506879140bde373c1c035af0e2d2f0c08ea0",
+      "transportSha256": "9ee49f6a3e1e9e326272ac51a7d954d58b102e54dae609b288c85d851c5068f5",
+      "workspaceClientSha256": "d5a591637642dbda907e659361345d56efbb3ff1e9f1ad6c62b5095e26ce7bd0"
+    },
+    "m2.trufor-v3": {
+      "backend": null,
+      "baseCodeSha256": "a5d692c7c5e832f0c9aff9e0e4512e3ce7e8ca2af4c15e7c5cc63f9734ca75b8",
+      "codeIdentity": "080e1c418f4a074e5283a9223ca75db2872068d0aa029fa952c6bd679b26f712",
+      "graphSha256": "078016b5d6efeae0eb5dd0a5e2d63513eab2ff340ba9c8f62823e081c9f85bc1",
+      "guardProfile": "v2",
+      "productEntrySha256": "ba17521ddc6650cd18e0a487ba85ebe71b44efe70eefde3502f2f5c0f0ec97f0",
+      "qualifiedTransportSha256": "7e69a90c74bb0dcaacc444b7b3020ab5bc5b373bd4f06416354370b4aef6c19c",
+      "transportSha256": "6aa8a2d075d77419e0dbddd880520c28f74aee3db2f1e6f40c131b251f886457",
+      "workspaceClientSha256": "842f24b1a777e4094d91a89c623a4805e559f1a9f18fb0c876f03e38d6775696"
+    }
+  },
+  "original": "Original model resources retained.",
+  "schema": "sherloq.trufor-product/1",
+  "verification": "The graph and transport digests identify the selected implementation.",
+  "sha256": "dec4723dfc0e79ebb683eb55d03e03c623d31c319e3958c1969bd7131e7183c0"
+}

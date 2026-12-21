@@ -12,7 +12,7 @@ const [{toolGroups},{toolCatalog},{batchCatalog},{gpuBackendEligible,BackendMode
 
 test('Mini is distinct in the AI menu, native-map batch catalogue and backend preferences',()=>{
  const group=toolGroups.find(group=>group.items.some(tool=>tool.id==='m2.trufor'));
- assert(group.items.some(tool=>tool.id==='m2.trufor-mini'&&tool.en==='TruFor Mini'&&tool.fr==='TruFor Mini'));
+ assert(group.items.some(tool=>tool.id==='m2.trufor-mini'&&tool.en==='TruFor Mini (V1)'&&tool.fr==='TruFor Mini (V1)'));
  assert.equal(group.items.filter(tool=>tool.id==='m2.trufor').length,1);
  assert.deepEqual(toolCatalog['m2.trufor-mini'].params,{});
  const recipe=batchCatalog.find(item=>item.operation==='m2.trufor-mini');
@@ -64,6 +64,13 @@ test('Mini native contexts retain explicit missing support and exact batch map o
 
 test('Mini keeps its own remembered layer without changing the complete TruFor selection',async()=>{
  const {document,window}=parseHTML('<html><body><div id="analysis-controls"></div><div id="viewport"></div><button id="export-png"></button></body></html>');
+ // linkedom has no HTMLTableElement.rows. Only the fixture needs this DOM property.
+ const createElement=document.createElement.bind(document);
+ document.createElement=(tag,...args)=>{
+  const element=createElement(tag,...args);
+  if(tag==='table'&&!('rows' in element))Object.defineProperty(element,'rows',{get:()=>element.querySelectorAll(':scope > tr')});
+  return element;
+ };
  const savedDocument=globalThis.document,savedOption=globalThis.Option;globalThis.document=document;globalThis.Option=function(text,value){const option=document.createElement('option');option.textContent=text;option.value=value;return option;};
  Object.defineProperty(window.HTMLSelectElement.prototype,'value',{configurable:true,get(){return [...this.options].find(option=>option.hasAttribute('selected'))?.value||this.options[0]?.value||'';},set(value){for(const option of this.options)option.toggleAttribute('selected',option.value===String(value));}});
  const shown=[];let runs=0;

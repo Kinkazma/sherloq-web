@@ -4,6 +4,69 @@ import {EngineError,requireValue,checkAbort,normalizeResourceError} from '../../
 import {withD2prlActivity} from './resource-activity.js';
 import {createParameterSpill} from './parameter-spill.js';
 import {publishD2prlParameter} from './parameter-ownership.js';
+// Overlap small, pinned UNet requests with the current operation. Keep
+// acquisition, streaming, hashing and publication in their original order.
+function parameterWindow({ordered,budget,listed,known,fetchAsset,assetBaseUrl,metrics}){
+ const limit=4,chunk=256*1024,margin=128*1024**2;
+ const order=new Map(),pending=new Map();
+ const key=spec=>[spec.file,spec.sha256,spec.bytes,spec.dtype].join(':');
+ const sequence=[];
+ for(const spec of ordered)if(spec&&!order.has(key(spec))){
+  order.set(key(spec),sequence.length);sequence.push(spec);
+ }
+ let closed=false;
+ const room=()=>!budget.recovering&&!budget.isBackingUnderPressure?.('array-buffer')&&
+   budget.limit-budget.total()>=margin+limit*chunk;
+ function fill(spec,signal){
+  if(closed||signal.aborted||pending.size===limit||!room())return;
+  const index=order.get(key(spec));
+  if(index===undefined)return;
+  for(let i=index+1;i<=index+limit&&i<sequence.length;i++){
+   const next=sequence[i];
+   if(pending.has(key(next))||known(next)||!listed(next)||!Number.isSafeInteger(next.bytes)||
+      next.bytes<=0||next.bytes>chunk)continue;
+   if(pending.size===limit||signal.aborted||!room())break;
+   const control=new AbortController(),joined=AbortSignal.any([signal,control.signal]);
+   const asset=new URL(next.file,assetBaseUrl).href;
+   let release;
+   try{release=budget.reserve(chunk);}
+   catch(error){if(error.code==='MEMORY_LIMIT'||error.code==='MEMORY_ALLOCATION')break;throw error;}
+   // Always handle a rejection, even if a different node fails first.
+   const task=Promise.resolve().then(()=>fetchAsset(asset,{signal:joined}))
+     .then(response=>({response}),error=>({failed:true,error}));
+   pending.set(key(next),{task,control,release});
+   metrics.aheadStarts++;
+   metrics.aheadPeakBytes=Math.max(metrics.aheadPeakBytes,pending.size*chunk);
+  }
+ }
+ async function take(spec){
+  const item=pending.get(key(spec));
+  if(!item)return;
+  // The ordinary stream has already admitted a full chunk.
+  pending.delete(key(spec));item.release();metrics.aheadUses++;
+  const result=await item.task;
+  if(result.failed)throw result.error;
+  return result.response;
+ }
+ let draining;
+ const stop=()=>{
+  if(closed)return draining;
+  closed=true;unregister?.();
+  const items=[...pending.values()];pending.clear();
+  metrics.aheadDiscarded+=items.length;
+  for(const item of items)item.control.abort();
+  draining=Promise.all(items.map(async item=>{
+   try{
+    const {response}=await item.task;
+    if(response?.body)try{await response.body.cancel();}catch{}
+   }finally{item.release();}
+  })).then(()=>undefined);
+  return draining;
+ };
+ const unregister=budget.registerAsyncReclaimer?.(stop,{priority:1,owner:'d2prl',label:'unet-lookahead',allocationKind:'array-buffer'});
+ return {fill,take,stop,get count(){return pending.size;}};
+}
+
 const RANGE_BYTES=4*1024**2,COPY_BYTES=256*1024,HASH_WORKSPACE=1024*1024;
 // The pinned SHA256 Wasm binary declares initial=maximum=2 pages. Admission
 // additionally covers its small saved states, JS wrapper and compile workspace.
@@ -20,6 +83,8 @@ export function createParameterStore({budget,assetBaseUrl,operation=(_label,work
  requireValue(typeof spill==='boolean','Explicit parameter spill policy');
  const spillOwner=spill?createParameterSpill({budget,windowBytes:spillWindowBytes,temporarySessionFactory}):null,lifetime=new AbortController(),cleanups=new Set();
  const arena=sharedArena??createWasmTensorArena({budget}),entries=new Map(),hashers=new Set();let disposed=false,reads=0,networkBytes=0,committedBytes=0,cacheHits=0,cacheHitBytes=0,evictedEntries=0,hashInstances=0,peakNetworkChunkBytes=0;
+ let ahead;
+ const aheadMetrics={aheadStarts:0,aheadUses:0,aheadDiscarded:0,aheadPeakBytes:0};
  let storageFallbacks=0,lastStorageFallback=null,cleanupFailure,disposing;
  const cleanup=task=>{if(!task?.then)return;cleanups.add(task);task.then(()=>cleanups.delete(task),error=>{cleanupFailure??=error;cleanups.delete(task);});return task;};
  const returnHasher=entry=>{const slot=entry.hashSlot;if(!slot)return;entry.hasher=null;entry.hashSlot=null;slot.inUse=false;slot.unpin?.();slot.unpin=null;slot.backing?.setReclaimable(true);};
@@ -31,6 +96,13 @@ export function createParameterStore({budget,assetBaseUrl,operation=(_label,work
  const fallback=(phase,error,entry)=>{storageFallbacks++;lastStorageFallback={phase,asset:entry?.spec.file??null,bytes:entry?.spec.bytes??0,code:error.code??'STORAGE_IO',message:error.message};};
  const storageFailure=error=>['STORAGE_UNAVAILABLE','STORAGE_IO','STORAGE_QUOTA','STORAGE_BUSY','STORAGE_INTEGRITY'].includes(error?.code);
  const spillIdle=async({shortfallBytes,bytes,signal,reason,operation:resourceOperation}={})=>{
+  if(ahead?.count){
+   await ahead.stop();
+   if(reason!=='allocation'&&Number.isSafeInteger(bytes)){
+    shortfallBytes=Math.max(0,budget.total()+bytes-budget.limit);
+    if(!shortfallBytes)return 0;
+   }
+  }
   const requested=Math.max(1,shortfallBytes??bytes??1);if(!spillOwner||!budget.recovering&&reason!=='allocation')return evict(requested,{force:true});
   let freed=0;
   for(const entry of [...entries.values()]){
@@ -64,7 +136,8 @@ export function createParameterStore({budget,assetBaseUrl,operation=(_label,work
      resourceOperation?.setState('io');try{
       if(!reader){
        const offset=Math.min(entry.at,entry.spec.bytes-1),end=offset?Math.min(entry.spec.bytes-1,offset+RANGE_BYTES-1):entry.spec.bytes-1;
-       const response=await fetchAsset(new URL(entry.spec.file,assetBaseUrl).href,{signal,...(offset?{headers:{Range:`bytes=${offset}-${end}`}}:{})});
+       if(!offset)ahead?.fill(entry.spec,signal);
+       const response=(!offset&&ahead?await ahead.take(entry.spec):undefined)??await fetchAsset(new URL(entry.spec.file,assetBaseUrl).href,{signal,...(offset?{headers:{Range:`bytes=${offset}-${end}`}}:{})});
        if([408,425,429,500,502,503,504].includes(response.status)){await response.body?.cancel().catch(()=>{});throw new EngineError('NETWORK_TRANSIENT','Transient model HTTP failure',{details:{...details(),status:response.status}});}
        if(!response.ok||!response.body)throw new EngineError('MODEL_UNAVAILABLE','Model asset unavailable',{details:{...details(),status:response.status}});
        if(response.status===206){const range=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range')??'');if(!range||+range[1]!==offset||+range[2]!==end||+range[3]!==entry.spec.bytes){await response.body.cancel().catch(()=>{});throw new EngineError('MODEL_IDENTITY','Model response range differs',{details:details()});}skip=entry.at-offset;responseEnd=end;}
@@ -94,6 +167,12 @@ export function createParameterStore({budget,assetBaseUrl,operation=(_label,work
   }finally{clearChunk();await close();}
  }
  return{
+  openWindow(ordered,listed){
+   if(disposed||ahead||budget.limit<1024**3||typeof budget.registerAsyncReclaimer!=='function')return;
+   const known=spec=>entries.has([spec.file,spec.sha256,spec.bytes,spec.dtype].join(':'));
+   ahead=parameterWindow({ordered,budget,listed,known,fetchAsset,assetBaseUrl,metrics:aheadMetrics});
+  },
+  async closeWindow(){const current=ahead;ahead=undefined;await current?.stop();},
   async acquire(spec,{signal,retain=false}={}){
    requireValue(!disposed&&Number.isSafeInteger(spec.bytes)&&spec.bytes>0&&spec.bytes<=256*1024**2&&/^[0-9a-f]{64}$/.test(spec.sha256)&&['float32','int64','uint8'].includes(spec.dtype),'Pinned parameter identity');
    signal=signal?AbortSignal.any([signal,lifetime.signal]):lifetime.signal;
@@ -119,7 +198,7 @@ export function createParameterStore({budget,assetBaseUrl,operation=(_label,work
   // weights used by future passes. A loading or live lease remains its owner's.
   clearIncomplete(){for(const entry of [...entries.values()])if(!entry.verified&&!entry.loading)remove(entry);},
   clear(){for(const entry of [...entries.values()]){entry.retain=false;remove(entry);}},
-  snapshot(){let verifiedEntries=0,idleVerifiedEntries=0,liveLeaseCount=0,verifiedTensorBytes=0,idleVerifiedTensorBytes=0,incompleteTensorBytes=0,spilledEntries=0;for(const entry of entries.values()){liveLeaseCount+=entry.refs;if(entry.verified){verifiedEntries++;if(entry.tensor)verifiedTensorBytes+=entry.spec.bytes;if(entry.spill)spilledEntries++;if(!entry.refs&&!entry.loading){idleVerifiedEntries++;if(entry.tensor)idleVerifiedTensorBytes+=entry.spec.bytes;}}else if(entry.tensor)incompleteTensorBytes+=entry.spec.bytes;}return{entries:entries.size,reads,networkBytes,committedBytes,cacheHits,cacheHitBytes,evictedEntries,verifiedEntries,idleVerifiedEntries,liveLeaseCount,verifiedTensorBytes,idleVerifiedTensorBytes,incompleteTensorBytes,spilledEntries,storageFallbacks,lastStorageFallback,spill:spillOwner?.snapshot()??null,hashInstances,peakNetworkChunkBytes,...arena.snapshot()};},
-  dispose(){if(disposed)return disposing;disposed=true;lifetime.abort();unregister?.();unregisterAsync?.();this.clear();for(const slot of [...hashers])retireHasher(slot);if(!sharedArena)arena.dispose();const loads=[...entries.values()].map(entry=>entry.loadingDone??entry.migration).filter(Boolean),spillDisposal=spillOwner?.dispose();if(loads.length||cleanups.size||spillDisposal?.then){disposing=(async()=>{await Promise.allSettled(loads);await Promise.allSettled([...cleanups]);await spillDisposal;for(const slot of [...hashers])retireHasher(slot);if(cleanupFailure)throw cleanupFailure;})();return disposing;}if(cleanupFailure)throw cleanupFailure;}
+  snapshot(){let verifiedEntries=0,idleVerifiedEntries=0,liveLeaseCount=0,verifiedTensorBytes=0,idleVerifiedTensorBytes=0,incompleteTensorBytes=0,spilledEntries=0;for(const entry of entries.values()){liveLeaseCount+=entry.refs;if(entry.verified){verifiedEntries++;if(entry.tensor)verifiedTensorBytes+=entry.spec.bytes;if(entry.spill)spilledEntries++;if(!entry.refs&&!entry.loading){idleVerifiedEntries++;if(entry.tensor)idleVerifiedTensorBytes+=entry.spec.bytes;}}else if(entry.tensor)incompleteTensorBytes+=entry.spec.bytes;}return{...aheadMetrics,entries:entries.size,reads,networkBytes,committedBytes,cacheHits,cacheHitBytes,evictedEntries,verifiedEntries,idleVerifiedEntries,liveLeaseCount,verifiedTensorBytes,idleVerifiedTensorBytes,incompleteTensorBytes,spilledEntries,storageFallbacks,lastStorageFallback,spill:spillOwner?.snapshot()??null,hashInstances,peakNetworkChunkBytes,...arena.snapshot()};},
+  dispose(){if(disposed)return disposing;disposed=true;lifetime.abort();if(ahead)cleanup(this.closeWindow());unregister?.();unregisterAsync?.();this.clear();for(const slot of [...hashers])retireHasher(slot);if(!sharedArena)arena.dispose();const loads=[...entries.values()].map(entry=>entry.loadingDone??entry.migration).filter(Boolean),spillDisposal=spillOwner?.dispose();if(loads.length||cleanups.size||spillDisposal?.then){disposing=(async()=>{await Promise.allSettled(loads);await Promise.allSettled([...cleanups]);await spillDisposal;for(const slot of [...hashers])retireHasher(slot);if(cleanupFailure)throw cleanupFailure;})();return disposing;}if(cleanupFailure)throw cleanupFailure;}
  };
 }

@@ -179,7 +179,7 @@ function singleWithWebNoise(options) {
         retained = null;
         live = null;
         return {
-          data, provenance: {truforMini2P:{"id":"trufor-mini2p","operation":"m2.trufor-mini2p","graphSha256":"3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733","guardProfile":"v1","codeIdentity":{"schema":"sherloq.useful-work-code/1","sha256":"7440aff0892a75544089cd41e57e235a9440a99be071aaa3a0fa40161f747e67"}},originalSourceSha256: image.sha256, checkpointSha256: segments.checkpointSha256,
+          data, provenance: {truforMini2P:{"id":"trufor-mini2p","operation":"m2.trufor-mini2p","graphSha256":"3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733","guardProfile":"v1","codeIdentity":{"schema":"sherloq.useful-work-code/1","sha256":"9ec78204d4bfdc3aca0f5d2063e48c203f96d38a0e5f2ea2a2c7b4ee06ef98f6"}},originalSourceSha256: image.sha256, checkpointSha256: segments.checkpointSha256,
             sourceSurfaceIdentity: desc.id + '/' + desc.revision, noiseprintAssetSha256: noiseprint.assetSha256,
             noiseprintProgramSha256: noiseprint.programSha256,
             provider: 'actual Web Noiseprint++ and ONNX Runtime WebGPU with CPU operators permitted'},

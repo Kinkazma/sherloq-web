@@ -1,5 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
-import {getPostprocessMinimumInterval} from '../experiments/d2prl/postprocess.js';
+import "../../runtime-context.js?v=0.33.3";
+import {getPostprocessMinimumInterval,projectionAdmission,beginD2Projection} from '../experiments/d2prl/postprocess.js';
 import {D2PRL_INPUT_SIDES} from '../experiments/d2prl/input-side.js';
 import {allocateOwnedTypedArray} from './allocation.js';
 import {getExecutionScheduler} from './execution-scheduler.js';
@@ -30,7 +30,7 @@ export async function segmentedNeuralProjection({family,width,height,zones,side,
  // Keep enough room for the existing native-grid processor before selecting RAM
  // result stores. The real processor owns its reservations during execution.
  const maximumGrid=Math.max(grid,...zones.map(z=>z.rawWidth!==undefined?z.rawWidth*z.rawHeight:grid));
- const transient=(d2?512*1024**2+2*grid*12+2*grid*16:maximumGrid*(roles?29:13))+4*Math.max(width,Math.min(BLOCK,n))+16384;
+ const peers=workBytes+4*Math.max(width,Math.min(BLOCK,n))+16384;
  const identity=JSON.stringify([family,width,height,side,kind,mode,minimum,exclusions,zones.map(z=>[z.id,z.bounds,z.rawWidth??side,z.rawHeight??side]),...(scientificScope?[scientificScope.identity,scientificScope.policy]:[])]);
  requireValue(!checkpoint||checkpoint.identity===identity&&!checkpoint.disposed&&!checkpoint.retiring&&!checkpoint.complete,'Projection checkpoint identity');
  const state=checkpoint??{identity,rawSources:zones.map(z=>z.raw),stores:{},zoneMetadata:[],zone:0,plane:0,row:0,exclusion:0,exclusionRow:0,exclusionField:0,scanOffset:0,present:false,processed:null,prepared:null,metadataRetained:false,disposed:false};
@@ -56,6 +56,7 @@ export async function segmentedNeuralProjection({family,width,height,zones,side,
   });
   task.then(()=>{},()=>{if(state.retirementTask===task)state.retirementTask=null;});return task;
  };
+ let endSeries;
  const report=()=>onCheckpoint?.(state);
  async function writeRectangle(store,bytes,bytesPerPixel,x0,y0,w,h){
   if(x0===0&&w===width){await store.write(bytes,y0*width*bytesPerPixel);return;}
@@ -80,7 +81,8 @@ export async function segmentedNeuralProjection({family,width,height,zones,side,
   if(!state.metadataRetained){budget.retain(metadataBytes);state.metadataRetained=true;}
   // A resumable checkpoint may outlive eviction of its producer's grid cache.
   // Own that borrow once across attempts, rather than only during this call.
-  state.rawBorrow??=budget.reserve(borrowedBytes);report();operation?.setState('io');planning=budget.reserve(workBytes+transient);
+  if(d2)endSeries=beginD2Projection(postprocess,budget,zones.length);
+  state.rawBorrow??=budget.reserve(borrowedBytes);report();operation?.setState('io');planning=budget.reserve(peers+(d2?projectionAdmission(postprocess,budget,grid,spatial,peers):maximumGrid*(roles?29:13)));
   // Materialize real scratch before optional result banks can consume the room.
   composition=allocateOwnedTypedArray(Uint8Array,4*Math.max(width,Math.min(BLOCK,n)),{budget,reserve:b=>planning.split(b),owner:family,label:'neural-composition',operation});
   analyzed=allocateOwnedTypedArray(Uint8Array,Math.max(width,Math.min(BLOCK,n)),{budget,reserve:b=>planning.split(b),owner:family,label:'neural-analyzed',operation});
@@ -109,7 +111,7 @@ export async function segmentedNeuralProjection({family,width,height,zones,side,
   checkAbort(signal);state.complete=true;state.rawSources=[];complete=true;const answer={width,height,stores,metadata,dispose,metrics:{totalMs:performance.now()-started,projectionMs,compositionMs,postprocessMs,blocks,metadataBytes,storage:Object.fromEntries(fields.map(k=>[k,stores[k].storage])),resultBytes:fields.reduce((s,k)=>s+n*elementBytes(k),0)}};if(validateFiniteMap)finiteMapProjections.add(answer);if(state.minimumInterval)minimumIntervals.set(answer,Object.freeze([...state.minimumInterval]));return answer;
  }catch(error){const failure=normalizeResourceError(error);hasPrimary=true;primary=failure;keep=!!onCheckpoint&&!!state.rawBorrow&&isResumableResourceError(failure)&&!signal?.aborted;if(keep)report();throw failure;}finally{
   await retireCompositeOwners([
-   ()=>composition?.release(),()=>analyzed?.release(),()=>planning?.(),()=>working?.(),()=>operation?.release(),
+   endSeries,()=>composition?.release(),()=>analyzed?.release(),()=>planning?.(),()=>working?.(),()=>operation?.release(),
    complete?()=>{state.rawBorrow?.();state.rawBorrow=null;}:undefined,
    !complete&&!keep?dispose:undefined
   ],hasPrimary?{primary}:{});

@@ -17,6 +17,32 @@ python verify_statistics.py --result reproduced-results.json
 
 ## Reconstruct the exact Mini model
 
+Use a fresh Python 3.11 environment with this directory’s requirements.
+Install Torch and torchvision together. The previous torchvision 0.23.0
+requires Torch 2.8.0. The dependency pins for new runs do not change the
+historical study environment or its recorded measurements.
+
+### Verifying weight files
+
+The loaders check a whole-file SHA-256 before deserialization and give
+PyTorch the verified bytes using `weights_only=True` on CPU. The study
+paths then check the tensor state, Mini architecture and channel selection.
+A canonical tensor digest and a whole-file digest serve different purposes.
+
+For the known study files and recognized reconstruction output, the commands
+below need no extra arguments. A different serialization requires an
+independently trusted whole-file digest (64 lowercase hexadecimal digits).
+For the original use `--trusted-original-sha256` when rebuilding. For a Mini
+produced by your own verified rebuild, keep the `file_sha256` reported by
+the writer and pass it to `run_pair.py` as `--trusted-mini-sha256`. Do not
+derive trust from a file being checked or an accompanying checksum from
+the same unverified source. Only run the code and configuration from a
+trusted source. The direct `CompactTruFor.save(path)` helper also returns
+a digest for `CompactTruFor.load(path, device='cpu', trusted_sha256=digest)`.
+An explicit digest cannot bypass the study tensor checks.
+
+### Reconstruction commands
+
 Use the dependencies pinned in `requirements.txt` for source execution. Obtain the original TruFor weights from the [authors’ project](https://github.com/grip-unina/TruFor), then provide their local filename explicitly. The original tensor state must have this canonical SHA256:
 
 ```text
@@ -27,7 +53,11 @@ Use the dependencies pinned in `requirements.txt` for source execution. Obtain t
 python rebuild_mini.py --original-weights original-trufor.pt --output work/mini-rebuilt.pt
 ```
 
-The original study file SHA256 is recorded in `model-specification.json`. A differently serialized file is accepted only if its named tensor content has the same canonical fingerprint.
+The study file identities are recorded in `model-specification.json` and pinned
+in `verified_weights.py`. Use `--trusted-original-sha256` on `run_pair.py` and
+the bundled `extract_channel333.py` for a verified alternate original. Run
+`python -m unittest -q test_verified_weights` here to check the file handling
+without a dataset or pretrained weights.
 
 The reconstruction recipe in `reconstruction/mini-spec.json` copies or casts 769 tensors from original TruFor and restores 56 frozen derived tensors from `derived-tensors.npz`. Every one of the 825 reconstructed tensors was checked for exact equality with the Mini checkpoint used in the study. Derived tensors are supplied directly to avoid variation in their matrix calculations across libraries. The rebuilt tensor-state SHA256 is:
 

@@ -13,6 +13,32 @@ them with a different model license.
 
 ## Reconstruction
 
+Use a fresh Python 3.11 environment with this directory’s requirements.
+Install Torch and torchvision together. The previous torchvision 0.23.0
+requires Torch 2.8.0. The dependency pins for new runs do not change the
+historical study environment or its recorded measurements.
+
+### Verifying weight files
+
+The loaders check a whole-file SHA-256 before deserialization and give
+PyTorch the verified bytes using `weights_only=True` on CPU. The study
+paths then check the tensor state, Mini architecture and channel selection.
+A canonical tensor digest and a whole-file digest serve different purposes.
+
+For the known study files and recognized reconstruction output, the commands
+below need no extra arguments. A different serialization requires an
+independently trusted whole-file digest (64 lowercase hexadecimal digits).
+For the original use `--trusted-original-sha256` when rebuilding. For a Mini
+produced by your own verified rebuild, keep the `file_sha256` reported by
+the writer and pass it to `export-trufor-mini.py` as `--trusted-mini-sha256`. Do not
+derive trust from a file being checked or an accompanying checksum from
+the same unverified source. Only run the code and configuration from a
+trusted source. The direct `CompactTruFor.save(path)` helper also returns
+a digest for `CompactTruFor.load(path, device='cpu', trusted_sha256=digest)`.
+An explicit digest cannot bypass the study tensor checks.
+
+### Reconstruction commands
+
 Run these commands from the SHERLOQ source root. Obtain the original TruFor
 checkpoint separately from its authors and pass its file path explicitly.
 
@@ -54,9 +80,11 @@ python web/engine-source/scripts/export-trufor-mini.py \
 
 The exporter checks the Mini tensor-state identity, configuration and retained
 channel selection before exporting and validating the ONNX graphs. Its manifest
-records each graph's size and SHA-256. The supplied requirements record the
-versions used for source execution and ONNX export; they are build dependencies,
-not dependencies installed in the user's browser.
+records each graph's size and SHA-256. The supplied requirements apply only
+to offline execution and ONNX export. A new exporter version can change the
+ONNX producer metadata and file digests even when operators and parameters
+are identical. Keep the manifest paired with its own graphs. These tools
+are separate from the runtime in the user's browser.
 
 The export then composes existing operators with
 `compose-mini-message-mlp.py`, `compose-mini-query-mlp.py` and
@@ -98,6 +126,7 @@ commands, source transport and the subsequent public inventory/build steps.
 - `rebuild_mini.py`: exact state reconstruction and fingerprint checks.
 - `reconstruction/mini-spec.json`: frozen configuration and tensor recipes.
 - `reconstruction/derived-tensors.npz`: compact archive of derived coefficients.
+- `verified_weights.py` provides the checked checkpoint reader and writer.
 - `compact.py` and `trufor_src/`: model definitions used by the exporter.
 - `licenses/`: unchanged upstream TruFor and CMX licenses.
 

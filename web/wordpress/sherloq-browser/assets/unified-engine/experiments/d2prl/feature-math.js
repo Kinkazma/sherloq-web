@@ -12,9 +12,26 @@ export async function createFeatureMath(factory, {budget,arena,inputSide=448,ari
   let backing;let module, accounted = PAGE, busy = false, disposed = false;
   try { resident.push(budget.reserve(PAGE));arena??=createWasmTensorArena({budget,maximumTensorBytes:spatial.inputSide===1792?2**32:2**31});module = await factory(); } catch (error) { resident.pop()?.();if(ownsArena)arena?.dispose(); throw error; }
   let trackedHeapBytes=0;const trackHeap=()=>{const bytes=module.HEAPU8.byteLength;if(bytes===trackedHeapBytes)return;backing?.();backing=budget.registerBacking?.('wasm',bytes,{owner:'d2prl',label:'feature-math-heap'});trackedHeapBytes=bytes;};trackHeap();
+  // Only a descriptor affine followed by a full GPU convolution may
+  // borrow this allocation. The module owns, and has already paid for, the
+  // heap. A live view rules out a second allocation or Wasm memory growth.
+  let loan, loans=0, bytesLoaned=0;
+  function borrow(ptr,length){
+    const data=new Float32Array(module.HEAPU8.buffer,ptr,length);
+    const handle={data,release(){
+      if(loan!==handle)return;
+      module._free(ptr);
+      loan=null;
+      handle.data=null;
+    }};
+    loans++;bytesLoaned+=data.byteLength;
+    loan=handle;
+    return handle;
+  }
   return {
+    descriptorLoans(){return {count:loans,bytes:bytesLoaned,active:loan?1:0};},
     async run(operation, args, {signal,resourceOperation} = {}) {
-      requireValue(!disposed && !busy, 'Feature math unavailable');
+      requireValue(!disposed && !busy && !loan, 'Feature math unavailable');
       const {input, channels, height, width, outHeight, outWidth, pad = 7, params, epsilon = 1e-5, imag,arithmetic:mathArithmetic=arithmetic} = args;
       requireValue(['cpu','mps'].includes(mathArithmetic),'Explicit feature arithmetic required');
       requireValue(input instanceof Float32Array && input.length > 0, 'Float32 input required');
@@ -83,10 +100,17 @@ export async function createFeatureMath(factory, {budget,arena,inputSide=448,ari
         }
         checkAbort(signal);
         resourceOperation?.commit();resourceOperation?.setState('waiting-child');
+        if(operation==='affine' && inputSide===448 && args.loanToConvolution===true &&
+           outputBytes>=16*1024**2 && pointers[0]===out){
+          const result=borrow(out,outputElements);
+          pointers.shift();
+          complete=true;
+          return result;
+        }
         const result=await recover('feature:copy:'+operation,({resourceOperation:copyOperation}={})=>{copyOperation?.setState('compute');const value=arena.allocate(half?Uint16Array:Float32Array,outputElements,{signal,zero:false,label:'feature:'+operation});try{value.data.set(half?new Uint16Array(module.HEAPU8.buffer,out,outputElements):module.HEAPF32.subarray(out/4,out/4+outputElements));return value;}catch(error){value.release();throw error;}},{bytes:outputBytes});
         resultRelease=result.release;complete=true;return result;
       } finally { resourceOperation?.setState('waiting-child');for(const ptr of pointers)module._free(ptr);active?.();if(!complete)resultRelease?.();busy=false; }
     },
-    dispose() { requireValue(!busy,'Feature math busy');if(disposed)return;disposed=true;if(ownsArena)arena.dispose();const heapBytes=module.HEAPU8.byteLength;module=null;backing?.();backing=null;budget.notifyBackingRelease?.('wasm',heapBytes);for(const free of resident)free(); }
+    dispose() { requireValue(!busy && !loan,'Feature math busy');if(disposed)return;disposed=true;if(ownsArena)arena.dispose();const heapBytes=module.HEAPU8.byteLength;module=null;backing?.();backing=null;budget.notifyBackingRelease?.('wasm',heapBytes);for(const free of resident)free(); }
   };
 }

@@ -31,7 +31,15 @@ export async function prepare(image, {memo, signal, onProgress, digest} = {}) {
   const origins=[[cy,cx],[0,0],[eh-36,0],[eh-36,ew-36],[0,ew-36]];
   const patches=[]; const area=504*504;
   for (let n=0;n<origins.length;n++) {
-    check(signal); const out=new Float32Array(3*area), [oy,ox]=origins[n];
+    check(signal);
+    const [oy,ox]=origins[n];
+    const prior=patches.find(p=>p.origin_embedding_grid[0]===oy&&p.origin_embedding_grid[1]===ox);
+    if(prior){
+      patches.push({feeds:prior.feeds,origin_embedding_grid:origins[n]});
+      onProgress?.({phase:'preprocess',completed:n+1,total:5}); check(signal);
+      continue;
+    }
+    const out=new Float32Array(3*area);
     let window,source=p;
     if(!p.data){
       window=await readRGBWindow(p,short?{x:0,y:0,width:Math.min(p.width,504),height:Math.min(p.height,504)}:{x:ox*14,y:oy*14,width:504,height:504},{signal});
@@ -66,8 +74,15 @@ export async function runPrepared(prepared,{loadSession,infer},{memo,signal,onPr
   if(!logits) {
     const session=await loadSession('bfree-encoder-v1','models/bfree/encoder.onnx');logits=[];
     for(let i=0;i<prepared.patches.length;i++) {
-      check(signal);const outputs=await infer(session,prepared.patches[i].feeds); check(signal);
-      const tensor=outputs.logits??Object.values(outputs)[0];logits.push(Number(tensor.data[0]));
+      check(signal);
+      const feeds=prepared.patches[i].feeds;
+      const first=prepared.patches.findIndex(p=>p.feeds===feeds);
+      if(first<i)logits.push(logits[first]);
+      else{
+        const outputs=await infer(session,feeds); check(signal);
+        const tensor=outputs.logits??Object.values(outputs)[0];
+        logits.push(Number(tensor.data[0]));
+      }
       onProgress?.({phase:'inference',completed:i+1,total:5}); check(signal);
     }
     memo?.set(cacheKey,logits);

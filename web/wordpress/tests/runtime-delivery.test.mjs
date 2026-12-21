@@ -1,4 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
+const completeSnapshot=existsSync('runtime-patches/current-snapshot.json');
 test('delivery adaptation preserves WASM identity, is idempotent, and rejects unfamiliar generated loaders',()=>{
  const result=JSON.parse(execFileSync('python3',['-c',`
 import importlib.util,json
@@ -20,7 +22,30 @@ print(json.dumps({'idempotent':True,'strict':True}))
 `],{encoding:'utf8'}));assert.deepEqual(result,{idempotent:true,strict:true});
 });
 
-test('reviewed scientific increment replays exact deployed bytes after normal adaptation, while undeclared transport stays intact',()=>{
+test(completeSnapshot?'complete snapshot accepts only reviewed delivered modules':
+ 'reviewed scientific increment replays exact deployed bytes after normal adaptation, while undeclared transport stays intact',()=>{
+ if(completeSnapshot){
+  execFileSync('python3',['-IB','-c',`
+import runpy
+from pathlib import Path
+root = Path.cwd()
+overlay = runpy.run_path('runtime-delivery.py')['qualified_runtime_overlay'](root)
+assert overlay.snapshot and not overlay.receipts
+assert set(overlay.files) == set(overlay.manifest['files'])
+def refused(name, data):
+    try:
+        overlay.apply(name, data, b'other')
+    except ValueError:
+        return
+    raise AssertionError('unexpected module accepted: '+name)
+for name in ('trufor-mini2p/hybrid.mjs', 'trufor-product/integration.json', 'trufor-v3/tool-client.mjs'):
+    raw = (root.parent/'runtime-sources'/name).read_bytes()
+    assert overlay.apply(name, raw, b'other') == raw
+    refused(name, raw+b'changed')
+refused('unified-engine/src/not-in-the-overlay.js', b'new')
+`]);
+  return;
+ }
  const result=JSON.parse(execFileSync('python3',['-c',`
 import importlib.util,json
 from pathlib import Path
@@ -50,7 +75,30 @@ print(json.dumps({'entries':len(overlay.files),'qualifiedBytesPreserved':True,'u
  assert.deepEqual(result,{entries:296,qualifiedBytesPreserved:true,undeclaredAdaptationPreserved:true,changedInputRejected:true,nativeWasmClosed:true});
 });
 
-test('stage retains predecessor declarations and new chunks when inventory already contains the increment',()=>{
+test(completeSnapshot?'stage accepts the complete reviewed inventory without replaying older increments':
+ 'stage retains predecessor declarations and new chunks when inventory already contains the increment',()=>{
+ if(completeSnapshot){
+  execFileSync('python3',['-IB','-c',`
+import json,runpy
+from pathlib import Path
+stage = runpy.run_path('scripts/build-local-release.py')
+review = stage['reviewed_runtime_increment']
+snapshot = stage['runtime_delivery'].qualified_runtime_overlay(Path.cwd())
+manifest = json.loads((Path.cwd().parents[1]/'web-assets/manifest-template.json').read_bytes())
+assert review(dict(manifest, remoteBase='fixture'), snapshot=snapshot) == ({},{},None)
+invalid = [dict(manifest, files={**manifest['files'], name:{'sha256':'f'*64}})
+           for name in ('trufor-mini2p/hybrid.mjs', 'unified-engine/src/neural-scientific-scope.js', 'extra.js')]
+invalid.extend((dict(manifest, chunks={}), dict(manifest, slots=[]), dict(manifest, localFiles=[])))
+for mixed in invalid:
+    try:
+        review(mixed, snapshot=snapshot)
+    except ValueError as exc:
+        assert 'Staged inventory differs' in str(exc)
+    else:
+        raise AssertionError('unreviewed inventory accepted')
+`]);
+  return;
+ }
  const result=JSON.parse(execFileSync('python3',['-c',`
 import importlib.util,json
 from pathlib import Path

@@ -1,4 +1,4 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
 import {EngineError,requireValue,checkAbort} from './errors.js';
 import {getExecutionScheduler} from './execution-scheduler.js';
 import {requestStorageDevice} from './gpu-limits.js';
@@ -11,7 +11,7 @@ export const mayFallbackSparseBinaryGpu=error=>!!error&&typeof error==='object'&
 const eligible=error=>{if(error&&typeof error==='object'&&gpuFallbackError(error))fallbackFailures.add(error);return error;};
 export async function createSparseBinaryDistanceGpu(descriptors,stride,{budget,signal}={}){
  requireValue(budget?.reserve&&descriptors instanceof Uint8Array&&Number.isSafeInteger(stride)&&stride>0&&stride<=128&&descriptors.length%stride===0,'Invalid sparse binary GPU source');checkAbort(signal);
- const count=descriptors.length/stride,words=Math.ceil(stride/4),bytes=Math.max(4,count*words*4),scheduler=getExecutionScheduler(budget),owner={budget,pending:new Set(),deviceDestroyed:false},record=sparseBinaryGpuTransaction(owner),buffers=new Map(),fees=new Set(),failedResults=new Set(),life=new AbortController();
+ const count=descriptors.length/stride,words=Math.ceil(stride/4),bytes=Math.max(4,count*words*4),scheduler=getExecutionScheduler(budget),owner={budget,pending:new Set(),get device(){return device;},deviceDestroyed:false},record=sparseBinaryGpuTransaction(owner),buffers=new Map(),fees=new Set(),failedResults=new Set(),life=new AbortController();
  let device,pipeline,pipelineFree,packedFree,source,uniform,lost=false,closed=false,busy=false,pending,closing,retired=false,needsRetirement=false,unregister;
  const stats={calls:0,pairs:0,uploadedBytes:0,readbackBytes:0,computeWaitMs:0,initializationMs:0,residentGpuBytes:0,allocations:0,reuses:0};
  const api=(operation,activeSignal)=>{try{return nativeGpuSync(operation,{signal:activeSignal});}catch(error){throw eligible(error);}},asyncApi=async(operation,activeSignal)=>{try{return await nativeGpuAsync(operation,{signal:activeSignal});}catch(error){throw eligible(error);}},failure=(code,message)=>eligible(new EngineError(code,message));

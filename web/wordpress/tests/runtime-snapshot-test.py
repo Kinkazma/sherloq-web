@@ -38,6 +38,52 @@ class SnapshotIntegrity(unittest.TestCase):
     def save(self):
         self.write('web/wordpress/runtime-patches/current-snapshot.json',json.dumps(self.receipt).encode())
 
+    def test_finalized_versioned_clients_and_deferred_resources(self):
+        self.receipt['uiVersion'] = '1.2.3'
+        self.save()
+        overlay = snapshot.RuntimeSnapshot(self.root)
+        plugin = self.repo / 'private/sherloq-browser'
+        assets = plugin / 'assets'
+        assets.mkdir(parents=True)
+        (plugin / 'sherloq-browser.php').write_text(' * Version: 1.2.3\n')
+        encode = lambda obj: json.dumps(obj, sort_keys=True).encode()
+        delivered = lambda name, path, version: path.read_bytes() + b'?v=' + version.encode()
+        raw = encode(overlay.manifest)
+        identity = snapshot.digest(raw)
+        for name in ('__manifest.json', 'dependency-manifest-' + identity + '.json'):
+            (assets / name).write_bytes(raw)
+        config = assets / 'dependency-config.json'
+        config.write_bytes(encode(dict(enabled=True, manifest=identity)))
+        shell = dict(version='1.2.3', manifest=identity, files={})
+        for name in ('tool-client.js', 'batch-catalog.js', 'ocr-assets.js'):
+            source = self.root / 'sherloq-browser/assets' / name
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_bytes(name.encode())
+            data = delivered(name, source, '1.2.3')
+            (assets / name).write_bytes(data)
+            shell['files'][name] = dict(size=len(data), sha256=snapshot.digest(data))
+        (assets / 'offline-shell.json').write_bytes(encode(shell))
+        verify = lambda: overlay.verify_finalized(plugin, None, delivered, encode)
+        self.assertEqual(verify(), identity)
+        with self.assertRaisesRegex(ValueError, 'resource inventory'):
+            overlay.verify_finalized(plugin, 'different', delivered, encode)
+        extra = assets / 'unified-engine/src/example.js'
+        extra.parent.mkdir(parents=True)
+        extra.write_bytes(b'stale')
+        with self.assertRaisesRegex(ValueError, 'delivery differs'):
+            verify()
+        extra.write_bytes(self.data)
+        self.assertEqual(verify(), identity)
+        client = assets / 'tool-client.js'
+        client.write_bytes(b'tool-client.js?v=1.2.2')
+        shell['files'][client.name]['sha256'] = snapshot.digest(client.read_bytes())
+        (assets / 'offline-shell.json').write_bytes(encode(shell))
+        with self.assertRaisesRegex(ValueError, 'tool-client.js'):
+            verify()
+        config.write_bytes(encode(dict(enabled=True, manifest='stale')))
+        with self.assertRaisesRegex(ValueError, 'manifest selection'):
+            verify()
+
     def test_exact_sources_and_delivery(self):
         value = snapshot.RuntimeSnapshot(self.root)
         self.assertEqual(value.apply('unified-engine/src/example.js', self.data, b'other wrapper'),self.data)

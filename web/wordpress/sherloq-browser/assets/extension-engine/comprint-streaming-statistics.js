@@ -34,17 +34,23 @@ export function comprintGrid(width,height){
  * All cells are treated as valid until measured; smaller real training reduces
  * the fit heap. No fixed application budget is selected by this estimator.
  */
+// One complete em_chunked.py block. Use the full grid for both admission
+// and execution so a larger image keeps its parallel path even on sparse data.
+function fitOnMain(cells,chunked,mainBytes,fitBytes){
+ return chunked===true && cells>0 && cells<=8192 && mainBytes>=fitBytes;
+}
+
 export function estimateComprintStatisticsPlan(width,height,{maxWorkers=4,availableBytes=Infinity,mainHeapBytes=768*MiB,featureHeapBytes=512*MiB,chunkedEM=true,blockColumns=256}={}){
  const grid=comprintGrid(width,height),trainingBytes=grid.cells*32*8,posteriorBytes=grid.cells*2*8,hostWorkspaceBytes=8*grid.columns*512*4*3+64*MiB,temporaryBrokerBytes=16*MiB,outputGridBytes=grid.cells*9+(grid.rows+grid.columns)*8+512*8;
  const mainResidentBytes=mainHeapBytes+408*MiB,featureResidentBytes=featureHeapBytes+408*MiB,fitHeapBytes=Math.ceil(Math.max(256*MiB,chunkedEM?trainingBytes+posteriorBytes+256*MiB:trainingBytes*5+160*MiB)/(64*MiB))*64*MiB,fitResidentBytes=fitHeapBytes+200*MiB;
- const variants=[];
+ const variants=[],reuseMain=fitOnMain(grid.cells,chunkedEM,mainHeapBytes,fitHeapBytes);
   for(let workers=1;workers<=Math.min(6,Math.max(1,Math.trunc(maxWorkers)));workers++){
   const featureWorkers=Math.min(workers,Math.ceil(grid.columns/blockColumns)),base=mainResidentBytes+hostWorkspaceBytes+temporaryBrokerBytes+outputGridBytes;
-  const phases={featuresCovarianceBytes:base+(featureWorkers-1)*featureResidentBytes,projectionBytes:base+trainingBytes,emBytes:base+trainingBytes+workers*fitResidentBytes,returnedGridBytes:mainResidentBytes+outputGridBytes};
+  const phases={featuresCovarianceBytes:base+(featureWorkers-1)*featureResidentBytes,projectionBytes:base+trainingBytes,emBytes:base+trainingBytes+(reuseMain?0:workers*fitResidentBytes),returnedGridBytes:mainResidentBytes+outputGridBytes};
   variants.push({workers,featureWorkers,bytes:Math.max(...Object.values(phases)),phases});
  }
  const selected=variants.filter(value=>value.bytes<=availableBytes).at(-1)??null;
- return {grid,trainingWorstBytes:trainingBytes,posteriorWorstBytes:posteriorBytes,hostWorkspaceBytes,temporaryBrokerBytes,outputGridBytes,mainHeapBytes,mainResidentBytes,featureHeapBytes,featureResidentBytes,fitHeapBytes,fitResidentBytes,callerLuminanceFingerprintBytes:width*height*8,callerFullFloat64RasterBytes:width*height*8,temporarySPAMBytes:grid.cells*512*4,temporaryPCABytes:trainingBytes,chunkedEM,variants,minimumBytes:variants[0].bytes,preferredBytes:variants.at(-1).bytes,selected};
+ return {grid,reuseMain,trainingWorstBytes:trainingBytes,posteriorWorstBytes:posteriorBytes,hostWorkspaceBytes,temporaryBrokerBytes,outputGridBytes,mainHeapBytes,mainResidentBytes,featureHeapBytes,featureResidentBytes,fitHeapBytes,fitResidentBytes,callerLuminanceFingerprintBytes:width*height*8,callerFullFloat64RasterBytes:width*height*8,temporarySPAMBytes:grid.cells*512*4,temporaryPCABytes:trainingBytes,chunkedEM,variants,minimumBytes:variants[0].bytes,preferredBytes:variants.at(-1).bytes,selected};
 }
 export function comprintFeatureWindow(width,height,row,column,rows,columns,haloCells=2){
  const grid=comprintGrid(width,height),top=Math.max(0,row-haloCells),left=Math.max(0,column-haloCells),endRow=Math.min(grid.rows,row+rows+haloCells),endColumn=Math.min(grid.columns,column+columns+haloCells);
@@ -54,7 +60,7 @@ export function comprintFeatureWindow(width,height,row,column,rows,columns,haloC
 function windowPlane(source,width,rect){const result=new Float32Array(rect.width*rect.height);for(let y=0;y<rect.height;y++)result.set(source.subarray((rect.y+y)*width+rect.x,(rect.y+y)*width+rect.x+rect.width),y*rect.width);return result;}
 
 /** The caller owns admitted persistent workers; banks share its common budget. */
-export async function analyzeComprintStreaming({luminance,fingerprint,width,height,main,call,fitSlots,retireFits,featureSlots,retireFeatures,resourceSnapshot=()=>({}),budget,getTemporarySession,temporarySession,storage='temporary',signal,onProgress,maxWorkers=4,blockColumns=256,chunkedEM=true}){
+export async function analyzeComprintStreaming({luminance,fingerprint,width,height,main,call,serialEm=false,retireMain,fitSlots,retireFits,featureSlots,retireFeatures,resourceSnapshot=()=>({}),budget,getTemporarySession,temporarySession,storage='temporary',signal,onProgress,maxWorkers=4,blockColumns=256,chunkedEM=true}){
  if(!budget)throw Error('Segmented Comprint requires the shared memory budget');
  if(!Number.isSafeInteger(blockColumns)||blockColumns<1||blockColumns>256)throw Error('Invalid Comprint feature window width');
  const started=performance.now(),grid=comprintGrid(width,height),moments=comprintFingerprintMoments(fingerprint),blockRows=8;
@@ -131,9 +137,19 @@ export async function analyzeComprintStreaming({luminance,fingerprint,width,heig
    const perFit=fitHeapBytes+200*MiB,shared=typeof SharedArrayBuffer==='function'&&training.buffer instanceof SharedArrayBuffer;
    // All caller-owned inputs and local training/workspaces are already charged.
    // Reclaim idle contexts, then use only the current common-budget headroom.
-   const desiredFits=Math.min(maxWorkers,shared?6:1);
-   try{if(budget.reclaim)await budget.reclaim(desiredFits*perFit,{signal,owner:'comprint-statistics'});else budget.room(desiredFits*perFit);}catch(error){if(error.code!=='MEMORY_LIMIT')throw error;}
-   const available=budget.limit-budget.total(),emWorkers=Math.max(1,Math.min(desiredFits,Math.floor(available/perFit))),emFits=fitSlots(emWorkers,fitHeapBytes);
+   if(serialEm){
+    await retireMain();abort(signal);observe('main-retired');
+   }
+   const reuseMain=!serialEm && fitOnMain(grid.cells,chunkedEM,main.heapBytes,fitHeapBytes);
+   let emWorkers,emFits;
+   if(reuseMain){
+    emWorkers=1;
+    emFits=[main];
+   }else{
+    const desiredFits=serialEm?1:Math.min(maxWorkers,shared?6:1);
+    try{if(budget.reclaim)await budget.reclaim(desiredFits*perFit,{signal,owner:'comprint-statistics'});else budget.room(desiredFits*perFit);}catch(error){if(error.code!=='MEMORY_LIMIT')throw error;}
+    const available=budget.limit-budget.total();emWorkers=Math.max(1,Math.min(desiredFits,Math.floor(available/perFit)));emFits=fitSlots(emWorkers,fitHeapBytes);
+   }
    onProgress?.({phase:'comprint-stream-em',workers:emWorkers,replicates:10,fitHeapBytes});
    const initialized=await call(emFits[0],chunkedEM?'retain_training_chunked':'retain_training',{training:tensor(training,[validCount,32])},{signal,onProgress});
    await Promise.all(emFits.slice(1).map(s=>call(s,'retain_training_only',{training:tensor(training,[validCount,32])},{signal,onProgress})));releaseTraining();
@@ -143,11 +159,15 @@ export async function analyzeComprintStreaming({luminance,fingerprint,width,heig
    let best=0;for(let i=1;i<10;i++)if(candidates[i].score>candidates[best].score)best=i;
    if(!Number.isFinite(candidates[best].score))throw Error('Comprint exact EM produced no finite winner');
    timings.em=(performance.now()-stage)/1000;const fitted=candidates[best].batch,local=candidates[best].at,pick=v=>{const n=v.data.length/v.dims[0];return tensor(v.data.slice(local*n,(local+1)*n),v.dims.slice(1));},parameters={mu:pick(fitted.outputs.mu),Sigma:pick(fitted.outputs.Sigma),prior:pick(fitted.outputs.prior),outlier:tensor(Float64Array.of(fitted.outputs.outlier.data[local]))};
-   observe('em-complete');await retireFits();observe('em-workers-retired');
+   observe('em-complete');
+   const finisher=serialEm?emFits[0]:main;
+   if(!serialEm&&!reuseMain){await retireFits();observe('em-workers-retired');}
    const map=new Float64Array(grid.cells);stage=performance.now();
-   for(let at=0;at<grid.cells;at+=8192){abort(signal);const n=Math.min(8192,grid.cells-at),values=new Float64Array(n*32);await projected.readInto(new Uint8Array(values.buffer),at*32*8,{signal});const result=await call(main,'finish_chunk',{...parameters,projected:tensor(values,[n,32])},{signal,onProgress});map.set(result.outputs.map.data,at);}
-   timings.finish=(performance.now()-stage)/1000;timings.total=(performance.now()-started)/1000;
-   return {outputs:{map:tensor(map,[grid.rows,grid.columns]),valid:tensor(validity,[grid.rows,grid.columns]),range0:tensor(range0),range1:tensor(range1),eigs:basis.outputs.eigs},metadata:{method:'comprint',statistics_policy:chunkedEM?'official-Comprint-global-segmented-chunked-EM-f64':'official-Comprint-global-segmented-f64',source_revision:'e79cd7d9bc768cde6d0fbf77d4cea79ec31ce2aa',original_shape:[height,width],grid_shape:[grid.rows,grid.columns],valid_blocks:validCount,spam_features:512,pca_dimensions:32,replicates:10,max_iterations:100,seed:0,score_is_probability:false,ground_truth_available:false,timings_seconds:timings,normalization:moments,resources,segmentation:{blockRows,blockColumns,haloCells:2,featureBytes,projectionBytes,storage:features.storage,temporaryBackend:options.temporarySession?.backend??'caller-provided',temporaryFallback:storageFallback??null,fitHeapBytes,chunkedEM,trainingBytes:validCount*32*8,resize:false,subsample:false},parallel:{workers,feature_workers:featureWorkers.length,em_workers:emWorkers,iterations:candidates.map(value=>value.iterations),initial_indices:Array.from(initialized.outputs.initial_indices.data),winning_replicate:best,likelihoods:candidates.map(value=>value.score)}}};
+   for(let at=0;at<grid.cells;at+=8192){abort(signal);const n=Math.min(8192,grid.cells-at),values=new Float64Array(n*32);await projected.readInto(new Uint8Array(values.buffer),at*32*8,{signal});const result=await call(finisher,'finish_chunk',{...parameters,projected:tensor(values,[n,32])},{signal,onProgress});map.set(result.outputs.map.data,at);}
+   timings.finish=(performance.now()-stage)/1000;
+   if(serialEm){await retireFits();observe('em-workers-retired');}
+   timings.total=(performance.now()-started)/1000;
+   return {outputs:{map:tensor(map,[grid.rows,grid.columns]),valid:tensor(validity,[grid.rows,grid.columns]),range0:tensor(range0),range1:tensor(range1),eigs:basis.outputs.eigs},metadata:{method:'comprint',statistics_policy:chunkedEM?'official-Comprint-global-segmented-chunked-EM-f64':'official-Comprint-global-segmented-f64',source_revision:'e79cd7d9bc768cde6d0fbf77d4cea79ec31ce2aa',original_shape:[height,width],grid_shape:[grid.rows,grid.columns],valid_blocks:validCount,spam_features:512,pca_dimensions:32,replicates:10,max_iterations:100,seed:0,score_is_probability:false,ground_truth_available:false,timings_seconds:timings,normalization:moments,resources,segmentation:{serialEm,reuseMain,blockRows,blockColumns,haloCells:2,featureBytes,projectionBytes,storage:features.storage,temporaryBackend:options.temporarySession?.backend??'caller-provided',temporaryFallback:storageFallback??null,fitHeapBytes,chunkedEM,trainingBytes:validCount*32*8,resize:false,subsample:false},parallel:{workers,feature_workers:featureWorkers.length,em_workers:emWorkers,iterations:candidates.map(value=>value.iterations),initial_indices:Array.from(initialized.outputs.initial_indices.data),winning_replicate:best,likelihoods:candidates.map(value=>value.score)}}};
   }finally{releaseTraining();}
  }finally{try{await Promise.allSettled(banks.map(bank=>bank.dispose()));await ownedSession?.dispose();}finally{workspace();}}
 }

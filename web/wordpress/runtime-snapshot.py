@@ -7,6 +7,7 @@ No build derives new trusted identities from an unreviewed working directory.
 import hashlib
 import json
 import re
+import runpy
 from pathlib import Path, PurePosixPath
 
 
@@ -62,6 +63,20 @@ def validate_companions(repository, manifest):
     return checked
 
 
+def validate_model_identities(repository, manifest):
+    """Check the final resource identities, without loading model weights."""
+    files = manifest['files']
+    # Small fixture manifests and older builds may have neither model family.
+    if not any(k.startswith(('trufor-mini2p/', 'trufor-product/', 'trufor-v3/')) for k in files):
+        return
+    scripts = repository / 'web/scripts'
+    runtime = repository / 'web/runtime-sources'
+    verify = runpy.run_path(str(scripts / 'check-trufor-identities.py'))['verify']
+    verify(runtime, manifest)
+    audit = runpy.run_path(str(scripts / 'check-model-descriptors.py'))['verify']
+    audit(repository, manifest)
+
+
 class RuntimeSnapshot:
     snapshot = True
 
@@ -96,12 +111,61 @@ class RuntimeSnapshot:
         if set(manifest['chunks']) != referenced:
             raise ValueError('Current runtime snapshot contains unreferenced chunks')
         self.companions_checked = validate_companions(repository, manifest)
+        validate_model_identities(repository, manifest)
         self.files = {name: {'file': name, 'after': record}
                       for name, record in manifest['files'].items()}
         self.extra_resources = {}
         self.receipts = []
         self.predecessor = {}
         self.receipt = receipt
+        self.root = root
+        self.manifest = manifest
+
+    def verify_finalized(self, plugin, origin, delivery_bytes, encode):
+        """Check the final WordPress bytes after versioning and any private additions."""
+        plugin = Path(plugin)
+        assets = plugin / 'assets'
+        version = self.receipt['uiVersion']
+        header = re.search(r'Version:\s*([\d.]+)', (plugin / 'sherloq-browser.php').read_text())
+        if not header or header[1] != version:
+            raise ValueError('Final plugin version differs from the reviewed snapshot')
+        # Only the configured origin may differ from the reviewed resource inventory.
+        raw = encode(dict(self.manifest, remoteBase=origin))
+        identity = digest(raw)
+        for name in ('__manifest.json', 'dependency-manifest-' + identity + '.json'):
+            if (assets / name).read_bytes() != raw:
+                raise ValueError('Final resource inventory differs: ' + name)
+        cfg = json.loads((assets / 'dependency-config.json').read_bytes())
+        shell = json.loads((assets / 'offline-shell.json').read_bytes())
+        if (cfg['manifest'] != identity or shell['manifest'] != identity or shell['version'] != version
+                or cfg['enabled'] is not True):
+            raise ValueError('Final manifest selection differs')
+        self.verify_model_clients(assets, version, delivery_bytes)
+        return identity
+
+    def verify_model_clients(self, assets, version, delivery_bytes, *, overrides=None):
+        """Check model-facing UI modules in both installers and local archives."""
+        if overrides is not None:
+            validate_model_identities(self.root.parents[1], overrides)
+        shell = json.loads((assets / 'offline-shell.json').read_bytes())
+        if shell['version'] != version:
+            raise ValueError('Final shell version differs')
+        # The source composition includes tool-client.js. The WP build rewrites
+        # import URLs. Check the exact transformed bytes, never strip query strings.
+        for name in ('tool-client.js', 'batch-catalog.js', 'ocr-assets.js'):
+            source = self.root / 'sherloq-browser/assets' / name
+            expected = delivery_bytes('assets/' + name, source, version)
+            if (assets / name).read_bytes() != expected or shell['files'][name] != {
+                    'size': len(expected), 'sha256': digest(expected)}:
+                raise ValueError('Final model client differs: ' + name)
+        # Deferred modules may be absent from the installer. Any bundled
+        # overrides must still agree with the reviewed raw resource bytes.
+        for path in assets.rglob('*'):
+            if path.suffix not in ('.mjs', '.js', '.json') or not path.is_file():
+                continue
+            name = path.relative_to(assets).as_posix()
+            if name in self.files:
+                self.apply(name, path.read_bytes(), None)
 
     def apply(self, relative, source, adapted):
         record = self.files.get(relative)

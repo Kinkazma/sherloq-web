@@ -135,11 +135,17 @@ export async function runPrepared(prepared,{loadSession,infer},{memo,signal,onPr
      try{
       if(prepared.streaming){
        if(!source)throw Error('Streaming SPAI requires the live source');const origins=prepared.origins.slice(start,start+batch);patches=new Array(origins.length);
-       release=budget?.reserve(origins.length*3*3*A*4);
        if(scheduler&&budget&&typeof Worker==='function'){
         preprocessingPoolModule??=await import('./spai-preprocess-pool.js');
-        await preprocessingPoolModule.spectralPool(scheduler,budget).run(source,origins,prepared.padding,{maxWorkers,signal,onProgress,patches,extractPatch:extractPatchSource,shareSource:false});
-       }else for(let j=0;j<origins.length;j++)patches[j]={feeds:spectralBranches(await extractPatchSource(source,origins[j],prepared.padding,{signal}),{signal}),origin_pixels:origins[j]};
+        // One transfer of ownership per window group. The existing finally
+        // keeps the tensors funded through the last encoder read, even on failure.
+        const group=await preprocessingPoolModule.spectralPool(scheduler,budget).run(source,origins,prepared.padding,
+          {maxWorkers,signal,onProgress,patches,extractPatch:extractPatchSource,shareSource:false,retainOutputs:true});
+        release=group.releaseOutputs;
+       }else{
+        release=budget?.reserve(origins.length*3*3*A*4);
+        for(let j=0;j<origins.length;j++)patches[j]={feeds:spectralBranches(await extractPatchSource(source,origins[j],prepared.padding,{signal}),{signal}),origin_pixels:origins[j]};
+       }
       }
       const encoderBatch=encoderBatchSize;
       for(let j=0;j<patches.length;j+=encoderBatch){

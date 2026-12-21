@@ -15,10 +15,16 @@ import argparse
 from collections import OrderedDict
 import hashlib
 import json
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 import torch
+
+if __package__:
+    from .verified_weights import MINI, ORIGINAL, load_verified, save_with_digest, verified_bytes
+else:
+    from verified_weights import MINI, ORIGINAL, load_verified, save_with_digest, verified_bytes
 
 HERE = Path(__file__).resolve().parent
 SPEC_PATH = HERE / 'reconstruction' / 'mini-spec.json'
@@ -52,9 +58,9 @@ def load_spec():
     return json.loads(SPEC_PATH.read_text())
 
 
-def load_original_state(path, spec=None):
+def load_original_state(path, spec=None, *, trusted_sha256=None):
     spec = load_spec() if spec is None else spec
-    checkpoint = torch.load(path, map_location='cpu', weights_only=True)
+    checkpoint, _ = load_verified(path, ORIGINAL, trusted_sha256=trusted_sha256)
     if not isinstance(checkpoint, dict) or 'state_dict' not in checkpoint:
         raise ValueError('Expected original TruFor checkpoint with state_dict')
     state = checkpoint['state_dict']
@@ -63,13 +69,25 @@ def load_original_state(path, spec=None):
     return state
 
 
+def load_mini_bundle(path, spec=None, *, trusted_sha256=None):
+    spec = load_spec() if spec is None else spec
+    bundle, digest = load_verified(path, MINI, trusted_sha256=trusted_sha256)
+    if not isinstance(bundle, dict) or not isinstance(bundle.get('state'), dict):
+        raise ValueError('Expected Mini checkpoint with a tensor state')
+    if (len(bundle['state']) != spec['mini_state_tensors'] or
+            state_fingerprint(bundle['state']) != spec['mini_state_sha256']):
+        raise ValueError('Mini tensor fingerprint differs from the study')
+    if bundle.get('config') != spec['config'] or bundle.get('selection', {}) != spec['selection']:
+        raise ValueError('Mini architecture or channel selection differs from the study')
+    return bundle, digest
+
+
 def rebuild_state(original_state, spec=None):
     spec = load_spec() if spec is None else spec
     artifact = SPEC_PATH.parent / spec['derived_tensors_file']
-    if file_sha256(artifact) != spec['derived_tensors_sha256']:
-        raise ValueError('Derived-tensor archive checksum mismatch')
+    data, _ = verified_bytes(artifact, {1_603_577: spec['derived_tensors_sha256']})
     state = OrderedDict()
-    with np.load(artifact, allow_pickle=False) as values:
+    with BytesIO(data) as snapshot, np.load(snapshot, allow_pickle=False) as values:
         for name, recipe in sorted(spec['tensor_recipes'].items()):
             if 'source' in recipe:
                 value = original_state[recipe['source']]
@@ -89,21 +107,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--original-weights', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--trusted-original-sha256', help='Only for an independently authenticated serialization')
     args = parser.parse_args()
     if args.output.exists():
         raise FileExistsError('Choose a new output path; existing files are not overwritten')
     torch.set_num_threads(1)
     spec = load_spec()
-    original = load_original_state(args.original_weights, spec)
+    original = load_original_state(args.original_weights, spec, trusted_sha256=args.trusted_original_sha256)
     state = rebuild_state(original, spec)
     bundle = {'config': spec['config'], 'selection': spec['selection'], 'state': state,
               'metadata': {'tensor_fingerprint_format': spec['fingerprint_format'],
                            'tensor_sha256': spec['mini_state_sha256'],
                            'original_tensor_sha256': spec['original_state_sha256']}}
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open('xb') as stream:
-        torch.save(bundle, stream)
-    print(json.dumps({'output': str(args.output), 'tensors': len(state),
+    digest = save_with_digest(bundle, args.output, exclusive=True)
+    print(json.dumps({'output': str(args.output), 'file_sha256': digest, 'tensors': len(state),
                       'tensor_sha256': spec['mini_state_sha256']}))
 
 

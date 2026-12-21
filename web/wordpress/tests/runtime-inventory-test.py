@@ -54,6 +54,37 @@ class RuntimeInventory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'identity differs'):
             self.names()
 
+    def test_library_and_unchanged_target_with_modified_selector(self):
+        active = self.write('src/engine-library-bundle-' + 'b' * 20 + '.mjs')
+        selector = self.write('src/engine-library-entry.js',
+            f"export const engineLibraryURL=base=>new URL('./{active.name}',base);\n".encode())
+        proof = [{'path':'src/'+p.name, 'bytes':p.stat().st_size,
+                  'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in (active,selector)]
+        self.write('worker-bundle-build.json', json.dumps({'schema':'sherloq.worker-build/1',
+            'engineLibrary':{'bundle':proof[0]['path']}, 'artifacts':proof}).encode())
+        self.assertIn('src/' + active.name, self.names())
+        for path in (selector, active):
+            original = path.read_bytes()
+            path.write_bytes(b' ' + original[1:] if path == active else original + b'\n')
+            with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, 'identity differs'):
+                self.names()
+            path.write_bytes(original)
+
+    def test_shared_companion_requires_exact_source_lock(self):
+        resource = Path(self.tmp.name) / 'shared.js'
+        resource.write_bytes(b'shared')
+        path = self.root / 'src/peer.js'
+        path.parent.mkdir()
+        path.symlink_to(resource)
+        lock = self.root.parent / 'wordpress/runtime-source-lock.json'
+        lock.parent.mkdir()
+        lock.write_text(json.dumps({'runtimes':[{'destination':'assets/unified-engine',
+            'files':{'src/peer.js':hashlib.sha256(resource.read_bytes()).hexdigest()}}]}))
+        self.assertEqual(self.names(), {'src/peer.js'})
+        resource.write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'escapes canonical root'):
+            self.names()
+
     def test_selector_cannot_reactivate_a_different_bundle(self):
         _, selector = self.generated()
         selector.write_text('export const engineWorkerURL=base=>new URL("./worker-bundle-' + 'b' * 20 + '.mjs",base);')

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.1 — TruFor Mini 2P and reproduction tools
+
+- Fix a mismatch that caused TruFor Mini 2P to reject completed results. Check the model descriptors and the code loaded by the browser during packaging.
+- Align packaged runtime files with the resource catalogue and remove an absolute build path from TIFF diagnostics.
+- Update the Python dependencies for TruFor Mini reproduction and export. Verify weight files against trusted hashes before loading them.
+
 ## 0.35.0 — Web sources and portable qualification
 
 - Reuse model graphs across compatible tasks and bound temporary allocations for SIFT, image segmentation, noise analysis and tiled processing.

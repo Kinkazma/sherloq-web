@@ -240,11 +240,21 @@ class CompactTruFor(nn.Module):
 
     def save(self,path):
         path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
-        torch.save(dict(config=self.config,state={k:v.detach().cpu() for k,v in self.state_dict().items()}),path)
+        if __package__:
+            from .verified_weights import save_with_digest
+        else:
+            from verified_weights import save_with_digest
+        state={k:v.detach().cpu() for k,v in self.state_dict().items()}
+        return save_with_digest(dict(config=self.config,state=state),path)
 
     @classmethod
-    def load(cls,path,device='mps'):
-        bundle=torch.load(path,map_location='cpu',weights_only=True);model=cls(bundle['config'])
+    def load(cls,path,device='mps',*,trusted_sha256=None):
+        if __package__:
+            from .verified_weights import MINI, load_verified
+        else:
+            from verified_weights import MINI, load_verified
+        bundle,_=load_verified(path,MINI,trusted_sha256=trusted_sha256)
+        model=cls(bundle['config'])
         model.load_state_dict(bundle['state']);return model.to(device).eval()
 
 

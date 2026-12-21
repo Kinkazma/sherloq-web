@@ -1,4 +1,5 @@
-import "../../runtime-context.js?v=0.31.0";
+import "../../runtime-context.js?v=0.33.3";
+import {strictProjectionAdmission,beginD2Projection} from '../experiments/d2prl/postprocess.js';
 import {getNeuralProjectionMinimumInterval} from './segmented-neural-projection.js';
 import {d2prlInputSide} from '../experiments/d2prl/input-side.js';
 import {createStrictProjectionSingleOwner,singleStrictProjectionFrame} from './strict-projection-single-owner.js';
@@ -22,7 +23,7 @@ export async function segmentedNeuralStrictProjection({width,height,origin=[0,0]
  const SIDE=d2prlInputSide(inputSide),N=SIDE*SIDE;checkAbort(signal);requireValue(budget?.reserve&&[width,height].every(n=>Number.isSafeInteger(n)&&n>0&&n<=131072)&&Number.isSafeInteger(width*height*15)&&Array.isArray(origin)&&origin.length===2&&origin.every(n=>Number.isSafeInteger(n)&&n>=0)&&Array.isArray(jobs)&&jobs.length>0&&Number.isInteger(minimum)&&minimum>=0&&minimum<=5000,'Native strict projection frame, jobs and budget required');
  const descriptor=candidateDomain?.descriptor??candidateDomain;
  const transport=sourceRegionTransportBytes([descriptor,jobs.map(j=>[j.job,j.plan?.fingerprint,j.plan?.fragments?.map(f=>[f.id,f.bounds,f.originalBounds])])],{allowUndefined:true,allowAliases:true}),metadataBytes=65536+transport*8;
- let metadataReservation=budget.reserve(metadataBytes),metadataRetained=false,headroom,scratch,complete=false,failure,hasFailure=false,closed=false,closing,constructing=true;const stores={},zoneMetadata=[],fragmentOwners=new Set(),singleOwner=createStrictProjectionSingleOwner(stores,width*height);
+ let endSeries,metadataReservation=budget.reserve(metadataBytes),metadataRetained=false,headroom,scratch,complete=false,failure,hasFailure=false,closed=false,closing,constructing=true;const stores={},zoneMetadata=[],fragmentOwners=new Set(),singleOwner=createStrictProjectionSingleOwner(stores,width*height);
  const bpp=key=>FLOAT.has(key)?4:1;
  const cooperate=createCooperator(signal),workCheckpoint=async()=>{await cooperate();checkAbort(signal);};
  const retireTransients=noisesnifferOwnerRetirement([async()=>{await scratch?.release();scratch=null;},async()=>{await headroom?.();headroom=null;},async()=>{await metadataReservation?.();metadataReservation=null;}]);
@@ -43,11 +44,13 @@ export async function segmentedNeuralStrictProjection({width,height,origin=[0,0]
    for(const f of plan.fragments){requireValue(f.modelSide===SIDE&&f.width>=1&&f.height>=1&&box(f.originalBounds,domain.sourceWidth,domain.sourceHeight)&&f.originalBounds[0]>=origin[0]&&f.originalBounds[1]>=origin[1]&&f.originalBounds[2]<=origin[0]+width&&f.originalBounds[3]<=origin[1]+height,'Strict fragments must remain in their declared original output frame');fragments++;}
   }
   const singleFrame=singleStrictProjectionFrame(captured,domain,width,height,origin);
+  endSeries=beginD2Projection(postprocess,budget,fragments);
   metadataReservation();metadataReservation=null;budget.retain(metadataBytes);metadataRetained=true;
   const n=width*height,block=Math.min(262144,Math.max(width,Math.min(n,262144)));
   // Protect useful processor and composition headroom before optional RAM
   // stores are allocated; storage may spill without altering a native grid.
-  headroom=budget.reserve(512*1024**2+2*N*12+2*N*16+block*9+65536);
+  const peers=block*9+65536,mayUseIDB=temporarySession?.backend==='indexeddb'||(!temporarySession&&getTemporarySession);
+  headroom=budget.reserve(peers+strictProjectionAdmission(postprocess,budget,N,spatial,peers,captured,mayUseIDB));
   if(!singleFrame)for(const key of FIELDS)stores[key]=await createSegmentedBytes(n*bpp(key),{budget,temporarySession,getTemporarySession,storage,signal,owner:'d2prl',label:'strict-projection:'+key});
   headroom();headroom=null;scratch=allocateOwnedTypedArray(Uint8Array,block*9,{budget,owner:'d2prl',label:'strict-projection-composition',operation:resourceOperation});
   const inputBytes=scratch.data.subarray(0,block*4),destBytes=scratch.data.subarray(block*4,block*8),marked=scratch.data.subarray(block*8),inputFloat=new Float32Array(inputBytes.buffer,inputBytes.byteOffset,block),destFloat=new Float32Array(destBytes.buffer,destBytes.byteOffset,block);
@@ -108,6 +111,6 @@ export async function segmentedNeuralStrictProjection({width,height,origin=[0,0]
   complete=true;const answer={width,height,stores,metadata,dispose,metrics:{fragments,jobs:captured.length,analyzedPixels,candidatePixels,postprocessMs,projectionMs,compositionMs,metadataBytes,borrowedMetadataBytes,singleFrameAdoption:singleFrame,resultBytes:n*15,storage:Object.fromEntries(FIELDS.map(k=>[k,stores[k].storage]))}};if(minimumInterval)minimumIntervals.set(answer,Object.freeze([...minimumInterval]));return answer;
  }catch(error){hasFailure=true;failure=normalizeResourceError(error);throw failure;}
  finally{
-  constructing=false;await retireCompositeOwners([retireTransients,!complete?dispose:undefined],hasFailure?{primary:failure}:{});
+  constructing=false;await retireCompositeOwners([endSeries,retireTransients,!complete?dispose:undefined],hasFailure?{primary:failure}:{});
  }
 }

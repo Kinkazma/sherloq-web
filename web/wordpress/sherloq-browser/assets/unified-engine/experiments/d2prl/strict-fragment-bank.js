@@ -31,7 +31,7 @@ export function createStrictFragmentBank(plan,{budget,temporarySession,getTempor
    try{
     store=await createSegmentedBytes(input.data.byteLength,{budget,temporarySession,getTemporarySession,storage,signal:readSignal,owner:'d2prl',label:'strict-fragment:'+name});
     const stride=65536;
-    for(let at=0;at<input.data.length;at+=stride){await controlCheckpoint(readSignal);const values=input.data.subarray(at,Math.min(input.data.length,at+stride));for(const v of values)requireValue(input.dtype==='float16'?(v&0x7c00)!==0x7c00:Number.isFinite(v),'Nonfinite strict native tensor.');await store.write(new Uint8Array(values.buffer,values.byteOffset,values.byteLength),at*Type.BYTES_PER_ELEMENT,{signal:readSignal});}
+    for(let at=0;at<input.data.length;at+=stride){await controlCheckpoint(readSignal);const values=input.data.subarray(at,Math.min(input.data.length,at+stride));if(!strictFiniteWords(values,input.dtype==='float16','Nonfinite strict native tensor.'))for(const v of values)requireValue(input.dtype==='float16'?(v&0x7c00)!==0x7c00:Number.isFinite(v),'Nonfinite strict native tensor.');await store.write(new Uint8Array(values.buffer,values.byteOffset,values.byteLength),at*Type.BYTES_PER_ELEMENT,{signal:readSignal});}
     await store.flush();alive(extra);store.markCold();const record={fragmentId:f.id,name,dtype:input.dtype,shape,byteLength:input.data.byteLength,store,metadata};fields.set(k,record);complete=true;return Object.freeze({fragmentId:f.id,name,dtype:input.dtype,shape:Object.freeze([...shape]),byteLength:record.byteLength,planFingerprint:plan.fingerprint});
    }finally{if(!complete){if(fields.get(k)===placeholder)fields.delete(k);await store?.dispose();metadata();}}
   })());},
@@ -54,4 +54,26 @@ export function createStrictFragmentBank(plan,{budget,temporarySession,getTempor
   snapshot(){return{schema:'sherloq.d2prl-strict-fragment-bank/1',planFingerprint:plan.fingerprint,publishedTensors:[...fields.values()].filter(r=>!r.publishing).length,pending:pending.size,leases:leases.size,bytes:[...fields.values()].reduce((sum,r)=>sum+(r.byteLength??0),0),stores:[...fields.values()].filter(r=>!r.publishing).map(r=>({fragmentId:r.fragmentId,name:r.name,dtype:r.dtype,shape:[...r.shape],bytes:r.byteLength,storage:r.store.storage})),policy:'Every tensor remains on its complete native grid, lossless RAM or temporary storage; missing RGB is never encoded as black image data.'};},
   dispose(){if(disposing)return disposing;closed=true;lifetime.abort();disposing=(async()=>{await Promise.allSettled([...pending]);let failed=false,primary;const attempt=async work=>{try{const value=await work();if(value===0||value===false)throw value;}catch(error){if(!failed){failed=true;primary=error;}}};for(const lease of [...leases])await attempt(()=>lease.release());for(const record of fields.values())if(!record.publishing)retiring.add(record);fields.clear();for(const record of [...retiring]){if(!record.storeRetired)await attempt(async()=>{const value=await record.store.dispose();if(value===0||value===false)throw value;record.storeRetired=true;});if(record.storeRetired&&record.metadata)await attempt(async()=>{const value=await record.metadata();if(value===0||value===false)throw value;record.metadata=null;});if(record.storeRetired&&!record.metadata)retiring.delete(record);}if(failed)throw primary;requireValue(!retiring.size&&!leases.size,'Strict bank retirement remains unacknowledged');})();void disposing.catch(()=>{disposing=null;});return disposing;}
  };
+}
+
+// Only the fixed, ordinary view can be read as words. The caller retains
+// the original iterator and error path for other views, including detached ones.
+function strictFiniteWords(view,half,message){
+ const type=half?Uint16Array:Float32Array;
+ if(!ArrayBuffer.isView(view)||Object.getPrototypeOf(view)!==type.prototype||
+    Object.hasOwn(view,'length')||view.length<256||Object.hasOwn(view,'buffer')||
+    Object.hasOwn(view,'byteOffset')||Object.hasOwn(view,Symbol.iterator)||
+    type.prototype[Symbol.iterator]!==type.prototype.values||
+    !(view.buffer instanceof ArrayBuffer)||view.buffer.resizable)return false;
+ // Add one exponent unit. Only an all-ones exponent carries into the sign bit.
+ let flags=0;
+ if(half){
+  for(let i=0,n=view.length;i<n;i++)flags|=(view[i]&0x7c00)+0x0400;
+  if(flags&0x8000)requireValue(false,message);
+ }else{
+  const words=new Uint32Array(view.buffer,view.byteOffset,view.length);
+  for(let i=0,n=words.length;i<n;i++)flags|=(words[i]&0x7f800000)+0x00800000;
+  if(flags<0)requireValue(false,message);
+ }
+ return true;
 }

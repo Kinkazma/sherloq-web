@@ -50,6 +50,8 @@ export async function runComprintNativeContexts(source,{infer,analyzeContexts,bu
   await releaseInputs();await beforeRaster?.(numerical);checkAbort(signal);
   raster=await rasterComprintNativeContexts(numerical,prepared,source.width,source.height,{budget,signal});checkAbort(signal);
   const result={method:'comprint',status:'ok',width:source.width,height:source.height,statistics:numerical,anomaly:{data:raster.data,dims:[source.height,source.width]},nativeContexts:contexts.map((c,index)=>({index,x:c.x,y:c.y,width:c.width,height:c.height,originalBounds:c.originalBounds})),semantics:'Compression fingerprint inconsistency from native RGB contexts and one global SPAM/PCA/EM population; not a forgery probability. No excluded RGB or cross-context spatial neighbourhood is fabricated.'};
+  if(identities.length<=16)
+   Object.defineProperty(result,'comprintPartHashes',{value:identities.map(row=>row[2])});
   Object.defineProperty(result,'release',{value:raster.release});success=true;return result;
  }catch(error){primary=error;throw error;}finally{
   const failures=[];try{await releaseInputs();}catch(error){failures.push(error);}if(!success)try{raster?.release();}catch(error){failures.push(error);}
