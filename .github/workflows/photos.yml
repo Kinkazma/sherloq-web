@@ -1,0 +1,54 @@
+name: SHERLOQ Web private photographs
+on:
+  workflow_dispatch:
+    inputs:
+      order:
+        description: Manual photographic order
+        required: true
+        type: choice
+        options:
+          - photo-check
+          - photo-10-30
+      endpoint:
+        description: Temporary rendezvous label
+        type: string
+        required: true
+      fingerprint:
+        description: Temporary public certificate fingerprint
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: sherloq-web-smoke
+  cancel-in-progress: false
+jobs:
+  photos:
+    if: github.repository == 'Kinkazma/sherloq-web' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      RUNNER_LABEL: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qualification/
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Receive the selected order and return observations privately
+        run: python3 -IB qualification/ci/photos.py 2>/dev/null
