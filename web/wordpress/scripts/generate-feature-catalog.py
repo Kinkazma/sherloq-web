@@ -122,6 +122,19 @@ def generate(manifest, metadata_root, assets_root=None):
             operation = 'm2.' + variant
             add(operation, name, group='neural-detectors', resources=directory(variant),
                 depends=['resource.trufor-product'], tasks=[{'operation': operation}])
+    dino_root = 'unified-engine/src/dinolizer/'
+    if dino_root + 'client.js' in files:
+        common = [p for p in directory(dino_root) if '/' not in p[len(dino_root):]]
+        add('resource.dinolizer', 'Client DinoLizer partagé', 'Shared DinoLizer client',
+            resources=common, internal=True)
+        for variant, name, key in [('full', 'DinoLizer', 'dinolizer'), ('mini', 'DinoLizer Mini', 'dinolizer-mini')]:
+            folder = dino_root + variant + '/'
+            paths = directory(folder)
+            parts = [p for p in paths if p.endswith('.bin')]
+            if len(parts) != 13 or folder + 'weights.json' not in paths:
+                raise ValueError('Incomplete DinoLizer assets for ' + variant)
+            add('m2.' + key, name, group='neural-detectors', resources=paths,
+                depends=['resource.dinolizer'], tasks=[{'operation': 'm2.' + key}])
     # RITA is optional and has its own native operator catalogue. Recognize it
     # before assigning unclaimed resources to protected core, so rebuilding the
     # functional catalogue preserves selective offline installation/uninstall.

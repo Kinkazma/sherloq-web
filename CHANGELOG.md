@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.37.0 — DinoLizer and DinoLizer Mini
+
+- Locate generative inpainting with DinoLizer or its lighter SHERLOQ adaptation, DinoLizer Mini. Compare the yellow outline with the source image, inspect the mask or view the underlying scores.
+- Run either model on a single image or in a batch. Select them separately for offline use. The two profiles share one weight block.
+- See the [examples and comparison](README.md#neural-maps-and-combined-analysis) and the [dataset and detailed results](examples/results/dinolizer/corpus.md).
+
 ## 0.36.1 — Mobile layout, tool search and TruFor memory use
 
 - Choose the phone or desktop layout in Settings and restore automatic selection. Keep the chosen layout across sessions and defer switching while a document is open.

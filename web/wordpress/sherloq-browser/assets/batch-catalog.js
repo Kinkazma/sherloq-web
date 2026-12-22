@@ -63,7 +63,7 @@ function describe(id,item){
   signal:{},fields:[],
  };
  if(isBatchDino({operation:id}))return {
-  id,operation:id,...item,backend:'auto',params:{},kind:'view',group:'less',inputScope:'whole-image',
+  id,operation:id,...item,backend:'webgpu',params:{},kind:'view',group:'less',inputScope:'whole-image',
   description:[batchRawInspectionNotice(id,'fr'),batchRawInspectionNotice(id,'en')],signal:{},fields:[],
  };
  let kind='view',group='less';
@@ -94,7 +94,7 @@ for(const [index,algorithm] of CLONE_ALGORITHMS.entries()){
  entries.push({...item,...(algorithm==='EfficientLoFTR'?{pairRequired:true,group:'required',description:['Deux rectangles distincts par image. Préparez la paire dans Images : détection des panneaux ou coordonnées explicites. S’il n’y a pas exactement deux panneaux, le lot attend votre choix.','Two distinct regions per image. Prepare the pair in Images using panel detection or explicit coordinates. Unless exactly two panels are detected, the batch requires your choice.']} : {}),id:'clone-'+index,fr:cloneMethodLabel(algorithm),en:cloneMethodLabel(algorithm),params,view:{...sparseViewDefaults(),low:BATCH_CLONE_DEFAULTS.low},fields:item.fields.filter(relevant).map(f=>({...f,...(algorithm==='EfficientLoFTR'&&f.key==='longSide'?{min:64}:{}),value:params[f.key]??f.value}))});
 }
 const priority=x=>x.id==='ai.clones.d2prl'?0:x.params.algorithm==='SIFT + G2NN + RANSAC + Panels + Text'?1:x.params.algorithm==='SIFT + G2NN + RANSAC'?2:x.params.algorithm==='PatchMatch Zernike'?3:x.id==='m2.forgeryscope'?4:x.id==='analysis.clones'?5:x.id==='analysis.complete'?6:10;
-export const batchCatalog=Object.freeze(entries.map(entry=>normalizeBatchSherloqRecipe({...entry,backend:isTruForWebGPU(entry.operation)?'webgpu':defaultBackend(entry.operation,entry.params)})).sort((a,b)=>priority(a)-priority(b)));
+export const batchCatalog=Object.freeze(entries.map(entry=>normalizeBatchSherloqRecipe({...entry,backend:isTruForWebGPU(entry.operation)||isBatchDino(entry)?'webgpu':defaultBackend(entry.operation,entry.params)})).sort((a,b)=>priority(a)-priority(b)));
 export function batchTask(recipe,{id,imageId,regions=[],scientificScope}={}){
  recipe=normalizeBatchSherloqRecipe(recipe);localFeaturePolicy.assertTaskAvailable(recipe);
  // Standalone SHERLOQ is explicitly a whole-Original inspection. This does

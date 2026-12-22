@@ -275,6 +275,16 @@ export const toolGroups = [
     "fr": "Intelligence artificielle",
     "items": [
       {
+        "en": "DinoLizer",
+        "fr": "DinoLizer",
+        "id": "m2.dinolizer"
+      },
+      {
+        "en": "DinoLizer Mini",
+        "fr": "DinoLizer Mini",
+        "id": "m2.dinolizer-mini"
+      },
+      {
         "en": "TruFor",
         "newFeature": "red",
         "fr": "TruFor",

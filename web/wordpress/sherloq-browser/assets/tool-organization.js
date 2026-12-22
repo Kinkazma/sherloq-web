@@ -1,5 +1,6 @@
 // The same aliases are used in both presentations.
 export function searchTerms(id){
+ if(id.startsWith('m2.dinolizer'))return 'inpainting retouche générative generative fill dinov2';
  if(id.includes('trufor'))return 'noiseprint++ 333 confiance confidence';
  if(id==='ai.clones.d2prl')return 'd2prl forgeryscope cmseg mgcfdn selfdm';
  if(id==='tampering.copyMove.sparse')return 'sift patchmatch orb akaze brisk aliked xfeat ssg efficientloftr';
@@ -61,7 +62,7 @@ const families = [
  ['Bruit et capteur','Noise and sensor',
   'noise.separation noise.blocking noise.noisesniffer composite m2.splicebuster m2.cfa noise.prnu pixels.defects'],
  ['Clones et régions','Clones and regions',
-  'tampering.copyMove.sparse ai.clones.d2prl analysis.clones analysis.complete tampering.contrast m2.trufor-v3 m2.trufor-mini2p m2.trufor m2.trufor-mini m2.rita ai.sources.safire ai.localization.focal ai.localization.adaifl'],
+  'tampering.copyMove.sparse ai.clones.d2prl analysis.clones analysis.complete tampering.contrast m2.dinolizer m2.dinolizer-mini m2.trufor-v3 m2.trufor-mini2p m2.trufor m2.trufor-mini m2.rita ai.sources.safire ai.localization.focal ai.localization.adaifl'],
  ['Texte et documents','Text and documents','various.ocr ai.text.doctamper'],
  ['Détecteurs d’images IA','AI image detectors','ai-detectors'],
 ];

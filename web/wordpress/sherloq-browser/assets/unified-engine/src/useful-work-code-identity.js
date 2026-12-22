@@ -1,3 +1,3 @@
-import "../../runtime-context.js?v=0.36.1";
+import "../../runtime-context.js?v=0.37.0";
 // Generated from canonical sources; no runtime hashing or probes.
-export const USEFUL_WORK_CODE_IDENTITY = Object.freeze({"schema":"sherloq.useful-work-code/1","sha256":"1f9f49268c62b816c779649c6bbe4ef960ba755fc121ccf10c72e9948e2c5994","engineFiles":7202,"uiFiles":415});
+export const USEFUL_WORK_CODE_IDENTITY = Object.freeze({"schema":"sherloq.useful-work-code/1","sha256":"38e816ea6f9e62a53f9d20c3b9f48cec33921df75529aebe1494c0d15f005d07","engineFiles":7221,"uiFiles":416});

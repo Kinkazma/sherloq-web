@@ -1,0 +1,1695 @@
+{
+ "checkpointSha256": "96cb26f2536919d67b75a5aff195b683a1d8590fe596e6f1260ab7950883e2a2",
+ "layout": "fp8",
+ "parts": [
+  {
+   "file": "block0.bin",
+   "sha256": "24e22092d239899cc097f5c79dc8acb9710f0c7c932a8e73b26edf577eed6f59",
+   "bytes": 5821696,
+   "fields": {
+    "cls_head.bias": {
+     "offset": 0,
+     "shape": [
+      3
+     ]
+    },
+    "cls_head.weight": {
+     "offset": 64,
+     "shape": [
+      768,
+      3
+     ]
+    },
+    "cls_token": {
+     "offset": 2368,
+     "shape": [
+      1,
+      1,
+      768
+     ]
+    },
+    "norm.bias": {
+     "offset": 3136,
+     "shape": [
+      768
+     ]
+    },
+    "norm.weight": {
+     "offset": 3904,
+     "shape": [
+      768
+     ]
+    },
+    "patch_embed.proj.bias": {
+     "offset": 4672,
+     "shape": [
+      768
+     ]
+    },
+    "patch_embed.proj.weight": {
+     "offset": 5440,
+     "shape": [
+      588,
+      768
+     ]
+    },
+    "pos_embed": {
+     "offset": 457024,
+     "shape": [
+      1,
+      1296,
+      768
+     ]
+    },
+    "reg_token": {
+     "offset": 1452352,
+     "shape": [
+      1,
+      4,
+      768
+     ]
+    }
+   }
+  },
+  {
+   "file": "block1.bin",
+   "sha256": "b0b3bb344b9e71cfbe2f1b1c7b01f7b485da26f8258e34c6df99db2d5f3ad0d2",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block2.bin",
+   "sha256": "cff11eb12b3462ce4d4fb0b153f036ee1873e375521b0437954759b5a95f1c10",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block3.bin",
+   "sha256": "0f92b8f6ea8c2eccef3bd7f61543ca7a61b73b55cf5c51e38bce3844c603e523",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block4.bin",
+   "sha256": "8c6353cb9b4192b9217f82816e77c8762e64269edf7e4d79b2700810b03b19c8",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block5.bin",
+   "sha256": "a8331d4d58589ba8adbcd85d330571546da58280b410332c2e7387a3cc703c31",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block6.bin",
+   "sha256": "d9959b82b57ce439637f04d0b7a88070cf70702ece22d6e97261dfc265d6e12f",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block7.bin",
+   "sha256": "8485ce5a83233038b8a0cf1e482d4c4129232edeb467c8fb67d619c5188f297c",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block8.bin",
+   "sha256": "ab5e0cb7a77002ddc3ebd48b90d646a1fe5d8c226e5ebd72b15dd49a8a477f8d",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block9.bin",
+   "sha256": "6a8a054b1b6d51d74857418d03024ef9fcb6991fc014fff3c92d9458ef3d865b",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block10.bin",
+   "sha256": "c373d6d6036c1beea5df8877985756103c59532929ff2a7682048dde711b3e5a",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block11.bin",
+   "sha256": "b6472c18e3c6e655b062b0f46612289c7ec1231f4b482807f42887aed9db9b39",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  },
+  {
+   "file": "block12.bin",
+   "sha256": "5e44996f386514559fc3ebed791ab95d26cc09c2f01684df0080e77548c28e8b",
+   "bytes": 7911424,
+   "fields": {
+    "attn.proj.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 0
+    },
+    "attn.proj.weight": {
+     "shape": [
+      768,
+      768
+     ],
+     "offsetBytes": 3072,
+     "quant": "fp8",
+     "sizeBytes": 589828
+    },
+    "attn.qkv.linear_a_q.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 593152,
+     "adapter": true
+    },
+    "attn.qkv.linear_a_v.weight": {
+     "shape": [
+      768,
+      64
+     ],
+     "offsetBytes": 789760,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_q.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 986368,
+     "adapter": true
+    },
+    "attn.qkv.linear_b_v.weight": {
+     "shape": [
+      64,
+      768
+     ],
+     "offsetBytes": 1182976,
+     "adapter": true
+    },
+    "attn.qkv.qkv.bias": {
+     "shape": [
+      2304
+     ],
+     "offsetBytes": 1379584
+    },
+    "attn.qkv.qkv.weight": {
+     "shape": [
+      768,
+      2304
+     ],
+     "offsetBytes": 1388800,
+     "quant": "fp8",
+     "sizeBytes": 1769476
+    },
+    "ls1.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3158528
+    },
+    "ls2.gamma": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 3161600
+    },
+    "mlp.fc1.bias": {
+     "shape": [
+      3072
+     ],
+     "offsetBytes": 3164672
+    },
+    "mlp.fc1.weight": {
+     "shape": [
+      768,
+      3072
+     ],
+     "offsetBytes": 3176960,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "mlp.fc2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 5536512
+    },
+    "mlp.fc2.weight": {
+     "shape": [
+      3072,
+      768
+     ],
+     "offsetBytes": 5539584,
+     "quant": "fp8",
+     "sizeBytes": 2359300
+    },
+    "norm1.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7899136
+    },
+    "norm1.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7902208
+    },
+    "norm2.bias": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7905280
+    },
+    "norm2.weight": {
+     "shape": [
+      768
+     ],
+     "offsetBytes": 7908352
+    }
+   }
+  }
+ ]
+}

@@ -5,24 +5,24 @@
     "engineVersion": "0.37.0-methods.1",
     "engineCommit": "5d39aebd7194662be47bccc89b7bbb160a7ae7ba",
     "increment": "440210e4665b4a62114cc5028b045414a0901aab55d39ab465136a7067b3e88c",
-    "dependency": "5c54c8a681dae2e83687a143cf3330832851925658e6d8ad890e009c99393757",
+    "dependency": "85da292b38085060317f73d0d1a794d976180c560ce47dfe3efa0ba7c7a7d3ea",
     "sourceCount": 238,
-    "sha256": "62498230da28a987c80ff7af8fbc62009caed2839fba525a286e07046403621b"
+    "sha256": "367381f9533c850838c7ca4129e2ae47434ad85a9a9d10ee8bf42731745225f0"
   },
   "counts": {
-    "tree": 65,
-    "catalog": 60,
-    "batch": 99,
-    "operations": 65,
-    "dispatches": 66,
-    "localBatch": 98,
-    "localOperations": 64,
-    "localDispatches": 65,
+    "tree": 67,
+    "catalog": 62,
+    "batch": 101,
+    "operations": 67,
+    "dispatches": 68,
+    "localBatch": 100,
+    "localOperations": 66,
+    "localDispatches": 67,
     "gpuPreferences": 69,
     "gpuOnly": 2,
     "deprecated": 2,
     "experimental": 8,
-    "bundles": 111
+    "bundles": 114
   },
   "batch": [
     {
@@ -1302,6 +1302,44 @@
       "status": "declared",
       "features": [
         "ai.text.doctamper"
+      ]
+    },
+    {
+      "id": "m2.dinolizer",
+      "operation": "m2.dinolizer",
+      "effectiveOperation": "m2.dinolizer",
+      "fr": "DinoLizer",
+      "params": {},
+      "backend": "webgpu",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "inputScope": "whole-image",
+      "external": false,
+      "signal": {},
+      "status": "declared",
+      "features": [
+        "m2.dinolizer"
+      ]
+    },
+    {
+      "id": "m2.dinolizer-mini",
+      "operation": "m2.dinolizer-mini",
+      "effectiveOperation": "m2.dinolizer-mini",
+      "fr": "DinoLizer Mini",
+      "params": {},
+      "backend": "webgpu",
+      "gpuOnly": false,
+      "gpu": false,
+      "kind": "view",
+      "group": "less",
+      "inputScope": "whole-image",
+      "external": false,
+      "signal": {},
+      "status": "declared",
+      "features": [
+        "m2.dinolizer-mini"
       ]
     },
     {
@@ -4044,6 +4082,26 @@
       "status": "declared"
     },
     {
+      "id": "m2.dinolizer",
+      "fr": "DinoLizer",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "m2.dinolizer"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
+      "id": "m2.dinolizer-mini",
+      "fr": "DinoLizer Mini",
+      "family": "Intelligence artificielle",
+      "batch": [
+        "m2.dinolizer-mini"
+      ],
+      "inCatalog": true,
+      "status": "declared"
+    },
+    {
       "id": "m2.trufor-v3",
       "fr": "TruFor",
       "family": "Intelligence artificielle",
@@ -4716,7 +4774,7 @@
       "id": "trufor-mini2p",
       "operation": "m2.trufor-mini2p",
       "precision": "float32",
-      "descriptorSha256": "d020824ff70249e397582a8fe2b2d8f74954b9b6f434b4633a607587774b2ac9",
+      "descriptorSha256": "8d1079c7d78e1285ec23877045022e6428db4da1329c948f653cff4931591029",
       "graphSha256": "3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733",
       "graphBytes": null,
       "auxiliary": []
@@ -4749,25 +4807,25 @@
   },
   "sources": {
     "app.html": {
-      "sha256": "61b1cb47be96c8838e21dc62ae37dbb91450a51d044fca6e662053e0527f333f"
+      "sha256": "b433793403035d9e5c5b2061b87504162dceca210b473f3ab40f8ecf3413189d"
     },
     "app.js": {
-      "sha256": "cb8a1489dac3f76ad61925e6eb5c861f8d8dba01f0b0c3c457ed575391b6adb1"
+      "sha256": "6bfd903d2fa7f470fd14093ebcd33507e2e36c78d6a6b7a24104291c2eb867ee"
     },
     "workspace.js": {
-      "sha256": "b933fc3c76e1f6ba17ce54c81fd586b7c648f822eec1221398820ab0f2dcee45"
+      "sha256": "4fd9e1989c175970eb48371aec29d294be55690d37fc2c8796e8acd392624a38"
     },
     "tool-workspace.js": {
-      "sha256": "837c4c6d95ad139c5cc36912c6f2f2127336f90f65e3820a2cbff32fba5d43a1"
+      "sha256": "3bb057466939b60db52cc1d695b76b9d7d31ab75b3c75b67d120c644d151792b"
     },
     "tool-client.js": {
-      "sha256": "ec4beea05f98477b664fcb8273b310e5cf84fd00b3dff9e6bae6f623955ecfcb"
+      "sha256": "62958a75f175b5a8787a9ee8fea0162a4a83384d6630cf65f8b37a9ff2539dba"
     },
     "integrated-config.json": {
       "sha256": "54018c6de6e8e40be90b9dc0541bdf6bd0a05ce8888ccf7e4a7b6b34095e6ee1"
     },
     "batch-catalog.js": {
-      "sha256": "acd46b0287437267248e92b7babde854a2e1c22162e247e7ccb0961606c4fdce"
+      "sha256": "a2dc6afe6edb5553911638d28178cf776fa8ccb11adc1bef01a928ab5c90f463"
     },
     "batch-import.js": {
       "sha256": "be85a191d64ba59a83a70ae01279da163769af234ffb769782a2b4e7bae4370f"
@@ -4782,10 +4840,10 @@
       "sha256": "3a79276a47f1e736abf78392f06d2532ad9fbdd2de78a0c2903f5658af1c3ecf"
     },
     "tool-tree.js": {
-      "sha256": "6f2b778019827d05eaf97c1ab4339227b8f19e1b6af8616ff8a3f1ee95e55fe2"
+      "sha256": "81ac1ebe571a6382644bbc330cb79aa5dc08c3cfd8b9e9c9c5b625c6d60ecbeb"
     },
     "tool-catalog.js": {
-      "sha256": "bec9a26cea70731cbf7452ade66df2cf47b1d60d4efff3a0be047ea61a8f6c86"
+      "sha256": "b8d9678a95a1895e662f2a4611a4898f8cb29064c9a96feee9f3651bdcb20bd3"
     },
     "tool-defaults.js": {
       "sha256": "07b4b6f13357b627dce069253c746f3cba962907c16023c2515745022160a5c2"
@@ -4797,13 +4855,13 @@
       "sha256": "d2a65b3b303ff824b49f597d885f738dc481d424ffc1cd64889f16f6290bd75a"
     },
     "feature-catalog.json": {
-      "sha256": "9e7e54d3d1ede9acdf020bbe136631a6e99696df16325c2846d049dd97734d93"
+      "sha256": "f21dbc9c91268d87ed1b887deed922f068a96ac21b1aaf0888f12b23f5e4009e"
     },
     "dependency-config.json": {
-      "sha256": "ce511bb9829c4ebd0bdd13c2346c4fef0a110c03c04f26ec4a6bcf6675a7622d"
+      "sha256": "50e072e76fbb4f39ab7e0b55033b497fa14add32805f71daa333f4131cb845e5"
     },
-    "dependency-manifest-5c54c8a681dae2e83687a143cf3330832851925658e6d8ad890e009c99393757.json": {
-      "sha256": "5c54c8a681dae2e83687a143cf3330832851925658e6d8ad890e009c99393757"
+    "dependency-manifest-85da292b38085060317f73d0d1a794d976180c560ce47dfe3efa0ba7c7a7d3ea.json": {
+      "sha256": "85da292b38085060317f73d0d1a794d976180c560ce47dfe3efa0ba7c7a7d3ea"
     },
     "unified-engine/src/index.js": {
       "sha256": "ee39b5432ab16a90cc674771c6987cd756a3c34e92703d9d53fc417c3a9865a5"
@@ -4821,7 +4879,7 @@
       "sha256": "65dcf184c8e76d964beac641a0e8aee9eb9d72b157e72f8558c90eb2ddf790c2"
     },
     "trufor-mini2p/model.json": {
-      "sha256": "d020824ff70249e397582a8fe2b2d8f74954b9b6f434b4633a607587774b2ac9"
+      "sha256": "8d1079c7d78e1285ec23877045022e6428db4da1329c948f653cff4931591029"
     }
   }
 }

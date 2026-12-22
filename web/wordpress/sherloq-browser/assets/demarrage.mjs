@@ -1,4 +1,4 @@
-import {chooseLayout} from './presentation.mjs?v=0.36.1';
+import {chooseLayout} from './presentation.mjs?v=0.37.0';
 
 const choice=chooseLayout(window);
 const root=document.documentElement;
@@ -11,7 +11,7 @@ function attach(tag,attrs){
 async function phoneStyle(){
   const link=document.createElement('link');
   link.rel='stylesheet';
-  link.href=new URL('./phone.css?v=0.36.1',import.meta.url).href;
+  link.href=new URL('./phone.css?v=0.37.0',import.meta.url).href;
   const ok=await new Promise(ready=>{
     link.onload=()=>ready(true);
     link.onerror=()=>ready(false);
@@ -22,7 +22,7 @@ async function phoneStyle(){
   attach('meta',{name:'theme-color',content:'#202124'});
   attach('meta',{name:'apple-mobile-web-app-capable',content:'yes'});
   attach('meta',{name:'apple-mobile-web-app-status-bar-style',content:'black-translucent'});
-  if(!document.querySelector('link[rel=manifest]'))attach('link',{rel:'manifest',href:new URL('./phone.webmanifest?v=0.36.1',import.meta.url).href});
+  if(!document.querySelector('link[rel=manifest]'))attach('link',{rel:'manifest',href:new URL('./phone.webmanifest?v=0.37.0',import.meta.url).href});
   return true;
 }
 async function start(){
@@ -39,10 +39,10 @@ async function start(){
   }
   if(ready){
     root.dataset.presentation='phone';
-    await import('./phone-entry.js?v=0.36.1');
+    await import('./phone-entry.js?v=0.37.0');
   }else{
     root.dataset.presentation='desktop';
-    await import('./workspace-entry.js?v=0.36.1');
+    await import('./workspace-entry.js?v=0.37.0');
   }
 }
 start().catch(error=>{

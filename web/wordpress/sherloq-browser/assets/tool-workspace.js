@@ -1,3 +1,4 @@
+import {fillDinoEvaluation,dinoLabel} from './dinolizer-evaluation.js';
 import {interfaceTextScale} from './interface-text-size.js?v=0.35';
 import {readCanonicalPlotPoints} from './plot-display-point-owner.js?v=0.33.2';
 import {sourceRegionDomainShape} from './unified-engine/src/source-region-capabilities.js';
@@ -564,6 +565,7 @@ export function createToolWorkspace({document=globalThis.document,language,getCl
   if(!id)return;
   for(const option of layers.options){
    if(option.value==='measurements')option.textContent=measurementLabel();
+   else if(dinoTool())option.textContent=dinoLabel(displays[Number(option.value)].layerId,language());
    else if(defaultDisplayLabel(displays[Number(option.value)]))option.textContent=computedImageLabel(Number(option.value));
   }
   refreshSimilarityPanel();syncPresentationContext();const fr=language()==='fr';methodEvaluation.id=dinoTool()?'tool-'+id.slice(3)+'-evaluation':id==='m2.rita'?'tool-rita-evaluation':id==='m2.trufor-mini'?'tool-trufor-mini-evaluation':isTruForWebGPU(id)?'tool-'+id.slice(3)+'-evaluation':'tool-dtd-evaluation';methodEvaluation.classList.toggle('rita-evaluation-popup',id==='m2.rita');methodWarningText.setAttribute('aria-describedby',methodEvaluation.id);if(id==='ai.text.doctamper'){methodWarningText.textContent=dtdWarningText(language());fillDTDEvaluation(document,methodEvaluation,language());}if(id==='m2.trufor-mini'){methodWarningText.textContent=truforMiniWarningText(language());fillTruForMiniEvaluation(document,methodEvaluation,language());}
@@ -572,7 +574,7 @@ export function createToolWorkspace({document=globalThis.document,language,getCl
   if(dinoTool()){
    methodWarningText.textContent='Info';
    methodWarningText.setAttribute('role','button');
-   methodEvaluation.hidden=true;
+   fillDinoEvaluation(document,methodEvaluation,language(),id);
   }else methodWarningText.removeAttribute('role');
   if(isTruForWebGPU(id)){
    methodWarningText.textContent='Info';
@@ -760,7 +762,7 @@ export function createToolWorkspace({document=globalThis.document,language,getCl
  }
  function displayOption(view,index){return new Option(defaultDisplayLabel(view)?computedImageLabel(index):view.label,String(index));}
  function findDisplays(output){
-  if(dinoTool()&&output?.views)return output.views.map((display,i)=>({display,layerId:display.view,label:(language()==='fr'?['Superposition','Probabilité','Masque > 0,5']:['Overlay','Probability','Mask > 0.5'])[i]}));
+  if(dinoTool()&&output?.views)return output.views.map(display=>({display,layerId:display.view,label:dinoLabel(display.view,language())}));
   return resultDisplays(output,{neuralDisplays,language:language()}).map(view=>view.display.ritaPresentation?{...view,label:({probability:language()==='fr'?'Scores':'Scores',mask:language()==='fr'?'Masque':'Mask',overlay:language()==='fr'?'Superposition':'Overlay'})[view.display.ritaPresentation.mode]??view.label,display:{...view.display,ritaPresentation:{...view.display.ritaPresentation,threshold:ritaThreshold(extras.ritaThreshold)}}}:view.display.dtdPresentation?{...view,display:{...view.display,dtdPresentation:{...view.display.dtdPresentation,opacity:dtdOpacity(extras.dtdOpacity),threshold:displayThreshold(extras.dtdThreshold,DEFAULT_DTD_THRESHOLD)}}}:view.display.comprintPresentation?{...view,display:{...view.display,comprintPresentation:{...view.display.comprintPresentation,opacity:comprintOpacity(extras.comprintOpacity),threshold:comprintThreshold(extras.comprintThreshold)}}}:view);}
  function syncPresentationContext(){
   const comprint=selected?.comprintPresentation,dtd=selected?.dtdPresentation,rita=selected?.ritaPresentation,presentation=rita??comprint??dtd,range=presentation?.score.range??[0,1],number=v=>formatResponseScaleValue(v,language()),ritaTool=id==='m2.rita',comprintScale=comprintRelativeScale(range);

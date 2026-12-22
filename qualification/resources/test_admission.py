@@ -169,7 +169,7 @@ class AdmissionTests(unittest.TestCase):
         result = audit(assets, self.trace, self.plan.jobs, 'chromium')
         self.assertEqual(result['exitCode'], 0)
         self.assertEqual(result['byState'], {'verified': 1346})
-        self.assertEqual(result['verifiedBytes'], 91529430)
+        self.assertEqual(result['verifiedBytes'], 91542205)
         self.assertEqual(result['origins'], {'manifest': 1153, 'outside-manifest': 193})
         self.assertEqual(result['entries'], [])
 
@@ -180,14 +180,14 @@ class AdmissionTests(unittest.TestCase):
             self.skipTest('Only the observed subset was restored')
         from plans.catalog import cases
         smoke = declared(assets, [j.row for j in self.plan.jobs])[2]
-        self.assertEqual(smoke['manifestBytes'], 558646340)
+        self.assertEqual(smoke['manifestBytes'], 558648854)
         self.assertEqual(len(smoke['missingManifestEntries']), 0)
         self.assertEqual(len(smoke['unlistedManifestEntries']), 0)
         batch = compile_plan(read_profile('batch'), source='test')
         scenario = declared(assets, [j.row for j in batch.jobs])[2]
         self.assertEqual(scenario['features'], ['core', 'file.digest', 'file.hex'])
         all_cases = declared(assets, [r for r in cases() if r['runnable']])[2]
-        self.assertEqual(all_cases['manifestBytes'], 11748407814)
+        self.assertEqual(all_cases['manifestBytes'], 12204892175)
         self.assertEqual(all_cases['unmatched'], [])
         self.assertEqual(sorted(all_cases['standalone']), ['m2.trufor-mini2p', 'm2.trufor-v3'])
 

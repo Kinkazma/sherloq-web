@@ -80,7 +80,7 @@ Alongside SHERLOQ’s inherited tools, I integrated the following methods and ad
 - **Clone localization:** D2PRL, Forgeryscope Auto, CMSeg-Net, MGCFDN and SelfDM. Inspect localization maps in the original image coordinates, including local and global searches where supported.
 - **Noise, CFA and JPEG analysis:** Noisesniffer, Splicebuster, Adaptive CFA, ZERO JPEG Grids and Multiple Compression, for inspecting noise inconsistencies, sensor patterns and compression traces.
 - **Text recognition and document inspection:** PP-OCRv6 and Tesseract for OCR; DTD / DocTamper for locating possible text edits.
-- **Neural forensic maps:** CAT-Net, SAFIRE, FOCAL, AdaIFL, RITA and TruFor (V3 / Mini 2P). Compare their different localization or source-clustering responses with the input image.
+- **Neural forensic maps:** CAT-Net, SAFIRE, FOCAL, AdaIFL, RITA, DinoLizer and TruFor (V3 / Mini 2P). Compare their different localization or source-clustering responses with the input image.
 - **Experimental AI detectors:** DDA, GAPL, SPAI, PRL, Community Forensics 384 and B-Free, with whole-image scores and per-model evaluation results.
 - **Compression fingerprints:** Comprint, with compression-distance maps, colour overlays, display thresholds and opacity controls.
 - **Display equalization:** a shared menu covering SHERLOQ (revelation and microcontrast), Histogram, CLAHE, AHE, bi-histogram, recursive, weighted, dynamic, exposure-based and contextual methods, plus adaptive gamma correction. Each view remembers a separate setting for each method.
@@ -509,6 +509,33 @@ Images and masks from [CocoGlide](https://github.com/grip-unina/TruFor#cocoglide
 </details>
 
 <details>
+<summary>DinoLizer and DinoLizer Mini</summary>
+
+**DinoLizer** looks for edits made with generative inpainting. Removing an object, for example, can leave traces across the whole photo. DinoLizer was trained to distinguish the area the model redrew from the traces it left elsewhere.
+
+For **DinoLizer Mini**, I doubled the step between windows from 128 to 256 pixels. With less overlap, the model processes each pixel fewer times on average. I also converted some of the weights to 8 bits. Mini ran **3.87 times as fast** in my WebGPU test on **1,043 files**.
+
+<a href="examples/results/dinolizer/dinolizer-comparison.png"><img src="examples/results/dinolizer/preview.webp" width="660" alt="Cat, elephant and toys. Each row shows the input, reference annotation, yellow DinoLizer outline and red masks from DinoLizer and Mini."></a>
+
+| All 1,043 photos | DinoLizer | Mini |
+| --- | ---: | ---: |
+| What share of edited photos were flagged? | 93.65% | 93.28% |
+| What share of unedited photos were flagged? | 23.33% | 26.25% |
+| What share of alerts were correct? | 93.07% | 92.24% |
+| What share of photos were correctly classified? | 89.74% | 88.78% |
+
+| Annotated pixels | DinoLizer | Mini |
+| --- | ---: | ---: |
+| What share of edited pixels were flagged? | 65.73% | 65.09% |
+| What share of unedited pixels were flagged? | 2.00% | 1.87% |
+| What share of flagged pixels were edited? | 82.86% | 83.62% |
+| What share of pixels were correctly classified? | 93.87% | 93.90% |
+
+[Dataset and detailed results](examples/results/dinolizer/corpus.md)
+
+</details>
+
+<details>
 <summary>RITA — clone-stamp and generative-edit localization</summary>
 
 RITA opens with an overlay at threshold **0.5**; Scores and Mask views are also available. Image dimensions are preserved. Reflection padding is applied when needed and removed from the result.
@@ -822,6 +849,7 @@ SHERLOQ, the integrated research methods and shared components retain their orig
 | 2025 | **SPAI** | Dimitrios Karageorgiou, Symeon Papadopoulos, Ioannis Kompatsiaris, Efstratios Gavves | [Original project](https://github.com/mever-team/spai) |
 | 2025 | **Community Forensics 384** | Jeongsoo Park, Andrew Owens | [Original paper](https://arxiv.org/abs/2411.04125v2) · CVPR 2025; preprint 2024 |
 | 2025 | **DDA** | Ruoxin Chen, Junwei Xi, Zhiyuan Yan, Ke-Yue Zhang, Shuang Wu, Jingyi Xie, Xu Chen, Lei Xu, Isabel Guan, Taiping Yao, Shouhong Ding | [Original paper](https://arxiv.org/abs/2505.14359v6) · NeurIPS 2025 |
+| 2025 · 2026 | **DinoLizer** | Minh Thong Doi, Vincent Itier, Jan Butora, Jérémie Boulanger, Patrick Bas | [Revised paper](https://arxiv.org/abs/2511.20722v2) · [Original code](https://github.com/anonyme610/dinolizer) |
 | 2025 · 2026 | **GAPL** | Ziheng Qin, Yuheng Ji, Renshuai Tao, Yuxuan Tian, Yuyang Liu, Yipu Wang, Xiaolong Zheng | [Original paper](https://arxiv.org/abs/2512.12982v2) · Preprint 2025; revision 2026 |
 | 2026 | **Forgeryscope / Forgeryscope Auto** | Uladzislau Leketush | [Original project](https://github.com/vlad3996/forgeryscope) |
 | 2026 | **MGCFDN** | Hang Tu, Peng Liang, Xiaoguang Lu, Huimin Zhao | [Original project](https://github.com/tuhanglsWorld/MGCFDN) |
