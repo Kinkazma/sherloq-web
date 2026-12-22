@@ -68,8 +68,25 @@ function setup(){
  }
  if(typeof Worker==='function'){
   const NativeWorker=globalThis.Worker;
+  let childSerial=0;
   globalThis.Worker=class extends NativeWorker{
-   constructor(url,options){let target=url,familyId=null;try{const u=new URL(url,location.href);if(session&&u.origin===location.origin&&/^https?:$/.test(u.protocol)){u.searchParams.set('sherloqSession',session);familyId=windowContext?crypto.randomUUID():dependencyFamily;if(familyId)u.searchParams.set(familyParam,familyId);target=u;}}catch{}super(target,options);if(familyId){workerFamilies.set(this,{familyId,root:windowContext});if(windowContext)activeFamilies.add(familyId);}
+   constructor(url,options){
+    let target=url,familyId=null;
+    try{
+     const u=new URL(url,location.href);
+     if(session&&u.origin===location.origin&&/^https?:$/.test(u.protocol)){
+      u.searchParams.set('sherloqSession',session);
+      familyId=windowContext?crypto.randomUUID():dependencyFamily;
+      if(familyId)u.searchParams.set(familyParam,familyId);
+      // WebKit can merge same-URL sibling launches under a service worker,
+      // losing the embedder policy on one of them. Preserve the family and
+      // distinguish only each child entry URL. Imports and chunks stay shared.
+      if(!windowContext)u.searchParams.set('sherloqWorker',context+'.'+(++childSerial));
+      target=u;
+     }
+    }catch{}
+    super(target,options);
+    if(familyId){workerFamilies.set(this,{familyId,root:windowContext});if(windowContext)activeFamilies.add(familyId);}
     this.addEventListener('message',({data:m})=>{if(!m||typeof m!=='object')return;if(m.error||m.fatal)emit({level:m.error?.code==='CANCELLED'?'info':'error',kind:'worker.error',worker:String(url),error:m.error??m.fatal,sequence:m.sequence??m.id});else if(m.progress)emit({level:'info',kind:'worker.progress',worker:String(url),progress:m.progress,sequence:m.sequence??m.id});else if(m.result!==undefined||m.done)emit({level:'info',kind:'worker.complete',worker:String(url),sequence:m.sequence??m.id,metrics:m.result?.metrics});});
     this.addEventListener('error',e=>emit(diagnosticWorkerFailure(e,String(target))));
    }

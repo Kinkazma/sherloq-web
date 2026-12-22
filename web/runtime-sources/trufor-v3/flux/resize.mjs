@@ -6,9 +6,9 @@ export function sourceRows(from,to,top,end){
   return {first,count:last-first};
 }
 
-function sampler(i,type,lanes){
+export function sampler(i,type,lanes,binding=lanes===64?i-1:i){
   return `
-@group(0) @binding(${lanes===64?i-1:i}) var<storage,read> x${i}:array<${type}>;
+@group(0) @binding(${binding}) var<storage,read> x${i}:array<${type}>;
 fn sample${i}(xy:vec2u,channel:u32)->${type}{
   let input=p[${i+1}];
   let scale=bitcast<vec2f>(input.zw);

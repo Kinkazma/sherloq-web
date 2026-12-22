@@ -1,9 +1,6 @@
-import {presentation} from './presentation.mjs?v=0.36.0';
+import {chooseLayout} from './presentation.mjs?v=0.36.1';
 
-const page=new URL(location.href);
-const choice=presentation({ua:navigator.userAgent,mobile:navigator.userAgentData?.mobile,
-  interfaceName:page.searchParams.get('interface'),touch:navigator.maxTouchPoints,
-  shortEdge:Math.min(screen.width,screen.height)});
+const choice=chooseLayout(window);
 const root=document.documentElement;
 const viewport=document.head.querySelector('meta[name=viewport]');
 function attach(tag,attrs){
@@ -14,7 +11,7 @@ function attach(tag,attrs){
 async function phoneStyle(){
   const link=document.createElement('link');
   link.rel='stylesheet';
-  link.href=new URL('./phone.css?v=0.36.0',import.meta.url).href;
+  link.href=new URL('./phone.css?v=0.36.1',import.meta.url).href;
   const ok=await new Promise(ready=>{
     link.onload=()=>ready(true);
     link.onerror=()=>ready(false);
@@ -25,16 +22,27 @@ async function phoneStyle(){
   attach('meta',{name:'theme-color',content:'#202124'});
   attach('meta',{name:'apple-mobile-web-app-capable',content:'yes'});
   attach('meta',{name:'apple-mobile-web-app-status-bar-style',content:'black-translucent'});
-  if(!document.querySelector('link[rel=manifest]'))attach('link',{rel:'manifest',href:new URL('./phone.webmanifest?v=0.36.0',import.meta.url).href});
+  if(!document.querySelector('link[rel=manifest]'))attach('link',{rel:'manifest',href:new URL('./phone.webmanifest?v=0.36.1',import.meta.url).href});
   return true;
 }
 async function start(){
-  if(choice==='phone'&&await phoneStyle()){
+  root.dataset.presentationReason=choice.reason;
+  root.dataset.installed=String(choice.standalone);
+  let ready=false;
+  if(choice.layout==='phone'){
+    ready=await phoneStyle();
+    if(!ready){
+      root.dataset.phoneStyle='retry';
+      ready=await phoneStyle();
+      if(!ready)root.dataset.phoneStyle='failed';
+    }
+  }
+  if(ready){
     root.dataset.presentation='phone';
-    await import('./phone-entry.js?v=0.36.0');
+    await import('./phone-entry.js?v=0.36.1');
   }else{
     root.dataset.presentation='desktop';
-    await import('./workspace-entry.js?v=0.36.0');
+    await import('./workspace-entry.js?v=0.36.1');
   }
 }
 start().catch(error=>{

@@ -13,7 +13,11 @@ const messages=preferred==='fr'?{
 }:{installing:'Preparing SHERLOQ…',slow:'The first load is taking a little longer. The application will open automatically when ready.',waiting:'Preparing this window’s resources… Other windows remain open.',opening:'Opening tools…',retrying:'Connection interrupted. Retrying automatically…',failed:'Unable to finish loading.',retry:'Retry',reload:'Reload'};
 document.documentElement.lang=preferred;
 applyInterfaceTextSize(document,readStartupInterfaceTextSize());
-const show=key=>{diagnostic({level:'info',kind:'startup',stage:key});if(notice)notice.textContent=messages[key]||key;};
+const show=key=>{diagnostic({level:'info',kind:'startup',stage:key,...(key==='installing'?{
+ presentation:document.documentElement.dataset.presentation,
+ selection:document.documentElement.dataset.presentationReason,
+ standalone:document.documentElement.dataset.installed==='true',
+ phoneStyle:document.documentElement.dataset.phoneStyle||'normal'}:{})});if(notice)notice.textContent=messages[key]||key;};
 let running=false;
 async function start(){
  if(running)return;running=true;if(app)app.inert=true;show('installing');

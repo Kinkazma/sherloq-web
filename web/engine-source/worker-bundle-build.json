@@ -10094,8 +10094,8 @@
     {
       "root": "ui",
       "path": "runtime-context.js",
-      "sha256": "ba523957fceea27c2f122b73679420cb2cf51d9edaea7aec6a563f3793c9fb47",
-      "bytes": 11427
+      "sha256": "ed798eabb0b94025c524e466813b59f3eade2cc44c19aaf8965bc299748460f1",
+      "bytes": 11840
     }
   ],
   "artifacts": [
@@ -10284,6 +10284,11 @@
   ],
   "nonliteralImports": [
     {
+      "file": "src/extensions-adapter.js",
+      "expression": "url",
+      "line": 20
+    },
+    {
       "file": "src/automatic-runtime.js",
       "expression": "config.preparationFactoryUrl",
       "line": 103
@@ -10292,11 +10297,6 @@
       "file": "src/automatic-runtime.js",
       "expression": "config.siftFactoryUrl",
       "line": 103
-    },
-    {
-      "file": "src/extensions-adapter.js",
-      "expression": "url",
-      "line": 20
     },
     {
       "file": "src/ssg-edges.js",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.1 — Mobile layout, tool search and TruFor memory use
+
+- Choose the phone or desktop layout in Settings and restore automatic selection. Keep the chosen layout across sessions and defer switching while a document is open.
+- Find tools by name in the desktop workspace and improve search on phones.
+- Fix parallel worker startup and distinguish nested worker requests when multiple analyses start together.
+- Reduce peak memory for TruFor and TruFor Mini 2P on constrained phones. Mini 2P can temporarily store intermediate maps while processing a large image. Keep the full desktop execution path and share the required offline modules when either model is removed.
+
 ## 0.36.0 — Phone workspace and model memory use
 
 - Open a touch layout on phones. The desktop workspace remains available in a separate tab. Rotating the phone preserves the active workspace.

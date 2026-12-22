@@ -57,7 +57,46 @@ def _composition(assets, integration, shell):
                  PRODUCER: _sha(raw[:start] + base.encode() + raw[end:])}
         for name in SHARED:
             parts[name] = _sha((assets / name).read_bytes())
-        modules = {path.relative_to(assets).as_posix() for path in (assets / DIRECTORY).rglob("*.mjs")}
+        # Path.rglob skips linked subdirectories on Python 3.11. The
+        # same assembly must produce one identity with links or real files.
+        modules = set()
+        pending = [(assets / DIRECTORY, set())]
+        while pending:
+            directory, parents = pending.pop()
+            real = directory.resolve()
+            if real in parents:
+                raise ValueError("Cyclic Mini 2P module path")
+            for path in directory.iterdir():
+                if path.is_dir():
+                    pending.append((path, parents | {real}))
+                elif path.suffix == '.mjs':
+                    modules.add(path.relative_to(assets).as_posix())
+        # Mini 2P imports the paged scheduler on phones. Include its
+        # transitive runtime modules even when an asset directory is a link.
+        if b'./etapes/mobile.mjs' in raw or (assets / DIRECTORY / 'etapes/mobile.mjs').is_file():
+            modules.update(DIRECTORY + '/etapes/' + f + '.mjs'
+                           for f in ('mobile', 'mobile-plan', 'pooled', 'weights'))
+            modules.update(DIRECTORY + '/ort/' + f + '.mjs'
+                           for f in ('factory.phone', 'file', 'ort-phone.asyncify'))
+            modules.add('trufor-v3/geometry.mjs')
+            # A directory walk cannot distinguish a missing module from a
+            # deliberate omission. Require the complete shared runtime even
+            # when rebinding an assembly whose inventory is not built yet.
+            modules.update('trufor-v3/flux/' + f + '.mjs' for f in (
+                'assembly', 'banks', 'collective', 'decoder', 'dense', 'encoder',
+                'fusion', 'gpu', 'key-slices', 'liaison-kv', 'mlp', 'plan',
+                'product', 'queue', 'recovery', 'residency', 'resize', 'route',
+                'run', 'sessions', 'statistics', 'strip', 'weights', 'workspace',
+            ))
+            modules.update('trufor-v3/ort/' + f + '.mjs' for f in (
+                'factory.asyncify', 'factory.tablet', 'file', 'ort-tablet.asyncify',
+                'ort-wasm-simd-threaded.asyncify', 'ort.webgpu.min',
+            ))
+            for folder in ('flux', 'ort'):
+                shared = assets / 'trufor-v3' / folder
+                if not shared.is_dir():
+                    raise ValueError('Missing shared TruFor runtime')
+                modules.update(p.relative_to(assets).as_posix() for p in shared.glob('*.mjs'))
         for name in sorted(REQUIRED | modules):
             if name != PRODUCER:
                 parts[name] = _sha((assets / name).read_bytes())

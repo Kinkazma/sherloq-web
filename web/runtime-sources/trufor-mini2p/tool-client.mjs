@@ -45,10 +45,12 @@ export async function createTruforMini2PToolClient(clientOptions={}) {
     const identity=result.provenance?.truforMini2P;
     const execution=result.metrics?.execution;
     const validRun=phased
-      ?execution?.sessionRuns>=25&&execution.loader?.sessionRuns===execution.sessionRuns
-        &&execution.loader.retired===25&&execution.loader.steps.length===25
-        &&execution.loader.steps.every(s=>s.submitted>0&&s.confirmed===s.submitted)
-        &&execution.loader.planSha256==='113fa09458f8776a9db940feb97107282fd730c0f46626215fe2169a9219155c'
+      ?execution?.sessionRuns>0&&execution.loader?.sessionRuns===execution.sessionRuns
+        &&execution.loader.blocks===32&&execution.loader.fragments===191
+        &&execution.loader.confirmed>0&&execution.loader.confirmed===execution.loader.submitted
+        &&execution.loader.pairs>0&&execution.loader.checkedPixels>0
+        &&execution.loader.graphSha256===GRAPH
+        &&execution.loader.planSha256==='9dc16ce5e1fb876756661bedec99cc2c2b42093382718dce100a2e16851f319f'
       :execution?.sessionRuns===1&&!execution.loader;
     if(identity?.graphSha256!==GRAPH||identity.guardProfile!=='v1'
         ||identity.codeIdentity?.sha256!==model.codeIdentity.sha256

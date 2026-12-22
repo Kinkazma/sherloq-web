@@ -1,4 +1,4 @@
-import {installHoverSliders as nativeControls,numericSliderWindow} from './hover-sliders.js?v=0.36.0'
+import {installHoverSliders as nativeControls,numericSliderWindow} from './hover-sliders.js?v=0.36.1'
 
 // Keep established range editors. Only the mouse popup is replaced.
 export function installHoverSliders(options){
@@ -72,7 +72,7 @@ function makeSlider(input){
  host.className='ph-slider'
  const shadow=host.attachShadow({mode:'open'})
  const css=document.createElement('link')
- css.rel='stylesheet';css.href=new URL('./phone-range.css?v=0.36.0',import.meta.url).href
+ css.rel='stylesheet';css.href=new URL('./phone-range.css?v=0.36.1',import.meta.url).href
  const range=document.createElement('input'),auto=document.createElement('button')
  range.type='range';auto.type='button';auto.textContent='Auto'
  shadow.append(css,range,auto)

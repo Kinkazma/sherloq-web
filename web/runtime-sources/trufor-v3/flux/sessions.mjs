@@ -17,8 +17,8 @@ function create(data){
   });
 }
 
-function configure(){
-  installShaderBounds();
+function configure(install=installShaderBounds){
+  install();
   const wasm=new URL('../ort/ort-wasm-simd-threaded.asyncify.wasm',import.meta.url).href;
   const mjs=new URL('../ort/factory.tablet.mjs',import.meta.url).href;
   globalThis.__m3MaximumWasmPages=32768;
@@ -29,7 +29,9 @@ function configure(){
 
 // No call signal, progress observer, source array or image is captured in
 // the object that the worker keeps between requests.
-function host(budget,graph){
+const standard={loadSource,retireSource,withFragment,sourceSha256,planSha256,largestFragment,names,stats};
+function host(budget,graph,phone,reader=standard){
+  const {loadSource,retireSource,withFragment,sourceSha256,planSha256,largestFragment,names,stats}=reader;
   const sessions=new Map();
   let source,closing;
   const counters={modelLoads:0,modelReadBytes:0,modelWrittenBytes:0,
@@ -68,9 +70,10 @@ function host(budget,graph){
     }finally{counters.fragmentOpenMs+=performance.now()-start;}
   }
   async function load(signal,windowed){
-    source=await loadSource(graph,budget,signal,{windowed});
+    source=await loadSource(graph,budget,signal,{windowed,phone});
     model.windowed=windowed;
     model.weightStorage=source.backend;
+    model.phone=phone===true;
     counters.modelLoads++;
     if(source.file)counters.modelWrittenBytes+=graph.bytes;
   }
@@ -95,7 +98,7 @@ function host(budget,graph){
     for(const name of initial){
       await acquire(name,signal);
       if(!(sessions.size%8)||sessions.size===initial.length)
-        onProgress?.({phase:'trufor-v3-onnx',completed:sessions.size,total:initial.length});
+        onProgress?.({phase:reader.phase??'trufor-v3-onnx',completed:sessions.size,total:initial.length});
     }
     if(!windowed)await detach();
     checkAbort(signal);
@@ -105,15 +108,21 @@ function host(budget,graph){
   return {model,prepare};
 }
 
-export async function openPaged({budget,model:v3,signal,onProgress,windowed=false}){
+export async function openPaged({budget,model:v3,signal,onProgress,windowed=false,phone=false}){
   const start=performance.now();
   if(v3.guardProfile!=='v2')throw Error('Unsupported paged V3 shader guard');
   if(v3.stream&&(v3.stream.planSha256!==planSha256||v3.stream.sessions!==names.length))
     throw Error('Unexpected V3 stream plan');
-  configure();
+  return openFragments({budget,graph:v3.graph,signal,onProgress,windowed,phone,start},standard);
+}
+
+// Each dedicated product worker supplies its own pinned reader and shader
+// guard. This helper never selects a model based on the input dimensions.
+export async function openFragments({budget,graph,signal,onProgress,windowed,phone,start},reader){
+  configure(reader.install);
   if(!heapBytes())ort.env.webgpu.adapter=await requestNativeWebGpuAdapter({signal});
   flow.attach(budget,heapBytes);
-  const {model,prepare}=host(budget,v3.graph);
+  const {model,prepare}=host(budget,graph,phone,reader);
   try{
     await prepare(signal,windowed,onProgress);
     budget.v3Measured=true;

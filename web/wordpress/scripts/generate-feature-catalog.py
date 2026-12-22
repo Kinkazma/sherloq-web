@@ -107,6 +107,15 @@ def generate(manifest, metadata_root, assets_root=None):
             'study-assets/trufor-webgpu.pdf',
             'study-assets/trufor-webgpu-fr.pdf',
         ]
+        # Mini 2P imports the paged implementation by URL. Retain the
+        # shared modules when V3 is disabled, without pulling its graph or
+        # Noiseprint weights. The installation policy deduplicates chunks.
+        if 'trufor-mini2p/etapes/mobile.mjs' in files:
+            shared_paths += directory('trufor-v3/flux') + directory('trufor-v3/ort')
+            shared_paths += ['trufor-v3/' + name + '.mjs' for name in (
+                'geometry', 'channel333', 'shader-bounds-v2',
+                'layernorm-bounds-fix', 'softmax-bounds-fix',
+            )]
         add('resource.trufor-product', 'Client TruFor partagé', 'Shared TruFor client',
             resources=shared_paths, depends=['resource.neural-runtime', 'resource.cfa-operators'], internal=True)
         for variant, name in [('trufor-v3', 'TruFor'), ('trufor-mini2p', 'TruFor Mini 2P')]:

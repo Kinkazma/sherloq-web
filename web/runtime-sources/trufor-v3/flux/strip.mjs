@@ -72,7 +72,8 @@ export async function attentionStrip(ctx,tag,bank,stage,kv,state,end){
   let next;
   try{
     const x=window.data.subarray((top-written)*stride);
-    await queries(ctx,tag,bank,stage,kv,x,slab,base,top,end);
+    if(kv.expand)await kv.expand(x,slab,base,top,end);
+    else await queries(ctx,tag,bank,stage,kv,x,slab,base,top,end);
     const out=window.data.subarray(0,(until-written)*stride);
     if(out.length)await writeMlp(ctx,tag,bank,slab,base,end,written,until,out);
     if(end<h)next=await overlap(ctx,slab,Math.min(2,end),stride);

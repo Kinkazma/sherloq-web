@@ -213,3 +213,8 @@
 #tutorials-menu > #open-tutorials:focus-visible {
   outline-color: var(--tutorials-accent);
 }
+
+#workspace-app #tool-search{display:block;flex:none;box-sizing:border-box;min-width:0;width:calc(100% - 12px);margin:6px;padding:5px 7px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px}
+#workspace-app #tool-search:focus-visible{outline:2px solid var(--accent,currentColor);outline-offset:1px}
+#workspace-app .tool-empty{color:var(--muted);margin:6px 10px}
+#workspace-app #automatic-presentation[hidden]{display:none}

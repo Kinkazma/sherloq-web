@@ -33,7 +33,21 @@ async function field(name,size){
     }};
 }
 
-export async function execute(model,surface,residual,{budget,signal,onProgress,v3,storage}){
+// Only fused maps that wait for two more encoder stages are cold.
+// They are written once, in FP32, and read in strips at decode time.
+async function parkDecoderInputs(model,stages,peak,workspace,free,storage){
+  if(!model.phone||!model.windowed||model.weightStorage!=='opfs'||
+     storage==='memory'||peak+workspace<=Math.floor(free/3))return false;
+  const bytes=stages.slice(0,-2).reduce((n,s)=>n+s.queries*s.heads*64*4,0);
+  try{
+    const estimate=await globalThis.navigator?.storage?.estimate?.();
+    if(Number.isFinite(estimate?.quota)&&Number.isFinite(estimate?.usage)&&
+       estimate.quota-estimate.usage<bytes)return false;
+  }catch{} // The weight store has already demonstrated OPFS access.
+  return bytes>0;
+}
+
+export async function execute(model,surface,residual,{budget,signal,onProgress,v3,storage,mini}){
   const {width,height}=surface.descriptor;
   const stages=assertAttentionSchedule(height,width,v3);
   const scratch=scratchFor(stages);
@@ -41,14 +55,17 @@ export async function execute(model,surface,residual,{budget,signal,onProgress,v
   const stripBytes=stripBudget(free,scratch,model.largestFragment);
   const workspace=Math.max(scratch,model.windowed?stripBytes:Math.floor(free/3));
   const stores=banks({budget,signal,workspace,storage});
-  const proof={checkedPixels:0,pairs:0,blocks:0,queryCalls:0,workspaceBytes:workspace};
+  const peak=featurePeak(stages);
+  const coldDecoder=model.phone===true&&await parkDecoderInputs(model,stages,peak,workspace,free,storage);
+  const proof={coldDecoder,checkedPixels:0,pairs:0,blocks:0,queryCalls:0,workspaceBytes:workspace};
   const fields={};
   const depths=[3,4,6,3];
   let previous='',last=0,completed=false;
   const ctx={budget,stores,proof,signal,fields,used:new Set(),pacing:attentionPacing(model.windowed),
-    spillFeatures:featurePeak(stages)+workspace>stores.free(),
+    spillFeatures:peak+workspace>stores.free(),
     coldFeature(i,bytes){
-      return stores.free()<workspace+bytes+featurePeak(stages.slice(i));
+      return (coldDecoder&&i+1<stages.length)||
+        stores.free()<workspace+bytes+featurePeak(stages.slice(i));
     },
     async rows(stride,params){
       const minimum=(params.alignment??1)+(params.halo??0);
@@ -80,7 +97,7 @@ export async function execute(model,surface,residual,{budget,signal,onProgress,v
     },
     progress(phase,part,done,total,issue){
       checkAbort(signal);
-      const key='trufor-v3-'+phase+'-'+part,now=performance.now();
+      const key=(mini?'mini2p-':'trufor-v3-')+phase+'-'+part,now=performance.now();
       if(previous!==key||done===total||now-last>=250){
         const q=ctx.gpu.ledger;
         onProgress?.({phase:key,completed:done,total,rowsDone:ctx.committedRows??0,
@@ -126,7 +143,7 @@ export async function execute(model,surface,residual,{budget,signal,onProgress,v
         inputs[m]=bank;
         for(let b=0;b<depths[i-1];b++){
           await stores.room(scratchFor([stage]));
-          await block(ctx,`${i}.${m}.${b}`,bank,stage);
+          await (mini?.block??block)(ctx,`${i}.${m}.${b}`,bank,stage);
         }
         // The first branch becomes cold while its peer runs. If both
         // branches and their output cannot coexist, move the completed
@@ -137,7 +154,7 @@ export async function execute(model,surface,residual,{budget,signal,onProgress,v
       features.push(await fuse(ctx,i,inputs));
     }
     for(const x of inputs)await x.release();
-    const pairs=stages.reduce((n,s)=>n+s.queries*s.keys*s.heads*depths[s.stage-1]*2,0);
+    const pairs=mini?mini.pairs(stages,depths,height,width):stages.reduce((n,s)=>n+s.queries*s.keys*s.heads*depths[s.stage-1]*2,0);
     if(proof.checkedPixels!==width*height||proof.blocks!==32||proof.pairs!==pairs)
       throw Error('Incomplete native V3 inference');
     const logits=await phase('decoder',async()=>{

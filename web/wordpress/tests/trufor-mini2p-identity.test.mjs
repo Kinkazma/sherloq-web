@@ -13,14 +13,19 @@ const model = JSON.parse(read(mini + 'model.json'));
 const product = JSON.parse(read('trufor-product/integration.json')).models[operation];
 const base = 'https://mini2p.invalid/assets/';
 const doubles = {
-  'tool-client.js': 'export const createToolClient = ({runFixture}) => ({run: runFixture});',
+  'tool-client.js': `export const createToolClient = ({runFixture,m2Factory,mobile}) => ({
+    async run(task) {
+      if(mobile)await m2Factory({method:'trufor', computeProfile:'phone'});
+      return runFixture(task);
+    }
+  });`,
   'tool-models.js': `export const m2ToolConfiguration = () => ({
     segments: {}, noiseprint: {runtime: {executor: 'noiseprint-plus'}, asset: {
       sha256: 'fce01057bcd826dfaf962db12b8c900d71df14a6fe55baafe3284389da9196c1',
       program: {sha256: '7a49427a56f4e393fba6da2d6a30e8eae39df839428b78417ebc923455f73d8d'}
     }}
   });`,
-  'unified-engine/src/m2-worker-client.js': 'export function createM2WorkerClient(){throw Error("unexpected worker");}',
+  'unified-engine/src/m2-worker-client.js': 'export function createM2WorkerClient(options){if(!options.methods.trufor.phoneGraph)throw Error("wrong route");return {};}',
   'unified-engine/src/trufor-analyzer.js': 'export const createTruforAnalyzer = () => ({dispose(){}});',
   'unified-engine/src/trufor-source-region-router.js':
     'export const createTruforSourceRegionRouter = options => options.nativeFactory(options);',
@@ -30,7 +35,7 @@ const doubles = {
   'unified-engine/src/neural-tensor-store.js':
     'export const createNeuralTensor = () => ({readInto: x => x, dispose(){}});',
   'unified-engine/src/noiseprint-plus-surface.js': 'export const noiseprintPlusSurface = () => ({executions: []});',
-  'unified-engine/src/profiles.js': 'export const resolveComputeProfile = () => ({});',
+  'unified-engine/src/profiles.js': 'export const resolveComputeProfile = p => ({workingSet:{form:p,uncertain:true}});',
   [mini + 'runtime.mjs']: `
     export const sessionKey = () => 'stub';
     export const openSingleGraph = () => ({session: {release(){}}});
@@ -41,7 +46,7 @@ const doubles = {
     });`,
 };
 
-test('Mini 2P accepts only the integrated worker identity and an attested single GPU run', async t => {
+test('Mini 2P requires both product identity and GPU work for each execution route', async t => {
   const hooks = registerHooks({
     resolve(spec, ctx, next) {
       if (!spec.startsWith(base) && !ctx.parentURL?.startsWith(base)) return next(spec, ctx);
@@ -99,5 +104,24 @@ test('Mini 2P accepts only the integrated worker identity and an attested single
     reply = structuredClone(valid);
     change(reply);
     await assert.rejects(client.run(task), /Mini2-P execution identity was not attested/);
+  }
+
+  const {planSha256,fragments,sourceSha256}=await import(base+mini+'etapes/mobile-plan.mjs');
+  const mobile=await createTruforProductClient({operation,mobile:true,runFixture:()=>reply});
+  const phone=structuredClone(valid), count=Object.keys(fragments).length;
+  phone.metrics.execution.sessionRuns=count;
+  phone.metrics.execution.loader={planSha256,graphSha256:sourceSha256,blocks:32,fragments:count,
+    submitted:900,confirmed:900,checkedPixels:32*33,pairs:150,sessionRuns:count};
+  assert.equal(count,191);
+  reply=phone;
+  assert.equal((await mobile.run(task)).operation,operation);
+  await assert.rejects(client.run(task),/identity was not attested/);
+  reply=valid;
+  await assert.rejects(mobile.run(task),/identity was not attested/);
+  for(const [key,value] of Object.entries({planSha256:'0'.repeat(64),graphSha256:'0'.repeat(64),
+      blocks:31,fragments:count-1,checkedPixels:0,sessionRuns:count-1,confirmed:899,pairs:0})){
+    reply=structuredClone(phone);
+    reply.metrics.execution.loader[key]=value;
+    await assert.rejects(mobile.run(task),/identity was not attested/);
   }
 });

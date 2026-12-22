@@ -1,3 +1,43 @@
+// The same aliases are used in both presentations.
+export function searchTerms(id){
+ if(id.includes('trufor'))return 'noiseprint++ 333 confiance confidence';
+ if(id==='ai.clones.d2prl')return 'd2prl forgeryscope cmseg mgcfdn selfdm';
+ if(id==='tampering.copyMove.sparse')return 'sift patchmatch orb akaze brisk aliked xfeat ssg efficientloftr';
+ return '';
+}
+export const searchKey=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+
+function toolFilter(tree,state,refresh){
+ const doc=tree.ownerDocument;
+ if(doc.documentElement?.dataset.presentation!=='desktop')return null;
+ const input=doc.createElement('input');
+ input.type='search';
+ input.id='tool-search';
+ input.enterKeyHint='search';
+ input.spellcheck=false;
+ input.autocomplete='off';
+ tree.before(input);
+ function change(){tree.scrollTop=0;refresh();}
+ input.addEventListener('input',change);
+ input.addEventListener('keydown',e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape'&&input.value){
+   e.stopPropagation();e.preventDefault();input.value='';change();
+  }
+  if(e.key==='Enter'){
+   e.preventDefault();
+   const matches=tree.querySelectorAll('.tool-open');
+   if(matches.length===1)matches[0].click();
+   else matches[0]?.focus();
+  }
+ });
+ return ()=>{
+  input.placeholder=state.language==='fr'?'Rechercher un outil':'Search tools';
+  input.setAttribute('aria-label',input.placeholder);
+  return searchKey(input.value);
+ };
+}
+
 export const TOOL_ORGANIZATIONS = {
  historical: {fr:'Historique', en:'Historical'},
  families: {fr:'Par familles', en:'By method family'},
@@ -72,14 +112,23 @@ export function mountToolCatalog({tree,state,tools,historical,visible,openTool,s
   return element;
  }
 
+ let query='',seen=new Set();
+ const read=toolFilter(tree,state,()=>render(layout));
  const included=tool=>tool.id!=='original'&&visible(tool);
  function appendGroup(group,key=group.en){
-  const items=group.items.filter(included);
+  const items=group.items.filter(included).filter(tool=>{
+   if(!query)return true;
+   if(seen.has(tool.id))return false;
+   const line=[tool.fr,tool.en,group.fr,group.en,tool.id,searchTerms(tool.id)].join(' ');
+   if(!searchKey(line).includes(query))return false;
+   seen.add(tool.id);
+   return true;
+  });
   if(!items.length)return;
   const details=doc.createElement('details'),summary=doc.createElement('summary');
   details.className='tool-group';
-  details.open=state.groups.has(key);
-  details.ontoggle=()=>{if(details.isConnected)state.setGroup(key,details.open);};
+  details.open=!!query||state.groups.has(key);
+  details.ontoggle=()=>{if(!query&&details.isConnected)state.setGroup(key,details.open);};
   summary.textContent=group[state.language];details.append(summary);
   for(const tool of items)details.append(row(tool));
   tree.append(details);
@@ -94,8 +143,17 @@ export function mountToolCatalog({tree,state,tools,historical,visible,openTool,s
  let layout;
  function render(next){
   layout=next;
+  query=read?.()||'';
+  seen.clear();
   if(layout==='families')renderGroups(grouped,'families:');
   else renderGroups(historical);
+  if(query&&!seen.size){
+   const empty=doc.createElement('p');
+   empty.setAttribute('role','status');
+   empty.className='tool-empty';
+   empty.textContent=state.language==='fr'?'Aucun outil trouvé':'No matching tool';
+   tree.append(empty);
+  }
  }
  return render;
 }

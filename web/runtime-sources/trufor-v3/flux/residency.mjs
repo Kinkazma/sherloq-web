@@ -89,7 +89,7 @@ export function group(name){
   const [op,...parts]=name.split('.');
   switch(op){
     case 'patch':case 'kv':return name;
-    case 'attn':case 'mlp':return 'block.'+parts.join('.');
+    case 'pool':case 'attn':case 'mlp':return 'block.'+parts.join('.');
     case 'channel':case 'rectify':case 'context':return 'rectify.'+parts[0];
     case 'softmax':case 'fuse':return 'fuse.'+parts[0];
     case 'project':case 'readout':return 'decoder';

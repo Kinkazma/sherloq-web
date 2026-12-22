@@ -169,7 +169,7 @@ class AdmissionTests(unittest.TestCase):
         result = audit(assets, self.trace, self.plan.jobs, 'chromium')
         self.assertEqual(result['exitCode'], 0)
         self.assertEqual(result['byState'], {'verified': 1346})
-        self.assertEqual(result['verifiedBytes'], 91526098)
+        self.assertEqual(result['verifiedBytes'], 91529430)
         self.assertEqual(result['origins'], {'manifest': 1153, 'outside-manifest': 193})
         self.assertEqual(result['entries'], [])
 
@@ -187,7 +187,7 @@ class AdmissionTests(unittest.TestCase):
         scenario = declared(assets, [j.row for j in batch.jobs])[2]
         self.assertEqual(scenario['features'], ['core', 'file.digest', 'file.hex'])
         all_cases = declared(assets, [r for r in cases() if r['runnable']])[2]
-        self.assertEqual(all_cases['manifestBytes'], 11748341749)
+        self.assertEqual(all_cases['manifestBytes'], 11748407814)
         self.assertEqual(all_cases['unmatched'], [])
         self.assertEqual(sorted(all_cases['standalone']), ['m2.trufor-mini2p', 'm2.trufor-v3'])
 

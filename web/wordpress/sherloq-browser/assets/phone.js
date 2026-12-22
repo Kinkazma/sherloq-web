@@ -1,4 +1,4 @@
-import {desktopAddress} from './presentation.mjs?v=0.36.0'
+import {desktopAddress} from './presentation.mjs?v=0.36.1'
 const $=q=>document.querySelector(q),icons={
 grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
 settings:'M3 7h3m5 0h10M3 17h10m5 0h3 M11 7a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0 M18 17a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0',
@@ -21,7 +21,7 @@ function button(name,image,fn){
  if(name)b.append(el('span','',name))
  b.onclick=fn;return b
 }
-const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'')
+import {searchKey as normalize,searchTerms} from './tool-organization.js?v=0.36.1'
 export function mountPhone(api){
  const {state}=api,app=$('#workspace-app'),head=app.querySelector('.app-toolbar')
  const drawer=el('div','ph-drawer'),nav=el('nav','ph-nav'),title=el('div','ph-title'),tools=$('#tool-tree')
@@ -170,7 +170,7 @@ export function mountPhone(api){
        for(const open of g.querySelectorAll('.tool-open')){
          const id=open.dataset.toolId
          if(seen.has(id))continue
-         const aliases=id.includes('trufor')?'noiseprint++ 333 confiance confidence':id==='ai.clones.d2prl'?'d2prl forgeryscope cmseg mgcfdn selfdm':id==='tampering.copyMove.sparse'?'sift patchmatch orb akaze brisk aliked xfeat ssg efficientloftr':''
+         const aliases=searchTerms(id)
          if(q&&!normalize(open.textContent+' '+name+' '+id+' '+aliases).includes(q))continue
          entries.push({name,open,id});seen.add(id)
        }
@@ -195,7 +195,7 @@ export function mountPhone(api){
    r.ready.then(()=>{
      const host=r.panel,root=host.shadowRoot
      if(!root||r.closed)return
-     const css=el('link','');css.rel='stylesheet';css.href=new URL('./panel-phone.css?v=0.36.0',import.meta.url).href
+     const css=el('link','');css.rel='stylesheet';css.href=new URL('./panel-phone.css?v=0.36.1',import.meta.url).href
      css.onload=()=>{r.controller?.fit?.();r.course?.frame?.()}
      root.append(css)
      host.toggleAttribute('data-sheet',mode==='settings')

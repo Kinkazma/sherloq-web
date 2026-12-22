@@ -107,12 +107,16 @@ function modelLifetime({wait, closeGraph, clearNoise, clearOriginal, disposeNois
     unavailable: () => Boolean(disposal || clearing || releasing || failed)};
 }
 
-function liveNoiseprint({v3, batchModelReuse, noiseprint, budget, segments, computeProfile, resourceHints, spatialFma}) {
+function liveNoiseprint({v3, v3Windowed, batchModelReuse, noiseprint, budget, segments, computeProfile, resourceHints, spatialFma}) {
   if (!noiseprint?.asset?.program || noiseprint.runtime.executor !== 'noiseprint-plus') {
     throw new Error('The hybrid requires the verified original Web Noiseprint++ configuration');
   }
   const profile = resolveComputeProfile(computeProfile ?? 'aggressive', resourceHints);
-  const pool = new NeuralGraphPool(budget, profile, {
+  // Every concurrent residual worker owns a separate GPU device,
+  // weights and workspace. Avoid overlapping them on unmetered phones.
+  const lanes = v3Windowed && resourceHints?.form === 'phone'
+    ? {...profile, maxWorkers: 1} : profile;
+  const pool = new NeuralGraphPool(budget, lanes, {
     assets: {'noiseprint-plus': noiseprint.asset},
     runtimes: {wasm: noiseprint.runtime, webgpu: noiseprint.runtime},
     ...(spatialFma ? {workerFactory(url) {
@@ -150,7 +154,12 @@ function liveNoiseprint({v3, batchModelReuse, noiseprint, budget, segments, comp
         const {executions} = await noiseprintPlusSurface(surface, store, {
           budget, pool, backend, signal, onProgress, reuseIdleWorkers: !batchModelReuse,
         });
-        if (!batchModelReuse) {
+        // A windowed phone has no reliable native memory estimate.
+        // Keep the completed residual, retire its devices before opening ORT.
+        if (keepStore && v3Windowed && resourceHints?.form === 'phone') {
+          await pool.clearGracefully();
+          poolCleared = true;
+        } else if (!batchModelReuse) {
           const unused = pool.slots.filter(s => !s.busy && s.lastUsed <= before);
           if (unused.length) await finishAll(unused.map(s => () => pool.dropGracefully(s)));
           if (!canKeepNoiseprint(budget, v3, width * height, 4 * width * height + pending)) {
@@ -254,7 +263,8 @@ function singleWithWebNoise(options) {
           const reused=Boolean(session);
           const windowed=options.v3Windowed===true||windowRequired(desc,budget,options.v3,reused);
           if(!reused){
-            session=await openPaged({budget,model:options.v3,signal,onProgress:call.onProgress,windowed});
+            session=await openPaged({budget,model:options.v3,signal,onProgress:call.onProgress,windowed,
+              phone:options.v3Windowed===true && options.resourceHints?.form==='phone'});
             sessionKey='stream';
           }else if(windowed)await session.constrain(signal);
           return await analyzePaged(session,image,options,noiseprint,{signal,onProgress:call.onProgress},start,reused);

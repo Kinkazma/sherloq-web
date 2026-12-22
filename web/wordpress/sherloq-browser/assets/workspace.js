@@ -1,3 +1,4 @@
+import {layoutMenu} from './presentation.mjs?v=0.36.1';
 import {applyInterfaceTextSize,DEFAULT_INTERFACE_TEXT_SIZE} from './interface-text-size.js?v=0.35';
 import {DEPRECATED_TOOLS,deprecatedToolPreferences,deprecatedToolAvailable,deprecatedToolDisabledMessage,mountDeprecatedTools} from './deprecated-tools.js?v=0.34';
 import {elaCourseLabels,mountElaCourse} from './tutorial-ela.js?v=0.34';
@@ -21,7 +22,7 @@ import {mountMediaControls} from './media-controls.js?v=0.33.2';
 import {createLoupeStepPlayback} from './loupe-step-playback.js?v=0.33.2';
 import {installLoupeStepShortcuts} from './loupe-step-shortcuts.js?v=0.33.2';
 import {bindDocumentResize} from './document-resize.js?v=0.33.2';
-import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.34';
+import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.36.1';
 import {toolGroups} from './tool-tree.js?v=0.33.2';
 import {isExperimentalTool} from './extension-tools.js?v=0.33.2';
 import {createWorkspaceState} from './workspace-state.js?v=0.33.2';
@@ -160,7 +161,8 @@ const selectMenus=mountSherloqSelectMenus(document);
 window.addEventListener('pagehide',event=>{if(!event.persisted)selectMenus.dispose();},{once:true});
 const hoverSliders=installHoverSliders({root:document,enabled:false,language:()=>state.language});
 const scopeFallbackUI=createWholeSourceFallbackUI({document,language:()=>state.language,getPreferences:()=>scopeFallbacks,setPreferences:value=>{scopeFallbacks=validateWholeSourceFallbacks(value);savePreferences();},toolLabel:id=>tools.find(t=>t.id===id)?.[state.language]??id});
-const scopeFallbackSettingsButton=button(state.language==='en'?'Whole-image fallback…':'Repli sur l’image entière…',()=>{closeMenus();scopeFallbackUI.configure();});$('import-settings').after(scopeFallbackSettingsButton);
+const syncLayout=layoutMenu({doc:document,language:()=>state.language,notice:notify,closeMenus,
+ busy:()=>!!(state.documents.size||sourceEntry||sourceOpening||pendingSession||document.querySelector('.batch-dialog[open]'))});
 const deprecatedToolsUI=mountDeprecatedTools(document,{
  anchor:$('experimental-tools').closest('label'),closeMenus,language:()=>state.language,
  isSelected:isToolLoaded,canLoad:id=>!localFeaturePolicy.local||truforInstalledOffline(id),
@@ -275,7 +277,7 @@ function translate(){
  $('language-toggle').textContent=state.language==='fr'?'EN':'FR';$('language-toggle').setAttribute('aria-label',state.language==='fr'?'Display in English':'Afficher en français');
  for(const entry of entries())entry.controller?.setLanguage(state.language);
  deprecatedToolsUI.sync();
- scopeFallbackSettingsButton.textContent=state.language==='en'?'Whole-image fallback…':'Repli sur l’image entière…';for(const entry of entries())entry.originalRegions?.refresh();mediaUI.translate();stepShortcuts.refresh();downloadShelf.translate();renderCatalog();renderDocuments();savePreferences();
+ syncLayout();for(const entry of entries())entry.originalRegions?.refresh();mediaUI.translate();stepShortcuts.refresh();downloadShelf.translate();renderCatalog();renderDocuments();savePreferences();
 }
 function entries(){return [...new Set([sourceEntry,...state.documents.values()].filter(Boolean))];}
 function positionOpeningPreview(record){

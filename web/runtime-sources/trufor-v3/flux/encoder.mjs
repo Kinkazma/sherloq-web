@@ -65,7 +65,7 @@ export async function embed(ctx,stage,noise,source){
 // The strided convolutions for K/V have NO padding. Complete blocks only,
 // including at the true bottom/right edges. K and V stay on the GPU and
 // every query sees every key in the same global order.
-async function keys(ctx,tag,bank,stage){
+export async function keys(ctx,tag,bank,stage){
   const {gpu,rows}=ctx;
   const step=2**(4-stage.stage),depth=stage.stage===1?48:64;
   const dims=[1,stage.heads,stage.keys,depth];

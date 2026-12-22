@@ -34,7 +34,8 @@ function liveNoiseprint({phoneGraph,batchModelReuse, noiseprint, budget, segment
     throw new Error('The hybrid requires the verified original Web Noiseprint++ configuration');
   }
   const profile = resolveComputeProfile(computeProfile ?? 'aggressive', resourceHints);
-  const pool = new NeuralGraphPool(budget, profile, {
+  const lanes = phoneGraph ? {...profile, maxWorkers: 1} : profile;
+  const pool = new NeuralGraphPool(budget, lanes, {
     assets: {'noiseprint-plus': noiseprint.asset},
     runtimes: {wasm: noiseprint.runtime, webgpu: noiseprint.runtime},
     ...(spatialFma ? {workerFactory(url) {
@@ -44,7 +45,7 @@ function liveNoiseprint({phoneGraph,batchModelReuse, noiseprint, budget, segment
   return {
     assetSha256: noiseprint.asset.sha256,
     programSha256: noiseprint.asset.program.sha256,
-    async run(surface, backend, signal, onProgress) {
+    async run(surface, backend, signal, onProgress, paged=false) {
       const {width, height} = surface.descriptor;
       const start = performance.now();
       let store;
@@ -61,10 +62,21 @@ function liveNoiseprint({phoneGraph,batchModelReuse, noiseprint, budget, segment
           budget, signal, storage: segments.storage ?? (width * height * 4 > budget.limit / 12 ? 'temporary' : 'memory'),
           getTemporarySession,
         });
-        const {executions} = await noiseprintPlusSurface(surface, store, {budget, pool, backend, signal, onProgress});
+        // Fit the largest halo first on constrained phones. Otherwise a
+        // small edge tile can force a new worker for the next interior tile.
+        const {executions} = await noiseprintPlusSurface(surface, store, {
+          budget, pool, backend, signal, onProgress, reuseIdleWorkers: phoneGraph === true,
+        });
         if (phoneGraph) { await pool.clearGracefully(); poolCleared = true; }
         else if (!batchModelReuse) { pool.clear(); poolCleared = true; }
         const nppMs = performance.now() - start;
+        if (paged) {
+          const saved=store,owner=temporary;
+          store=null;
+          temporary=null;
+          const release=async()=>{try{await saved.dispose();}finally{await owner?.dispose();}};
+          return {store:saved,nppMs,executions,release};
+        }
         lease = budget.reserve(4 * width * height);
         const values = await store.readInto(new Float32Array(width * height), 0, {signal});
         await store.dispose();
@@ -132,9 +144,30 @@ function singleWithWebNoise(options) {
       try {
         checkAbort(signal);
         const native = width * height;
+        const reused = Boolean(session && sessionKey === key);
+        let data,execution,release;
+        if(options.phoneGraph===true){
+          if(!reused)await releaseSession();
+          budget.v3Measured=true;
+          live=await noiseprint.run(image.surface,'webgpu',signal,call.onProgress,true);
+          checkAbort(signal);
+          const {openMobile,analyzeMobile}=await import('./etapes/mobile.mjs');
+          if(!reused){
+            const url=new URL(options.hybridGraphURL,import.meta.url).href;
+            session=await openMobile({url,signal,budget,onProgress:call.onProgress});
+            sessionKey=key;
+          }
+          const result=await analyzeMobile(session,image,live,
+            {budget,signal,onProgress:call.onProgress,reused,start});
+          data=result.data;
+          execution=result.execution;
+          const residual=live;
+          let closing;
+          const close=async()=>{try{await result.release();}finally{await residual.release();}};
+          release=()=>closing??=close();
+        }else{
         scratch = budget.reserve(19 * native);
         retained = budget.reserve(8 * native + 8192);
-        const reused = Boolean(session && sessionKey === key);
         if (!reused) {
           await releaseSession();
           session = await runtime.openSingleGraph({provider: 'webgpu', strict: false, shape: [height, width],
@@ -142,7 +175,7 @@ function singleWithWebNoise(options) {
           sessionKey = key;
         }
         checkAbort(signal);
-        live = await noiseprint.run(image.surface, call.backend ?? 'auto', signal, call.onProgress);
+        if (!live) live = await noiseprint.run(image.surface, call.backend ?? 'auto', signal, call.onProgress);
         checkAbort(signal);
         const afterNoise = performance.now();
         rgb = await image.surface.readWindow({x: 0, y: 0, width, height}, {signal});
@@ -162,7 +195,7 @@ function singleWithWebNoise(options) {
         }
         // The shared ORT helper has checked the returned residue bit for bit.
         let released = false;
-        const data = {width, height, score: outputs.score[0], segmented: true,
+        data = {width, height, score: outputs.score[0], segmented: true,
           metadata: {method: 'trufor', rgbDivisor: 256, imgsize: [height, width], coordinateSpace: 'source-pixels',
             attention: 'pooled-query-all-keys', threshold: null, executor: session.loader?'mini2p-paged-fp32':'private-live-web-noiseprint-then-single-session-fp32'},
           map: field(outputs.map, width, height, () => released),
@@ -171,22 +204,24 @@ function singleWithWebNoise(options) {
         };
         const releaseRetained = retained;
         const releaseLive = live.release;
-        const execution = {
+        execution = {
           rgb8Sha256, rgbHashMs, shaderBounds: outputs.shaderBounds, ...(session.loader?{loader:{...session.loader},sourceReused:reused}:{}),
           sessionRuns: session.loader?.sessionRuns??1, sessionReused: !session.loader&&reused, sessionCreateMs: reused ? 0 : session.createMs,
           noiseprint: live.executions, liveNoiseprintMs: live.nppMs, residualReadbackMs: live.copyMs,
           tensorBridgeMs: beforeGraph - afterNoise, graphAndReturnMs: afterGraph - beforeGraph,
           totalMs: performance.now() - start, outputResidualBitwiseEqual: true,
         };
+        release=()=>{if(!released){released=true;releaseLive();releaseRetained();}};
+        }
         retained = null;
         live = null;
         return {
-          data, provenance: {truforMini2P:{"id":"trufor-mini2p","operation":"m2.trufor-mini2p","graphSha256":"3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733","guardProfile":"v1","codeIdentity":{"schema":"sherloq.useful-work-code/1","sha256":"f6a73bfafe3deb5be2c5b2d6a72429d4175449289e6ec0b93cb4c2fccb859083"}},originalSourceSha256: image.sha256, checkpointSha256: segments.checkpointSha256,
+          data, provenance: {truforMini2P:{"id":"trufor-mini2p","operation":"m2.trufor-mini2p","graphSha256":"3e714a99de68800423631aa4ae72f905784caa079ac89341491b6f0ef4564733","guardProfile":"v1","codeIdentity":{"schema":"sherloq.useful-work-code/1","sha256":"fd194192544d8c9fae0ab4fc463c2b239a49c4cffc1b3e6a7303da9b34d7ded4"}},originalSourceSha256: image.sha256, checkpointSha256: segments.checkpointSha256,
             sourceSurfaceIdentity: desc.id + '/' + desc.revision, noiseprintAssetSha256: noiseprint.assetSha256,
             noiseprintProgramSha256: noiseprint.programSha256,
             provider: 'actual Web Noiseprint++ and ONNX Runtime WebGPU with CPU operators permitted'},
           metrics: {cache: {result: false}, execution, memory: budget.snapshot(), preflightExecutions: 0},
-          release() { if (!released) { released = true; releaseLive(); releaseRetained(); } },
+          release,
         };
       } finally {
         try {
@@ -195,7 +230,7 @@ function singleWithWebNoise(options) {
           await rgb?.release();
         } finally {
           retained?.();
-          live?.release();
+          if(live?.store)await live.release();else live?.release();
           scratch?.();
           active = null;
           call.signal?.removeEventListener('abort', relay);

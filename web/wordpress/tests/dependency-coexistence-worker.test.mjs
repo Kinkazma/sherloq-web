@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {readFile} from 'node:fs/promises';
+import {dependencyEntry} from './dependency-entry-fixture.mjs';
 import {MessageChannel} from 'node:worker_threads';
 import {sha256,remoteBase,dependencyResponse,publicDependencyEntries} from '../sherloq-browser/assets/dependency-core.js';
 import {createChunkLoader} from '../sherloq-browser/assets/dependency-store.js';
 import {createManifestLoader,isDependencyBootstrap} from '../sherloq-browser/assets/dependency-manifest.js';
 import {createDependencyClientRouting} from '../sherloq-browser/assets/dependency-client-routing.js';
-const source=(await readFile(new URL('../sherloq-browser/assets/dependency-sw.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,''),base=new URL('https://example.test/assets/'),sessionA='a'.repeat(8)+'-'+ 'a'.repeat(4)+'-'+ 'a'.repeat(4)+'-'+ 'a'.repeat(4)+'-'+ 'a'.repeat(12),sessionB=sessionA.replaceAll('a','b');
+const source=await dependencyEntry(),base=new URL('https://example.test/assets/'),sessionA='a'.repeat(8)+'-'+ 'a'.repeat(4)+'-'+ 'a'.repeat(4)+'-'+ 'a'.repeat(4)+'-'+ 'a'.repeat(12),sessionB=sessionA.replaceAll('a','b');
 async function fixture(){
  const path='unified-engine/src/native.js',before=new TextEncoder().encode('export const version="old native";'),after=new TextEncoder().encode('export const version="new native";'),hashA=await sha256(before),hashB=await sha256(after),raw=new Map(),resources=new Map([[hashA,before],[hashB,after]]),cacheMaps=new Map(),clients=new Map(),network=[];let unavailableOld=false;
  for(const [hash,bytes]of resources){const manifest={schema:'sherloq.dependencies/1',remoteBase:'https://raw.githubusercontent.com/example/project/'+ 'c'.repeat(40)+'/web-assets/',slots:['unified-engine'],files:{[path]:{sha256:hash,size:bytes.length,chunks:[hash],type:'text/javascript'}},chunks:{[hash]:bytes.length},localFiles:[path]},encoded=JSON.stringify(manifest);raw.set(await sha256(new TextEncoder().encode(encoded)),encoded);}
