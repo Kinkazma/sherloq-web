@@ -1,1 +1,1 @@
-{"channel":"stable","release":{"sha256":"cd53dcb063ff318a365e8cd9d24974536458e304d404ed5549a8265a4231eb89","size":1078,"url":"https://raw.githubusercontent.com/Kinkazma/sherloq-web/336b0fbc3d372dfeb6c1ec27c2ba3a6d246228dd/releases/0.37.0.json"},"schema":"sherloq.release-channel/1"}
+{"channel":"stable","release":{"sha256":"6bf6a7256ad7c5826989396b84647d1039da831cb36642b0969581570a08f7b3","size":1078,"url":"https://raw.githubusercontent.com/Kinkazma/sherloq-web/b872ef7f8c9fa65d0a1b320db2843e39a229d57c/releases/0.37.1.json"},"schema":"sherloq.release-channel/1"}
