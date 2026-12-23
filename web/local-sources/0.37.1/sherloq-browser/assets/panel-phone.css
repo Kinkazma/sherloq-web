@@ -1,0 +1,245 @@
+:host{height:100%;overflow:hidden}
+#app.embedded-panel>.workbench{display:flex!important;flex:1;min-width:0;min-height:0;padding:0}
+#app.embedded-panel main.workspace{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
+#app.embedded-panel .image-area{display:flex;flex:1 1 0;min-height:0;min-width:0;width:100%;overflow:hidden}
+#app .image-pane,#app #window-desk,#app #analysis-window,#app #viewport{min-height:0;min-width:0}
+#app #viewport{touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.phone-sheet{display:none;overflow:auto;overscroll-behavior:contain;max-height:min(41dvh,60%);background:var(--panel);border-top:1px solid var(--line);scrollbar-width:thin}
+:host([data-sheet]) .phone-sheet{display:block;flex:0 1 auto}
+#app .phone-sheet :is(#tool-controls,#analysis-controls,#automatic-controls,#composite-controls,#energy-controls):not([hidden]){display:flex;flex-flow:row wrap;gap:5px;max-height:none;min-width:0;overflow:visible;padding:6px 9px;width:100%;align-items:center}
+#app .phone-sheet [hidden]{display:none!important}
+#app .phone-sheet :is(.panel-actions,.parameter-bar,.preset-bar,.tool-actions,.sparse-settings-row,.tool-attachments,.tool-fields,.tool-equalization,.ela-equalization){max-width:100%;flex-wrap:wrap;gap:4px;padding:2px 0;margin:0;min-width:0}
+#app .phone-sheet :is(button,input,select,summary,label,.badge){font-size:calc(14px * var(--sherloq-text-scale,1));white-space:normal;overflow-wrap:anywhere;max-width:100%;min-width:0}
+#app .phone-sheet :is(button,select,summary,input:not([type=checkbox])){min-height:35px;padding:4px 7px;touch-action:manipulation}
+#app .phone-sheet input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--accent)}
+#app .phone-sheet label{display:flex;align-items:center;min-height:35px;gap:5px;flex-wrap:wrap;max-width:100%}
+#app .phone-sheet .tool-fields label{flex:1 1 150px;justify-content:space-between}
+#app .phone-sheet .tool-fields select{max-width:100%;min-width:0}
+#app .phone-sheet .panel-actions{width:100%;align-items:center}
+#app .phone-sheet .ela-tabs{display:flex;max-width:100%;flex-wrap:wrap}
+#app .phone-sheet .ela-tabs button{flex:1}
+#app .phone-sheet .ela-mode{width:100%}
+#app .phone-sheet .preset-bar{display:flex;width:100%}
+#app .phone-sheet .sparse-detector,#app .phone-sheet .sparse-detector label{width:100%}
+#app .phone-sheet .sparse-detector select{flex:1 1 100%;width:100%}
+#app .phone-sheet .tool-result-summary{max-width:100%;white-space:normal}
+#app .phone-sheet .tool-actions{flex-wrap:wrap;justify-content:flex-start}
+#app .phone-sheet .individual-region-inline{max-width:100%;flex-wrap:wrap}
+#app .phone-sheet :is(.tool-method-warning,.tool-fields,.tool-attachments){white-space:normal;overflow-wrap:anywhere}
+#app .phone-sheet .panel-actions .primary{order:-1}
+@media(max-height:500px) and (orientation:landscape){
+ #app.embedded-panel main.workspace{flex-direction:row}
+ :host([data-sheet]) .phone-sheet{width:42%;max-height:100%;flex:none}
+}
+#app .phone-sheet .ela-tabs{width:100%;flex-wrap:nowrap}
+#app .phone-sheet .ela-tabs button{white-space:nowrap;min-width:max-content;flex:1 0 auto;padding:2px 5px}
+#app .phone-sheet :is(#quality,#scale,#contrast){padding:3px;min-width:42px}
+#app .phone-sheet .panel-actions:has(#task-run){flex-wrap:wrap}
+#app .phone-sheet :is(input[type=number],input[type=text]){font-size:16px}
+#app .phone-sheet #classic-controls label{gap:3px}
+#app .phone-sheet .preset-bar select{flex:1;min-width:120px}
+#app .phone-sheet .preset-bar button{padding-inline:4px}
+#app .phone-sheet #analysis-controls{container-type:normal}
+:host([data-lesson]) .phone-sheet{max-height:26dvh}
+#app .ela-course{position:static!important;inset:auto!important;width:100%!important;max-width:100%;flex:none;max-height:27dvh!important;box-shadow:none;border-radius:0;border-width:1px 0;z-index:4}
+#app .ela-course-head,#app .ela-course-navigation{padding:2px 8px;gap:4px}
+#app .ela-course-head h2{font-size:14px}
+#app .ela-course-head:before,.ela-course-keyboard{display:none}
+#app .ela-course-head{grid-template-columns:1fr auto auto}
+#app .ela-course-body{padding:4px 10px;overflow:auto;min-height:0}
+#app .ela-course-body :is(p,h3){font-size:14px;line-height:1.28;margin:3px 0}
+#app .ela-course button{min-height:33px}
+#app .ela-course-navigation button{min-width:44px}
+.phone-views{display:flex;flex-direction:column;gap:0;padding:5px 9px}
+.phone-views>small{font:12px system-ui;color:var(--muted);padding:3px 4px 5px}
+.phone-views[hidden],.phone-native-layer{display:none!important}
+#app .phone-sheet .phone-views button{display:flex;align-items:center;text-align:left;justify-content:space-between;flex-direction:row-reverse;min-height:37px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:4px 7px;font-size:15px}
+.phone-views button span{flex:1}
+#app .phone-views button[aria-pressed=true]{color:var(--accent);background:var(--selected)}
+.phone-views svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;flex:none}
+#app .phone-sheet label.ph-long{display:block;position:relative;flex:1 0 100%;width:100%}
+#app .phone-sheet label.ph-long:after{content:attr(data-value);background:var(--raised);border:1px solid var(--line);padding:7px 24px 7px 8px;display:block;font:14px/1.26 system-ui;white-space:normal;overflow-wrap:anywhere;border-radius:4px}
+#app .phone-sheet label.ph-long:before{content:'⌄';position:absolute;bottom:10px;right:9px}
+#app .phone-sheet label.ph-long select{position:absolute;inset:0;opacity:0;width:100%;height:100%;max-width:100%}
+#app .phone-sheet label.ph-long:focus-within{outline:2px solid var(--accent)}
+#app .phone-sheet label.ph-long:has(select[disabled]){opacity:.6}
+
+/* Each setting owns a row, with the value at the trailing edge. */
+#app .phone-sheet{--field:color-mix(in srgb,var(--ink) 7%,var(--panel));--hair:color-mix(in srgb,var(--line) 75%,transparent);font-size:calc(15px * var(--sherloq-text-scale,1));scroll-padding:8px}
+#app .phone-sheet :is(#analysis-controls,#automatic-controls,#composite-controls,#tool-controls):not([hidden]){padding:8px 11px;gap:7px;align-content:flex-start}
+#app .phone-sheet :is(.parameter-bar,.tool-fields,.tool-actions,.tool-attachments,.sparse-filters,.sparse-settings-row,.preset-bar,.panel-actions,.individual-region-inline){display:flex;flex-flow:row wrap;width:100%;min-width:0;gap:5px 7px;align-items:center;padding:0;margin:0}
+#app .phone-sheet :is(form,#classic-controls,.sparse-visible-filters,#tool-clone-profiles,.automatic-progress,.tool-exports){width:100%;min-width:0;max-width:100%}
+#app .phone-sheet :is(.parameter-bar,.sparse-settings-row,.tool-fields,.tool-actions,.tool-attachments):empty{display:none}
+#app .phone-sheet :is(button,select,summary,input:not([type=checkbox])){min-height:38px;border-radius:8px}
+#app .phone-sheet button:not(.primary):not(.ph-btn):not([aria-pressed=true]):not([aria-selected=true]){border-color:transparent;background:var(--field);color:var(--ink)}
+#app .phone-sheet :is(.panel-actions,.tool-actions,.preset-bar,.sparse-settings-row,.parameter-bar)>button{flex:1 1 auto;line-height:1.15}
+#app .phone-sheet .panel-actions>button{flex:1 1 43%}
+#app .phone-sheet .panel-actions #task-run{font-weight:600}
+#app .phone-sheet :is(#cancel,#automatic-pause,#automatic-resume):disabled{display:none}
+#app .phone-sheet label{gap:6px;min-height:40px;font-size:1em;line-height:1.15;justify-content:space-between;flex:1 1 100%;min-width:0}
+#app .phone-sheet :is(input[type=number],input[type=text],select){background:var(--field);color:var(--ink);border:1px solid transparent;padding:4px 8px;min-width:0}
+#app .phone-sheet :is(input,button,select):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#app .phone-sheet :is(label select,.tool-fields label select){flex:1 1 46%;min-width:0;width:0;max-width:100%;font-size:1em;text-overflow:ellipsis}
+#app .phone-sheet :is(label.ph-long,.tool-fields label.ph-long){display:block;position:relative}
+#app .phone-sheet label.ph-long select{width:100%}
+#app .phone-sheet label.ph-long:after{font:inherit;border:0;border-radius:8px;min-height:38px;box-sizing:border-box;padding:10px 24px 9px 10px;background:var(--field)}
+#app .phone-sheet label:has(>input[type=checkbox]){flex:1 1 44%;display:flex;flex-flow:row nowrap;justify-content:flex-start;gap:8px}
+#app .phone-sheet label>input[type=checkbox]{appearance:none;-webkit-appearance:none;display:block;order:-1;width:34px;height:21px;min-width:34px;min-height:21px;border-radius:15px;margin:0;border:0;padding:3px;background:color-mix(in srgb,var(--ink) 26%,var(--panel))}
+#app .phone-sheet label>input[type=checkbox]:before{content:'';display:block;width:15px;height:15px;background:var(--ink);border-radius:50%}
+#app .phone-sheet label>input[type=checkbox]:checked{background:var(--accent)}
+#app .phone-sheet label>input[type=checkbox]:checked:before{transform:translateX(13px);background:var(--on-accent)}
+#app .phone-sheet :is(label,.tool-fields label):has(>input[type=number]){border-bottom:1px solid var(--hair);gap:8px;flex:1 1 100%;flex-wrap:wrap}
+#app .phone-sheet label:has(>.ph-slider)>span:first-child:not(.ph-slider){flex:0 0 26%;overflow-wrap:anywhere}
+#app .phone-sheet label .ph-slider{flex:1 1 90px;min-width:80px}
+#app .phone-sheet label input[type=number]{appearance:textfield;width:6em;min-height:34px;text-align:right;font:500 16px system-ui;font-variant-numeric:tabular-nums;color:var(--accent);margin-left:auto}
+#app .phone-sheet input[type=number]::-webkit-inner-spin-button{appearance:none}
+#app .phone-sheet #classic-controls label :is(#quality,#scale,#contrast){width:3.1em;padding:3px;text-align:center}
+#app .phone-sheet .native-range-controls{min-width:0;flex:1 1 145px}
+#app .phone-sheet input[type=range]{accent-color:var(--accent);flex:1 1 90px;min-width:65px;width:100%;padding:0;touch-action:pan-y}
+#app .phone-sheet .native-range-nudges{display:none}
+#app .phone-sheet :is(.muted,.tool-method-warning,.tool-result-summary){font-size:.9em;line-height:1.35;white-space:normal;overflow-wrap:anywhere;margin:2px 0}
+#app .phone-sheet :is(.preset-bar,.tool-actions){border-top:1px solid var(--hair);padding-top:7px;margin-top:6px}
+#app .phone-sheet .preset-bar label{flex:1 1 100%}
+#app .phone-sheet .preset-bar .toolbar-spacer{display:none}
+#app .phone-sheet .ela-mode{order:-2;margin:0}
+#app .phone-sheet .ela-tabs{display:flex;padding:3px;background:var(--bg);border-radius:10px;overflow-x:auto;border:none;gap:2px}
+#app .phone-sheet .ela-tabs button{border:0;box-shadow:none;border-radius:7px;min-height:34px;font-size:1em;flex:1 0 auto;background:transparent}
+#app .phone-sheet .ela-tabs button[aria-selected=false]{background:transparent!important;color:var(--muted)!important}
+#app .phone-sheet .ela-tabs button[aria-selected=true]{background:var(--selected);color:var(--accent)}
+#app .phone-sheet #analysis-controls>.panel-actions{order:3}
+#app .phone-sheet #classic-controls .parameter-bar{gap:1px 7px}
+#app .phone-sheet #classic-controls label:has(>input[type=number]):not(:has(.ph-slider)){flex:1 1 26%;display:flex;flex-direction:column;align-items:stretch;gap:4px;border:none;padding-block:4px}
+#app .phone-sheet #classic-controls label:not(:has(.ph-slider)) input[type=number]{width:100%!important}
+#app .phone-sheet .ela-equalization{order:1;flex:1 1 100%;padding:0}
+#app .phone-sheet .ela-equalization :is(details,summary){width:100%}
+#app .phone-sheet .ela-equalization summary{display:flex;align-items:center;justify-content:space-between;background:var(--field);padding:4px 10px;border:none;font-size:1em}
+#app .phone-sheet :is(#ela-auto,#ela-synthesis,#cancel,#ela-auto-detail,#ela-synthesis-detail){order:2;margin-top:5px}
+#app .phone-sheet :is(#ela-auto-detail,#ela-synthesis-detail){flex-basis:100%}
+#app .phone-sheet :is(#ela-auto-detail,#ela-synthesis-detail):empty{display:none}
+#app .phone-sheet :is(#analysis-controls,#tool-controls,#automatic-controls,#energy-controls,#composite-controls) label:has(>input[type=checkbox]){
+ flex:1 1 max(42%,8em);justify-content:flex-start;gap:8px;min-width:0;width:auto;padding:0;cursor:pointer
+}
+#app .phone-sheet #classic-controls .parameter-bar label:has(>#linear,>#grayscale){flex:1 1 43%;margin:0;min-width:0}
+#app .phone-sheet #classic-controls .parameter-bar label:has(>#grayscale){justify-content:flex-end}
+#app .phone-sheet #tool-controls :is(.tool-fields,.sparse-filters,.tool-attachments,.tool-actions,.sparse-settings-row){height:auto;max-height:none;overflow:visible}
+#app .phone-sheet :is(.tool-fields,.sparse-filters) label:has(.ph-slider) input[type=number]{width:5.1em}
+#app .phone-sheet :is(.sparse-settings-row strong,.parameter-bar>strong){font-size:.9em;color:var(--muted);font-weight:500;letter-spacing:.025em}
+#app .phone-sheet #tool-clone-profile{flex:1;min-height:38px;max-width:100%}
+#app .phone-sheet .sparse-settings-row input[type=text]{min-width:0;flex:1 1 45%}
+#app .phone-sheet .sparse-settings-row{margin-top:5px}
+#app .phone-sheet .sparse-filters{margin-top:7px;border-top:1px solid var(--hair);padding-top:6px}
+#app .local-histogram-controls{display:flex;gap:4px;flex-wrap:wrap}
+#app .local-histogram-controls label{font-size:13px;flex:1 1 42%;display:flex;flex-direction:column;align-items:stretch;min-width:0}
+#app .local-histogram-controls :is(button,select){min-height:35px;font-size:14px;max-width:100%;border-radius:7px}
+#app .phone-sheet:has(.local-histogram-position-toggle:not([hidden])) .tool-fields{overflow:visible;max-height:none}
+#app .phone-sheet:has(.local-histogram-position-toggle:not([hidden])) label:has(.ph-slider)>span:first-child{flex-basis:32%}
+/* One scrolling drawer. Extra charts share the remaining viewport. */
+:host(:not([data-lesson])) .phone-sheet{max-height:min(37dvh,48%)}
+:host([data-histogram]) .phone-sheet{max-height:min(28dvh,38%)}
+#app .local-channel-histogram{padding:3px 8px;max-height:42%;border-width:1px 0 0}
+#app .local-channel-histogram .local-histogram-body{display:block}
+#app .local-channel-histogram .local-histogram-plot canvas{height:clamp(68px,12dvh,116px)!important}
+#app .phone-sheet>.local-histogram-controls{padding:5px 11px;gap:3px 8px;display:flex;flex-flow:row wrap}
+#app .phone-sheet>.local-histogram-controls label{flex:1 1 43%;font-size:14px;gap:3px}
+#app .phone-sheet>.local-histogram-controls label:has(select){flex-flow:column nowrap;align-items:stretch}
+#app .phone-sheet>.local-histogram-controls label select{width:100%;min-height:36px}
+#app .phone-sheet>.local-histogram-controls label:has(input){flex-flow:row nowrap;justify-content:flex-start;gap:6px}
+#app .phone-sheet>.local-histogram-controls button{flex:1 1 43%}
+#app .ph-stats{padding:0 10px 4px;border-block:1px solid var(--hair)}
+#app .ph-stats summary{padding:9px 0;color:var(--accent)}
+#app .ph-stats table{width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+#app .ph-stats td{padding:4px 2px}
+@media(max-height:500px) and (orientation:landscape){
+ :host(:not([data-lesson])) .phone-sheet{max-height:100%}
+ #app .local-channel-histogram .local-histogram-plot canvas{height:66px!important}
+}
+#app .phone-sheet>.local-histogram-controls:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+#app .phone-sheet>.local-histogram-controls:not([hidden]) label:has(>input[type=checkbox]){flex-direction:row;align-items:center;justify-content:flex-start;gap:6px}
+#app .phone-sheet>.local-histogram-controls:not([hidden]) label:has(>select){display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+#app .phone-sheet>.local-histogram-controls:not([hidden]) label:has(>#local-histogram-curves){grid-column:1/-1;display:flex;flex-flow:row nowrap;align-items:center;gap:8px}
+#app .phone-sheet>.local-histogram-controls:not([hidden]) label>select{min-height:36px;font-size:14px;width:100%;padding:4px}
+#app .phone-sheet>.local-histogram-controls .local-histogram-info{grid-column:1/-1}
+#app .phone-sheet label:has(>input[type=checkbox])>span{margin:0;flex:0 1 auto;min-width:0;width:auto;text-align:left}
+#app .phone-sheet>.local-histogram-controls:not([hidden]) label:has(>input[type=checkbox]){display:flex!important;justify-content:flex-start!important;gap:6px;align-items:center}
+#app .phone-sheet .panel-actions .individual-region-inline{flex:1 1 100%;width:100%;margin:0;min-width:0}
+#app .phone-sheet .individual-region-inline .detection-text-option{max-width:100%;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+
+/* Result navigation and controls revealed by the selected method. */
+#app .phone-sheet .ph-layers:not([hidden]){display:grid;grid-template-columns:42px minmax(0,1fr) 42px;gap:4px;padding:5px 10px 0}
+#app .phone-sheet .ph-layers button{display:grid;place-items:center;min-height:42px;color:var(--accent)}
+.ph-layers svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75}
+#app .phone-sheet .ph-layers .ph-layer-label{position:relative;display:flex;justify-content:center;text-align:center;padding:4px 8px;gap:6px;border-radius:8px;background:var(--selected);color:var(--accent);overflow-wrap:anywhere}
+.ph-layer-label:after{content:'⌄';flex:none}
+.ph-layer-label:focus-within{outline:2px solid var(--accent)}
+#app .phone-sheet .ph-layer-label select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#app .phone-sheet .tool-exports:not([hidden]){display:flex;flex-flow:row wrap;gap:4px}
+#app .phone-sheet .tool-exports button{flex:1 1 43%;white-space:normal;overflow-wrap:anywhere}
+#app .phone-sheet :is(.tool-attachments,.tool-fields) input[type=file]{min-width:0;width:100%;max-width:100%;height:auto}
+#app .phone-sheet :is(.tool-attachments,.tool-fields) input[type=file]::file-selector-button{min-height:35px;border:0;border-radius:6px;color:var(--accent);background:var(--selected)}
+#app .phone-sheet :is(.sparse-parameters,.gradient-advanced-fields,.tool-result-summary,.eq-menu){min-width:0;max-width:100%;width:100%;white-space:normal}
+#app .phone-sheet .tool-result-summary{font-size:.92em;line-height:1.35;overflow-wrap:anywhere}
+.eq-popover{max-width:calc(100vw - 20px)!important;width:min(350px,94vw)!important;border-radius:10px!important}
+.eq-popover .eq-methods{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:46dvh}
+.eq-popover .eq-methods button{min-height:40px;white-space:normal;overflow-wrap:anywhere;border-radius:6px;font-size:14px}
+#app #tool-results{scroll-padding:5px;max-width:100%;overflow-wrap:anywhere}
+#app #tool-results :is(button,select,input){max-width:100%;min-width:0;min-height:36px;border-radius:6px;font-size:14px;white-space:normal}
+#app #tool-results :is(.row,.tool-actions){display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#app #tool-results :is(.row,.tool-actions)>button{flex:auto}
+#app #tool-results :is(pre,code){white-space:pre-wrap;overflow-wrap:anywhere}
+#app #tool-results iframe{min-height:100%;max-width:100%}
+#app #tool-results table:not(.hex-table) :is(td,th){padding:5px;white-space:normal;overflow-wrap:anywhere}
+#app #tool-results .hex-table,#app #tool-results .hex-table tbody{display:block;width:100%}
+#app #tool-results .hex-table tr{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;margin-bottom:8px}
+#app #tool-results .hex-table :is(td,th){min-width:0;padding:0;border:none}
+#app #tool-results .hex-table :is(th,.hex-ascii){grid-column:1/-1;font:13px/1.6 monospace;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+#app #tool-results .hex-table input{box-sizing:border-box;width:100%;font:16px monospace;padding:0;text-align:center}
+@media(min-width:740px){#app #tool-results .hex-table tr{grid-template-columns:repeat(16,minmax(0,1fr))}}
+/* The cloud renderer measures its own toolbar. The phone hosts that toolbar
+   in Settings, outside the height reserved for the raster and scatterplot. */
+#app #tool-results .pca-cloud-controls{display:none}
+#app .ph-cloud:not([hidden]){display:flex;flex-flow:row wrap;gap:4px 8px;padding:5px 10px;border-bottom:1px solid var(--hair)}
+#app .ph-cloud .pca-cloud-controls{display:contents}
+#app .ph-cloud .pca-variance{width:100%;margin:0;white-space:normal;overflow-wrap:anywhere;font-size:13px}
+#app #tool-results .scatter-help{display:none}
+#app #tool-results .scatter-stage{min-height:0}
+#app #tool-results .scatter-orientation{transform:scale(.7);transform-origin:top right}
+#app #tool-results .scatter-cube-menu{max-height:160px;overflow:auto}
+#app #tool-results .pca-cloud-reset{min-height:30px;font-size:12px}
+#app #tool-results .pca-splitter{touch-action:none;position:relative;z-index:3}
+#app #tool-results .pca-splitter:before{content:'';position:absolute;inset:0 -6px}
+#app #tool-results [data-layout=stacked]>.pca-splitter:before{inset:-6px 0}
+#app .ph-training{display:block;color:var(--muted);font-size:13px;line-height:1.35;width:100%}
+#app .dtd-evaluation-popup .ph-dismiss{position:sticky;top:0;float:right;display:grid;place-items:center;min-height:40px;width:40px;border:none;border-radius:20px;background:var(--selected);color:var(--accent);z-index:2}
+.ph-dismiss svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+#app .phone-sheet .tool-method-warning [role=button]{min-height:38px;display:inline-flex;align-items:center;padding:0 10px;color:var(--accent)}
+#app .phone-sheet .tool-actions .dtd-opacity-control:not([hidden]){margin:0;gap:6px;flex:1 1 100%;min-width:0;white-space:normal}
+#app .phone-sheet .tool-actions .dtd-opacity-control .native-range-controls{min-width:100px;flex:1 1 125px}
+#app #tool-results.generation-results{padding:9px}
+#app .generation-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+#app .generation-gauge,#app .generation-context{padding:10px;border-radius:9px}
+#app .generation-gauge-header{font-size:16px;flex-wrap:wrap;gap:5px}
+#app .generation-gauge svg{margin-top:5px}
+#app #tool-results [data-similarity-panel] nav a{padding:10px;margin:0;background:var(--selected);border-radius:8px;color:var(--accent)}
+
+#app #tool-results:has(.hex-table)>.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#app #tool-results:has(.hex-table)>.row span{grid-row:1;grid-column:1/-1;color:var(--muted);font-size:13px;text-align:center}
+#app #tool-results:has(.hex-table)>p{line-height:1.28;margin:6px 0;color:var(--muted);font-size:13px}
+#app .phone-sheet .automatic-progress{margin:0;padding:0 5px;max-height:none;overflow:visible}
+#app .phone-sheet .automatic-progress :is(p,li){font-size:14px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+#app .phone-sheet .automatic-progress summary{display:flex;align-items:center;color:var(--accent)}
+#app .phone-sheet .ph-cloud .pca-cloud-controls label:has(>input[type=checkbox]){flex:1 1 43%;justify-content:flex-start;gap:7px;min-width:0}
+#app .phone-sheet .ph-cloud .pca-cloud-controls label:has(>input[type=checkbox]):nth-child(3){justify-content:flex-end}
+#app .phone-sheet .ph-execution{display:flex;align-items:flex-start;gap:6px;padding:4px 10px 0}
+#app .phone-sheet .ph-execution:not(:has(button:enabled,#automatic-groups li)){display:none}
+#app .phone-sheet .ph-execution>button:enabled{flex:0 0 auto;min-height:40px;color:var(--accent);background:var(--selected)}
+#app .phone-sheet .ph-execution details{min-width:0;flex:1}
+#app .phone-sheet .ph-execution summary{display:flex;justify-content:space-between;font-size:14px;cursor:pointer}
+#app .phone-sheet .ph-execution summary:after{content:'⌄';padding-left:4px}
+#app .phone-sheet .ph-execution details[open] summary:after{content:'⌃'}
+#app .phone-sheet .ph-execution ul{list-style:none;padding:0;margin:3px 0}
+#app .phone-sheet .ph-execution li{padding:4px 0;border-top:1px solid var(--hair);font-size:13px}
+#app .phone-sheet .ph-execution #automatic-time{font-size:12px;color:var(--muted)}
+#app .phone-sheet .ph-groups-failed:not([hidden]){display:flex;width:calc(100% - 20px);gap:8px;align-items:center;margin:3px 10px;padding:5px 8px;text-align:left;background:color-mix(in srgb,#d9a346 14%,var(--panel));color:var(--ink)}
+.ph-groups-failed svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;flex:none}
+.ph-groups-failed span{flex:1}
+#app .phone-sheet .ph-execution li[data-state=failed]{border-inline-start:3px solid #d9a346;padding-inline-start:7px}
