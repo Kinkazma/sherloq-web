@@ -6,7 +6,7 @@ import re
 
 HERE = Path(__file__).resolve().parent
 DELTA = HERE / "catalog-dinolizer.json"
-PIN = "caf44c578e2fd5528139b2759b411c135d27905ac66747f42df5aeeb4d25ac33"
+PIN = "9c293c01ef4c6405981c3fafff6d836c55dbe4c03e4ac469b0eb3785862eef25"
 
 def compact(value):
     # L'ordre de l'identité entre dans le condensat JavaScript des journaux.

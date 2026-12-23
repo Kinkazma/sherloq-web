@@ -1,6 +1,6 @@
 import {postPhonePanel,settlePhonePanel,terminatePanel} from './unified-engine/src/phone-page.js';
 import {elabitrateParams,elabitrateNormalize} from './unified-engine/src/elabitrate.js';
-import {positionViewportPopup as positionRadicalPopup} from './viewport-popup.js?v=0.37.0';
+import {positionViewportPopup as positionRadicalPopup} from './viewport-popup.js?v=0.37.1';
 import {resolveComputeProfile as resolveWorkerProfile} from './unified-engine/src/profiles.js';
 import {nativePreviewAnswerOwned,acceptNativePreviewForUI,showNativePreviewForUI,retireNativePreviewClient,createElaSourceLoans,comparisonPresentationGeometry,sourceRegionPresentationGeometry,elaParentBudgetPlan,elaParentBudgetCovers,createElaParentBudgetOwner,disposeElaWorker,createFirstSourceFrameGate,createVisiblePreviewPreparation,visiblePreviewRPC,createElaSynthesisState,mountElaSynthesisControls,validElaSynthesisSession,createDepthBitIntent,createRetainedDisplayReadOwner,createAutomaticElaContextControl,createCompositeRegionalPresentation,createCompositeResultRetirement,canPersistSettingsDraft,nativeSupportNotice,isCloneWindowOperation,automaticSourceContext,captureAutomaticSourceContext,automaticSourceContextMatches,prepareParameterScientificTask,jpegDctAutomaticPreflight,jpegDctFormatNotice,checkOriginalJpeg,hasProgressCounts,progressText,renderProgress,nativeContextEvaluationNotice,sourceRegionApplicability,createOcrTextLayer,bindInteractiveControl,createAutomaticD2PreviewSession,createParameterPreviewSession,createPreviewContinuity,createGenericHeldPreviewOwner,createLocalHeldPreviewOwners,analysisReportFilename,analysisImageFilename,createPointerLoupe,mapLoupePresentation,localizeStatus,errorText,createToolWorkspace,createIndividualRegionController,createAutomaticProgress,automaticSelection,automaticReport,automaticAnalysisIncomplete,automaticNativeGroupNotice,createEnergyUI,createEnergyHistogramUI,createRawDevelopmentHistogramSource,createLocalChannelHistogram,createHistogramChannelImage,createHistogramImageRenderer,createNativeColorClient,createHistogramImageExportSurface,histogramImageExportSize,bindElaPreviewGesture,createWindowLayout,exportRGBPNG} from './opening-panel-66885ffe1fd982884903.mjs';
 import {native16CapabilityParametersAdmitted} from './unified-engine/src/native16-parameter-contract.js';
@@ -8,27 +8,27 @@ import {sourceDefaultWorkingDepth} from './unified-engine/src/source-precision.j
 import {operationWorkingDepth,MANUAL_WORKING_DEPTH_OPERATION} from './unified-engine/src/processing-depth-policy.js';
 import {sourceRegionDomainShape} from './unified-engine/src/source-region-capabilities.js';
 
-import {createSourceOpeningPreviewRelay} from './opening-source-preview.js?v=0.37.0';
-import {currentToolId} from './tool-id-migrations.js?v=0.37.0';
+import {createSourceOpeningPreviewRelay} from './opening-source-preview.js?v=0.37.1';
+import {currentToolId} from './tool-id-migrations.js?v=0.37.1';
 
-import {isDetectorAlias,detectorTask,colorDetectorToolbarWarning} from './ai-detector-tools.js?v=0.37.0';
+import {isDetectorAlias,detectorTask,colorDetectorToolbarWarning} from './ai-detector-tools.js?v=0.37.1';
 
-import {fillRecompressionChoices,recompressionChoice,recompressionFromChoice,recompressionUsesQuality,elaRecompressionSettings,recompressionQualityControl,elaSourceCompressionSupported,recompressionMenuValue} from './recompression-controls.js?v=0.37.0';
-
-
-
-
-import {mountEqualizationMenu,mountSherloqSelectMenus,equalizationState,equalizationMethods} from './equalization-menu.js?v=0.37.0';
-import {requestedBackend} from './backend-mode-preferences.js?v=0.37.0';
-import {stagedCoreOperation} from './core-result-contract.js?v=0.37.0';
-
-import {getAdaptivePreferenceStore,importAdaptiveSettings} from './adaptive-preferences.js?v=0.37.0';
+import {fillRecompressionChoices,recompressionChoice,recompressionFromChoice,recompressionUsesQuality,elaRecompressionSettings,recompressionQualityControl,elaSourceCompressionSupported,recompressionMenuValue} from './recompression-controls.js?v=0.37.1';
 
 
 
 
+import {mountEqualizationMenu,mountSherloqSelectMenus,equalizationState,equalizationMethods} from './equalization-menu.js?v=0.37.1';
+import {requestedBackend} from './backend-mode-preferences.js?v=0.37.1';
+import {stagedCoreOperation} from './core-result-contract.js?v=0.37.1';
 
-import {nativeParameterContexts} from './native-context-constraints.js?v=0.37.0';
+import {getAdaptivePreferenceStore,importAdaptiveSettings} from './adaptive-preferences.js?v=0.37.1';
+
+
+
+
+
+import {nativeParameterContexts} from './native-context-constraints.js?v=0.37.1';
 import {certifyEfficientLoFtrRoleGeometry} from './unified-engine/src/efficient-loftr-role-geometry.js';
 
 
@@ -37,52 +37,52 @@ import {certifyEfficientLoFtrRoleGeometry} from './unified-engine/src/efficient-
 
 
 
-import {scientificScopeRgbExclusions} from './scientific-scope-rgb-selection.js?v=0.37.0';
-import {watchCanvas2D} from './canvas-context-recovery.js?v=0.37.0';
+import {scientificScopeRgbExclusions} from './scientific-scope-rgb-selection.js?v=0.37.1';
+import {watchCanvas2D} from './canvas-context-recovery.js?v=0.37.1';
 
 
-import {ocrPresentationSnapshot} from './ocr-presentation.js?v=0.37.0';
+import {ocrPresentationSnapshot} from './ocr-presentation.js?v=0.37.1';
 
 
-import {installHoverSliders} from './hover-sliders.js?v=0.37.0';
-import {createAdaptivePreview,reportAdaptivePreviewPresented,reportAdaptivePreviewComputed,ADAPTIVE_PREVIEW_MAX_SIDE,ADAPTIVE_PREVIEW_MAX_PIXELS} from './adaptive-preview.js?v=0.37.0';
-import {parameterPreviewPolicy} from './parameter-preview-policy.js?v=0.37.0';
+import {installHoverSliders} from './hover-sliders.js?v=0.37.1';
+import {createAdaptivePreview,reportAdaptivePreviewPresented,reportAdaptivePreviewComputed,ADAPTIVE_PREVIEW_MAX_SIDE,ADAPTIVE_PREVIEW_MAX_PIXELS} from './adaptive-preview.js?v=0.37.1';
+import {parameterPreviewPolicy} from './parameter-preview-policy.js?v=0.37.1';
 
 
-import {isFrequencyPreviewToken} from './frequency-preview-sizing.js?v=0.37.0';
+import {isFrequencyPreviewToken} from './frequency-preview-sizing.js?v=0.37.1';
 
 
-import {retainedNativeBasisStatus} from './parameter-preview-policy.js?v=0.37.0';
-import {localFeaturePolicy} from './feature-policy.js?v=0.37.0';
-import {preferenceAccess,capturePreferenceBackup,downloadPreferenceBackup} from './preferences-recovery.js?v=0.37.0';
-import {downloadSession} from './session-ui.js?v=0.37.0';
-import {createDownloadShelf} from './download-shelf.js?v=0.37.0';
+import {retainedNativeBasisStatus} from './parameter-preview-policy.js?v=0.37.1';
+import {localFeaturePolicy} from './feature-policy.js?v=0.37.1';
+import {preferenceAccess,capturePreferenceBackup,downloadPreferenceBackup} from './preferences-recovery.js?v=0.37.1';
+import {downloadSession} from './session-ui.js?v=0.37.1';
+import {createDownloadShelf} from './download-shelf.js?v=0.37.1';
 
-import {diagnostic} from './runtime-context.js?v=0.37.0';
-import {rasterOptions,exportPresentationRaster} from './raster-export-client.js?v=0.37.0';
-import {exportDefaults,linkedExportSize} from './media-settings.js?v=0.37.0';
-import {hasLoupeEffects,validateLoupeEffects} from './loupe-effects-settings.js?v=0.37.0';
+import {diagnostic} from './runtime-context.js?v=0.37.1';
+import {rasterOptions,exportPresentationRaster} from './raster-export-client.js?v=0.37.1';
+import {exportDefaults,linkedExportSize} from './media-settings.js?v=0.37.1';
+import {hasLoupeEffects,validateLoupeEffects} from './loupe-effects-settings.js?v=0.37.1';
 
-import {bindSliderReset} from './slider-reset.js?v=0.37.0';
-import {loupeDefaults,loupeKey,validateLoupeSettings,imageAccept,loupeScale,loupeMinimumZoom} from './media-settings.js?v=0.37.0';
-import {isExtensionTool,isExperimentalTool,extensionProgressText} from './extension-tools.js?v=0.37.0';
-import {toolCatalog,toolTitle} from './tool-catalog.js?v=0.37.0';
-import {createTruForWorkspaceClient} from './trufor-webgpu.js?v=0.37.0';
-import {openSharedPanel,supportsParameterPreviewPreparation} from './tool-client.js?v=0.37.0';
-import {createErrorJournal,errorEvidence,showErrorJournal} from './error-journal.js?v=0.37.0';
+import {bindSliderReset} from './slider-reset.js?v=0.37.1';
+import {loupeDefaults,loupeKey,validateLoupeSettings,imageAccept,loupeScale,loupeMinimumZoom} from './media-settings.js?v=0.37.1';
+import {isExtensionTool,isExperimentalTool,extensionProgressText} from './extension-tools.js?v=0.37.1';
+import {toolCatalog,toolTitle} from './tool-catalog.js?v=0.37.1';
+import {createTruForWorkspaceClient} from './trufor-webgpu.js?v=0.37.1';
+import {openSharedPanel,supportsParameterPreviewPreparation} from './tool-client.js?v=0.37.1';
+import {createErrorJournal,errorEvidence,showErrorJournal} from './error-journal.js?v=0.37.1';
 
-import {detectIndividualSubimages,individualSubimageProvenance} from './individual-subimages.js?v=0.37.0';
-import {isForgeryscope,neuralDrawingScope} from './neural-clone-ui.js?v=0.37.0';
+import {detectIndividualSubimages,individualSubimageProvenance} from './individual-subimages.js?v=0.37.1';
+import {isForgeryscope,neuralDrawingScope} from './neural-clone-ui.js?v=0.37.1';
 
 
-import {createAutomaticClient} from './automatic-client.js?v=0.37.0';
+import {createAutomaticClient} from './automatic-client.js?v=0.37.1';
 
-import {createCompositeClient} from './composite-client.js?v=0.37.0';
-import {resolveComputeProfile} from './resource-policy.js?v=0.37.0';
-import {createRemoteSurface,createPreviewSurface,previewSurfaceIsCurrent,displayViewport} from './remote-surface.js?v=0.37.0';
-import {createExportSink} from './export-sink.js?v=0.37.0';
-import {createExportSinkScope,exportSinkScopeFor} from './export-sink-owner.js?v=0.37.0';
-import {withDownloadCleanupFailure} from './download-manager.js?v=0.37.0';
+import {createCompositeClient} from './composite-client.js?v=0.37.1';
+import {resolveComputeProfile} from './resource-policy.js?v=0.37.1';
+import {createRemoteSurface,createPreviewSurface,previewSurfaceIsCurrent,displayViewport} from './remote-surface.js?v=0.37.1';
+import {createExportSink} from './export-sink.js?v=0.37.1';
+import {createExportSinkScope,exportSinkScopeFor} from './export-sink-owner.js?v=0.37.1';
+import {withDownloadCleanupFailure} from './download-manager.js?v=0.37.1';
 import {removeTerminatedTemporarySession} from './unified-engine/src/temporary-storage.js';
 import {EngineError,serializeEngineError,deserializeEngineError} from './unified-engine/src/errors.js';
 import {installWorkerMessageProtocol,workerMessageFailure} from './unified-engine/src/worker-message-protocol.js';
@@ -94,16 +94,16 @@ import {installWorkerMessageProtocol,workerMessageFailure} from './unified-engin
 
 
 
-import { bindViewerNavigation, doubleClickCamera,viewerCameraIsFitted } from './viewer-input.js?v=0.37.0';
-import { strings } from './i18n.js?v=0.37.0';
-import { toolGroups } from './tool-tree.js?v=0.37.0';
-import { defaults, validParams, validEnergySettings, validElaMode, validCompositeSettings, validAutomaticSettings, validateSettings, recoverSettings, settingsFilename } from './settings.js?v=0.37.0';
+import { bindViewerNavigation, doubleClickCamera,viewerCameraIsFitted } from './viewer-input.js?v=0.37.1';
+import { strings } from './i18n.js?v=0.37.1';
+import { toolGroups } from './tool-tree.js?v=0.37.1';
+import { defaults, validParams, validEnergySettings, validElaMode, validCompositeSettings, validAutomaticSettings, validateSettings, recoverSettings, settingsFilename } from './settings.js?v=0.37.1';
 
-import { TileCache } from './tiled-surface.js?v=0.37.0';
+import { TileCache } from './tiled-surface.js?v=0.37.1';
 
-import {originalBatchScientificScope} from './original-source-regions-batch.js?v=0.37.0';
-import {createOriginalSourceRegionsState} from './original-source-regions.js?v=0.37.0';
-import {compileOriginalSourceRegions,validateOriginalSourceRegions} from './original-source-regions.js?v=0.37.0';
+import {originalBatchScientificScope} from './original-source-regions-batch.js?v=0.37.1';
+import {createOriginalSourceRegionsState} from './original-source-regions.js?v=0.37.1';
+import {compileOriginalSourceRegions,validateOriginalSourceRegions} from './original-source-regions.js?v=0.37.1';
 export function mountAnalysisPanel(document=globalThis.document,host={}) {
  let elaEqualizationMenu,synthesisControls;const synthesisState=createElaSynthesisState();
  const exportOwners=createExportSinkScope(),elaSourceLoans=createElaSourceLoans();let retiringExportWorker,exportWorkerRetirement,panelDisposal,elaBudgetOwner,elaBudgetTransition;const retiredPanelClients=new Map();
@@ -851,7 +851,7 @@ function cleanupTemporarySessions(){for(const session of temporarySessions.value
 function stop({keepIndividual=false}={}){sherloqPending=null;sherloqGeneration++;if(sherloqCurrent)cancelSherloqPresentation(sherloqCurrent);firstSourceFrame.clear();energyHistogramVersion++;energyHistogramQueued=null;energyHistogramKey='';const cancellingParameters=elaParameterDraft||elaPreviewBusy||elaPreviewCommit;elaPreviewVersion++;elaPreviewEpoch++;elaPreviewQueued=null;elaPreviewBusy=false;elaPreviewCommit=false;elaParameterDraft=false;elaParameterKind=null;lastScientificEnergy=lastScientificClassic=null;energyUI?.cancelInteraction?.();for(const gesture of classicGestures)gesture.reset();if(cancellingParameters){resultMeta=null;$('provenance').textContent='';$('export-report').disabled=true;}const cancellingEnergyView=!cancellingParameters&&(energyViewBusy||energyPreviewed);retireResult(!cancellingEnergyView);if(cancellingEnergyView)$('layer').value='source';stopIndividual({keepClient:keepIndividual});stopAutomatic();stopComposite();if(compositeMode()){result?.close?.();result=null;resultMeta=null;$('export-report').disabled=true;$('composite-detail').textContent='';}clearTimeout(autoRunTimer);autoRunTimer=null;revision++;$('energy-npz').disabled=true;$('energy-json').disabled=true;energyViewBusy=false;energyViewQueued=false;energyViewPreview=null;energyPreviewed=false;exportController?.abort();exportController=null;if(exportOwners.pending||elaBudgetOwner||elaSourceLoans.has(worker)){retainPendingElaBudgetRetirement();retiringExportWorker??={worker,forceCoreAck:elaSourceLoans.has(worker),budgetOwner:elaBudgetOwner,grant:elaBudgetOwner?.grant,sessions:[...temporarySessions.values()]};temporarySessions.clear();worker=null;elaBudgetOwner=null;void retireExportWorker().catch(error=>console.warn('ELA cleanup:',error));}else{terminatePanel(worker);worker=null;cleanupTemporarySessions();}loaded=!!(keepIndividual&&individualClient?.source&&individualClient.source.id===imageId&&individualClient.source.sha256===hash&&individualClient.source.width===source?.width&&individualClient.source.height===source?.height);for(const {reject} of pending.values())reject(Object.assign(new Error('Cancelled'),{code:'CANCELLED'}));pending.clear();busy=false;controls();$('export-png').disabled=!result;if(cancellingEnergyView||cancellingParameters)draw();}
 function getWorker(){
  if(worker)return worker;
- const workerURL=new URL('./engine-worker.js?v=0.37.0',import.meta.url);let created;
+ const workerURL=new URL('./engine-worker.js?v=0.37.1',import.meta.url);let created;
  try{created=new Worker(workerURL,{type:'module'});}catch(cause){throw new EngineError('WORKER_FAILED',cause?.message||t('unavailable'),{cause,details:{phase:'worker-create',workerURL:workerURL.href}});}try{elaBudgetOwner?.bind(created);}catch(error){terminatePanel(created);throw error;}worker=created;
  const fail=error=>{if(worker!==created)return;diagnostic({level:'error',kind:'worker.failure',operation:activeAnalysis,workerURL:workerURL.href,error:serializeEngineError(error)});protocol.dispose();created.onerror=null;if(elaBudgetOwner||elaSourceLoans.has(created)){retiringExportWorker??={worker:created,forceCoreAck:elaSourceLoans.has(created),budgetOwner:elaBudgetOwner,grant:elaBudgetOwner?.grant,sessions:[...temporarySessions.values()]};temporarySessions.clear();worker=null;elaBudgetOwner=null;void retireExportWorker().catch(cleanup=>console.warn('ELA cleanup:',cleanup));}else{terminatePanel(created);worker=null;cleanupTemporarySessions();}loaded=false;for(const call of pending.values())call.reject(error);pending.clear();};
  const protocol=installWorkerMessageProtocol(created,async data=>{

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.1 — Desktop layout at startup
+
+- Computers open in the desktop layout even if the browser remembers a previous phone preview or blocks local storage. Reloading the page ends a phone preview. Phones still remember your layout preference.
+- The desktop shortcut in the phone menu now switches layouts in the same tab. If a document is open or an analysis is running, SHERLOQ keeps the current view until you can switch safely.
+
 ## 0.37.0 — DinoLizer and DinoLizer Mini
 
 - Locate generative inpainting with DinoLizer or its lighter SHERLOQ adaptation, DinoLizer Mini. Compare the yellow outline with the source image, inspect the mask or view the underlying scores.

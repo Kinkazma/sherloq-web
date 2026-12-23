@@ -18,15 +18,6 @@ export function presentation({ua='',mobile,interfaceName,shortEdge,touch=0,stand
   return 'desktop';
 }
 
-export function desktopAddress(href,language) {
-  const page=new URL(href);
-  page.searchParams.set('interface','bureau');
-  const hash=new URLSearchParams(page.hash.slice(1));
-  if(language==='fr'||language==='en')hash.set('lang',language);
-  page.hash=hash.toString();
-  return page.href;
-}
-
 // Choice of layout is separate from the compute profile.
 const valid=value=>value==='mobile'||value==='bureau'?value:null;
 
@@ -44,18 +35,38 @@ export function readLayout(win) {
   catch{return null;}
 }
 
+// Determine the default independently of the saved choice and viewport size.
+// Only a device that normally opens the phone UI has a persistent override.
+function deviceLayout(win,standalone) {
+  const {userAgent:ua,userAgentData,maxTouchPoints:touch}=win.navigator;
+  const shortEdge=Math.min(win.screen.width,win.screen.height);
+  const layout=presentation({ua,standalone,mobile:userAgentData?.mobile,touch,shortEdge});
+  const desktopAgent=!standalone && /\b(?:Macintosh|Windows NT|X11|CrOS)\b/i.test(ua)
+    && touch>0 && shortEdge<600;
+  return {layout,reason:desktopAgent?'desktop-agent':'auto'};
+}
+
+function parentLayout(win) {
+  try {
+    if(win.parent!==win)return valid(new URL(win.parent.location.href).searchParams.get('interface'));
+  } catch {}
+  return null;
+}
+
+function requestedLayout(win) {
+  const value=new URL(win.location.href).searchParams.get('interface');
+  return value==='auto'?'auto':valid(value)||parentLayout(win);
+}
+
 export function chooseLayout(win) {
-  const page=new URL(win.location.href);
-  let explicit=valid(page.searchParams.get('interface'));
-  if(!explicit)try{explicit=valid(new URL(win.parent.location.href).searchParams.get('interface'));}catch{}
-  const saved=readLayout(win),standalone=installed(win);
-  const ua=win.navigator.userAgent;
-  const manualDesktop=!standalone && /\b(?:Macintosh|Windows NT|X11|CrOS)\b/i.test(ua)
-    && win.navigator.maxTouchPoints>0 && Math.min(win.screen.width,win.screen.height)<600;
-  const mode=explicit || (manualDesktop ? null : saved);
-  const layout=presentation({ua,interfaceName:mode,standalone,mobile:win.navigator.userAgentData?.mobile,
-    touch:win.navigator.maxTouchPoints,shortEdge:Math.min(win.screen.width,win.screen.height)});
-  return {layout,standalone,reason:explicit?'url':manualDesktop?'desktop-agent':mode?'preference':'auto'};
+  const standalone=installed(win);
+  const device=deviceLayout(win,standalone);
+  const explicit=requestedLayout(win);
+  if(explicit==='auto')return {...device,standalone};
+  const saved=!explicit && device.layout==='phone' ? readLayout(win) : null;
+  const choice=explicit||saved;
+  const layout=choice?presentation({interfaceName:choice}):device.layout;
+  return {layout,standalone,reason:explicit?'url':saved?'preference':device.reason};
 }
 
 export function layoutMenu({doc,language,busy,notice,closeMenus}) {
@@ -69,20 +80,29 @@ export function layoutMenu({doc,language,busy,notice,closeMenus}) {
   change.id='switch-presentation';
   reset.id='automatic-presentation';
   const next=current==='phone'?'bureau':'mobile';
+  const remember=deviceLayout(win,installed(win)).layout==='phone';
+  // A desktop preview must not turn a restored tab into a phone at startup.
+  const address=new URL(win.location.href);
+  if(!remember && current==='phone' && address.searchParams.get('interface')==='mobile' && !parentLayout(win)){
+    address.searchParams.delete('interface');
+    try{win.history.replaceState(win.history.state,'',address.href);}catch{}
+  }
   function translate(){
     change.textContent=next==='mobile'?tr('Interface téléphone','Phone layout'):tr('Interface bureau','Desktop layout');
     reset.textContent=tr('Revenir au choix automatique','Restore automatic layout');
-    reset.hidden=!readLayout(win)&&!new URL(win.location.href).searchParams.has('interface');
+    reset.hidden=!valid(requestedLayout(win))&&!(remember&&readLayout(win));
   }
   function apply(value){
     closeMenus();
     const url=new URL(win.location.href);
     let saved=false;
-    try{
-      if(value)win.localStorage.setItem(storageKey(win),value);
-      else win.localStorage.removeItem(storageKey(win));
-      saved=readLayout(win)===value;
-    }catch{}
+    if(remember){
+      try{
+        if(value)win.localStorage.setItem(storageKey(win),value);
+        else win.localStorage.removeItem(storageKey(win));
+        saved=readLayout(win)===value;
+      }catch{}
+    }
     translate();
     if(busy()){
       notice(saved?tr('Le changement prendra effet à la prochaine ouverture.','The layout will change on the next launch.'):
@@ -90,7 +110,14 @@ export function layoutMenu({doc,language,busy,notice,closeMenus}) {
       return;
     }
     if(value)url.searchParams.set('interface',value);
+    else if(parentLayout(win) || !saved)url.searchParams.set('interface','auto');
     else url.searchParams.delete('interface');
+    const hash=new URLSearchParams(url.hash.slice(1));
+    const lang=language();
+    if((lang==='fr'||lang==='en') && hash.get('lang')!==lang){
+      hash.set('lang',lang);
+      url.hash=hash.toString();
+    }
     if(url.href===win.location.href)win.location.reload();
     else win.location.replace(url.href);
   }
