@@ -1,39 +1,39 @@
-import {layoutMenu} from './presentation.mjs?v=0.37.1';
-import {applyInterfaceTextSize,DEFAULT_INTERFACE_TEXT_SIZE} from './interface-text-size.js?v=0.37.1';
-import {DEPRECATED_TOOLS,deprecatedToolPreferences,deprecatedToolAvailable,deprecatedToolDisabledMessage,mountDeprecatedTools} from './deprecated-tools.js?v=0.37.1';
-import {elaCourseLabels,mountElaCourse} from './tutorial-ela.js?v=0.37.1';
-import {mountSherloqSelectMenus} from './equalization-menu.js?v=0.37.1';
-import {createOpeningRegionDraft} from './opening-region-draft.js?v=0.37.1';
-import {currentToolId} from './tool-id-migrations.js?v=0.37.1';
-import {bindViewportMenu,positionViewportPopup} from './viewport-popup.js?v=0.37.1';
-import {AI_DETECTOR_OPERATION,colorDetectorToolbarWarning,isDetectorAlias,detectorAliasForMethod,detectorTask} from './ai-detector-tools.js?v=0.37.1';
-import {getAdaptivePreferenceStore,importAdaptiveSettings} from './adaptive-preferences.js?v=0.37.1';
-import {createWholeSourceFallbackUI,validateWholeSourceFallbacks} from './whole-source-fallback.js?v=0.37.1';
+import {layoutMenu} from './presentation.mjs?v=0.37.2';
+import {applyInterfaceTextSize,DEFAULT_INTERFACE_TEXT_SIZE} from './interface-text-size.js?v=0.37.2';
+import {DEPRECATED_TOOLS,deprecatedToolPreferences,deprecatedToolAvailable,deprecatedToolDisabledMessage,mountDeprecatedTools} from './deprecated-tools.js?v=0.37.2';
+import {elaCourseLabels,mountElaCourse} from './tutorial-ela.js?v=0.37.2';
+import {mountSherloqSelectMenus} from './equalization-menu.js?v=0.37.2';
+import {createOpeningRegionDraft} from './opening-region-draft.js?v=0.37.2';
+import {currentToolId} from './tool-id-migrations.js?v=0.37.2';
+import {bindViewportMenu,positionViewportPopup} from './viewport-popup.js?v=0.37.2';
+import {AI_DETECTOR_OPERATION,colorDetectorToolbarWarning,isDetectorAlias,detectorAliasForMethod,detectorTask} from './ai-detector-tools.js?v=0.37.2';
+import {getAdaptivePreferenceStore,importAdaptiveSettings} from './adaptive-preferences.js?v=0.37.2';
+import {createWholeSourceFallbackUI,validateWholeSourceFallbacks} from './whole-source-fallback.js?v=0.37.2';
 import {retireCompositeOwners} from './unified-engine/src/composite-owner-release.js';
-import {validateOriginalSourceRegionOptions} from './original-source-region-options.js?v=0.37.1';
-import {detectWorkspaceFileKind,isBatchDrop,isWorkspaceFileDrag} from './workspace-file-routing.js?v=0.37.1';
-import {createOpeningImagePreview} from './opening-image-preview.js?v=0.37.1';
-import {createOpeningSourcePreview} from './opening-source-preview.js?v=0.37.1';
-import {diagnostic} from './runtime-context.js?v=0.37.1';
-import {installHoverSliders} from './phone-sliders.js?v=0.37.1';
-import {browserLanguage} from './language.js?v=0.37.1';
-import {validateMediaPreferences,loupeKey,loupeSettingsKey,loupeSweepKey,imageAccept,typingEvent} from './media-settings.js?v=0.37.1';
-import {mountMediaControls} from './media-controls.js?v=0.37.1';
-import {createLoupeStepPlayback} from './loupe-step-playback.js?v=0.37.1';
-import {installLoupeStepShortcuts} from './loupe-step-shortcuts.js?v=0.37.1';
-import {bindDocumentResize} from './document-resize.js?v=0.37.1';
-import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.37.1';
-import {toolGroups} from './tool-tree.js?v=0.37.1';
-import {isExperimentalTool} from './extension-tools.js?v=0.37.1';
-import {createWorkspaceState} from './workspace-state.js?v=0.37.1';
-import {createOriginalSourceRegionsState,validateOriginalSourceRegions} from './original-source-regions.js?v=0.37.1';
-import {tabExportView,exportTabArchive} from './workspace-tab-exports.js?v=0.37.1';
-import {createDownloadShelf} from './download-shelf.js?v=0.37.1';
-import {mountSessionControls} from './session-ui.js?v=0.37.1';
-import {recoverSettings,settingsFilename} from './settings.js?v=0.37.1';
-import {dependencyPreferences,restoreDependencyPreferences} from './dependency-library.js?v=0.37.1';
-import {preferenceAccess,recoverWorkspaceSettings,capturePreferenceBackup,downloadPreferenceBackup,mergePreferenceChanges} from './preferences-recovery.js?v=0.37.1';
-import {localFeaturePolicy} from './feature-policy.js?v=0.37.1';
+import {validateOriginalSourceRegionOptions} from './original-source-region-options.js?v=0.37.2';
+import {detectWorkspaceFileKind,isBatchDrop,isWorkspaceFileDrag} from './workspace-file-routing.js?v=0.37.2';
+import {createOpeningImagePreview} from './opening-image-preview.js?v=0.37.2';
+import {createOpeningSourcePreview} from './opening-source-preview.js?v=0.37.2';
+import {diagnostic} from './runtime-context.js?v=0.37.2';
+import {installHoverSliders} from './phone-sliders.js?v=0.37.2';
+import {browserLanguage} from './language.js?v=0.37.2';
+import {validateMediaPreferences,loupeKey,loupeSettingsKey,loupeSweepKey,imageAccept,typingEvent} from './media-settings.js?v=0.37.2';
+import {mountMediaControls} from './media-controls.js?v=0.37.2';
+import {createLoupeStepPlayback} from './loupe-step-playback.js?v=0.37.2';
+import {installLoupeStepShortcuts} from './loupe-step-shortcuts.js?v=0.37.2';
+import {bindDocumentResize} from './document-resize.js?v=0.37.2';
+import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.37.2';
+import {toolGroups} from './tool-tree.js?v=0.37.2';
+import {isExperimentalTool} from './extension-tools.js?v=0.37.2';
+import {createWorkspaceState} from './workspace-state.js?v=0.37.2';
+import {createOriginalSourceRegionsState,validateOriginalSourceRegions} from './original-source-regions.js?v=0.37.2';
+import {tabExportView,exportTabArchive} from './workspace-tab-exports.js?v=0.37.2';
+import {createDownloadShelf} from './download-shelf.js?v=0.37.2';
+import {mountSessionControls} from './session-ui.js?v=0.37.2';
+import {recoverSettings,settingsFilename} from './settings.js?v=0.37.2';
+import {dependencyPreferences,restoreDependencyPreferences} from './dependency-library.js?v=0.37.2';
+import {preferenceAccess,recoverWorkspaceSettings,capturePreferenceBackup,downloadPreferenceBackup,mergePreferenceChanges} from './preferences-recovery.js?v=0.37.2';
+import {localFeaturePolicy} from './feature-policy.js?v=0.37.2';
 
 // Before init this peer only resolves the normal code. It has no descriptor,
 // image, profile, engine, storage session or application message to retire.
@@ -58,7 +58,7 @@ function openingWorkerLease(url){
  return {take,close};
 }
 
-export function mountWorkspace(document=globalThis.document,{panelFactory,fetcher=fetch,batchFactory=async options=>(await import('./batch-ui.js?v=0.37.1')).mountBatchUI(options),localManagement,pdfFactory=async options=>(await import('./pdf-reader.js?v=0.37.1')).mountPdfReader(options),originalRegionsFactory,openingPreviewFactory=createOpeningImagePreview}={}) {
+export function mountWorkspace(document=globalThis.document,{panelFactory,fetcher=fetch,batchFactory=async options=>(await import('./batch-ui.js?v=0.37.2')).mountBatchUI(options),localManagement,pdfFactory=async options=>(await import('./pdf-reader.js?v=0.37.2')).mountPdfReader(options),originalRegionsFactory,openingPreviewFactory=createOpeningImagePreview}={}) {
 const $=id=>document.getElementById(id),state=createWorkspaceState();
 let batchUI,batchOpening;
 const tutorialProgressKey='sherloq.tutorial.progress';
@@ -132,10 +132,10 @@ function ensureRuntime(){
   openingSelector=Promise.all([import('./unified-engine/src/engine-worker-entry.js'),workerClient])
    .then(([entry,client])=>client.acceptsOpeningWorker===true?entry:null).catch(()=>null);
  return runtimeReady??=Promise.all([
- import('./phone-panel.js?v=0.37.1'),
- import('./workspace-engine-pool.js?v=0.37.1'),
- import('./batch-scope-editor.js?v=0.37.1'),
- import('./original-source-regions-controller.js?v=0.37.1'),
+ import('./phone-panel.js?v=0.37.2'),
+ import('./workspace-engine-pool.js?v=0.37.2'),
+ import('./batch-scope-editor.js?v=0.37.2'),
+ import('./original-source-regions-controller.js?v=0.37.2'),
  workerClient
 ]).then(([panel,pool,editor,regions,client])=>{
  panelFactory??=panel.mountAnalysisPanel;originalRegionsFactory??=regions.createOriginalSourceRegionsController;
@@ -169,7 +169,7 @@ const deprecatedToolsUI=mountDeprecatedTools(document,{
  isOffline:()=>localFeaturePolicy.local,onChange:changeDeprecatedTool,
 });
 let templateReady;
-const template=()=>templateReady??=fetcher(new URL('./panel.html?v=0.37.1',import.meta.url)).then(async r=>{if(!r.ok)throw Error('Panel template unavailable');const page=new DOMParser().parseFromString(await r.text(),'text/html');page.querySelectorAll('script').forEach(s=>s.remove());return [...page.body.children];});
+const template=()=>templateReady??=fetcher(new URL('./panel.html?v=0.37.2',import.meta.url)).then(async r=>{if(!r.ok)throw Error('Panel template unavailable');const page=new DOMParser().parseFromString(await r.text(),'text/html');page.querySelectorAll('script').forEach(s=>s.remove());return [...page.body.children];});
 const organizationLabel=document.createElement('label');
 const organizationCaption=document.createElement('span');
 const organizationSelect=document.createElement('select');
@@ -244,7 +244,7 @@ async function changeDeprecatedTool(id,enabled,{remove}){
  batchUI?.refreshExperimentalTools?.();
  if(!enabled)await unloadDeprecatedTool(id);
  if(remove&&!offline){
-  const {removeDeprecatedToolCache}=await import('./deprecated-tool-cache.js?v=0.37.1');
+  const {removeDeprecatedToolCache}=await import('./deprecated-tool-cache.js?v=0.37.2');
   await removeDeprecatedToolCache(id);
  }
 }

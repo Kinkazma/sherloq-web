@@ -20,7 +20,7 @@ function button(name,image,fn){
  if(name)b.append(el('span','',name))
  b.onclick=fn;return b
 }
-import {searchKey as normalize,searchTerms} from './tool-organization.js?v=0.37.1'
+import {searchKey as normalize,searchTerms} from './tool-organization.js?v=0.37.2'
 export function mountPhone(api){
  const {state}=api,app=$('#workspace-app'),head=app.querySelector('.app-toolbar')
  const drawer=el('div','ph-drawer'),nav=el('nav','ph-nav'),title=el('div','ph-title'),tools=$('#tool-tree')
@@ -192,7 +192,7 @@ export function mountPhone(api){
    r.ready.then(()=>{
      const host=r.panel,root=host.shadowRoot
      if(!root||r.closed)return
-     const css=el('link','');css.rel='stylesheet';css.href=new URL('./panel-phone.css?v=0.37.1',import.meta.url).href
+     const css=el('link','');css.rel='stylesheet';css.href=new URL('./panel-phone.css?v=0.37.2',import.meta.url).href
      css.onload=()=>{r.controller?.fit?.();r.course?.frame?.()}
      root.append(css)
      host.toggleAttribute('data-sheet',mode==='settings')

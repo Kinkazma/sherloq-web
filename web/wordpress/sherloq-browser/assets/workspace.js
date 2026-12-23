@@ -1,4 +1,4 @@
-import {layoutMenu} from './presentation.mjs?v=0.37.1';
+import {layoutMenu} from './presentation.mjs?v=0.37.2';
 import {applyInterfaceTextSize,DEFAULT_INTERFACE_TEXT_SIZE} from './interface-text-size.js?v=0.35';
 import {DEPRECATED_TOOLS,deprecatedToolPreferences,deprecatedToolAvailable,deprecatedToolDisabledMessage,mountDeprecatedTools} from './deprecated-tools.js?v=0.34';
 import {elaCourseLabels,mountElaCourse} from './tutorial-ela.js?v=0.34';
@@ -22,7 +22,7 @@ import {mountMediaControls} from './media-controls.js?v=0.33.2';
 import {createLoupeStepPlayback} from './loupe-step-playback.js?v=0.33.2';
 import {installLoupeStepShortcuts} from './loupe-step-shortcuts.js?v=0.33.2';
 import {bindDocumentResize} from './document-resize.js?v=0.33.2';
-import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.37.1';
+import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.37.2';
 import {toolGroups} from './tool-tree.js?v=0.33.2';
 import {isExperimentalTool} from './extension-tools.js?v=0.33.2';
 import {createWorkspaceState} from './workspace-state.js?v=0.33.2';

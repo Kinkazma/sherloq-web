@@ -1,21 +1,33 @@
 // Choose a workspace once, before mounting any panel. This decision does not
 // enter the worker profile, allocation, backend or parallelism policies.
-export function presentation({ua='',mobile,interfaceName,shortEdge,touch=0,standalone=false}={}) {
-  if(interfaceName==='bureau')return 'desktop';
-  if(interfaceName==='mobile')return 'phone';
-  // A standalone app doesn’t offer the browser's desktop-site command.
-  if(standalone && !/\biPad\b/i.test(ua) &&
-     (/\b(?:iPhone|iPod)\b/i.test(ua)||(touch>0&&shortEdge>0&&shortEdge<600)))return 'phone';
-  // A desktop request can still expose touch, a small physical screen and a
-  // coarse pointer. None of these overrides an explicit desktop identity.
-  if(/\b(?:Macintosh|Windows NT|X11|CrOS)\b/i.test(ua)&&!/\bWindows Phone\b/i.test(ua))
-    return 'desktop';
-  if(/\biPad\b/i.test(ua)||mobile===false)return 'desktop';
-  if(/\b(?:iPhone|iPod|Windows Phone)\b/i.test(ua))return 'phone';
-  if(/\bAndroid\b/i.test(ua))return mobile===true||/\bMobile\b/i.test(ua)?'phone':'desktop';
-  if(mobile===true)return 'phone';
-  if(/\bMobile\b/i.test(ua)&&touch>0&&shortEdge>0&&shortEdge<600)return 'phone';
-  return 'desktop';
+function detect({ua='',mobile,shortEdge,longEdge,touch=0,standalone=false,width=0,height=0}={}) {
+  const handheld=/\b(?:iPhone|iPod|Windows Phone)\b/i.test(ua);
+  const mac=/\bMacintosh\b/i.test(ua);
+  const desktop=/\b(?:Windows NT|X11|CrOS)\b/i.test(ua);
+  const portrait=width>0 && width<600 && height>width;
+  const compact=shortEdge>0 ? shortEdge<600 : portrait;
+  const touchPhone=touch>0 && compact;
+  // Mobile Safari can report a Mac UA even in a phone-sized viewport.
+  // Desktop-site mode can instead expose a virtual viewport wider than
+  // either edge of the screen. A landscape phone fits its long edge.
+  const wide=width>=960 && (!longEdge || width>longEdge);
+  if(!standalone && touchPhone && !handheld && (desktop || (mac && (wide || !width))))
+    return {layout:'desktop',reason:'desktop-agent'};
+  let phone;
+  if(/\biPad\b/i.test(ua))phone=false;
+  else if(handheld)phone=true;
+  else if(mac)phone=touchPhone;
+  else if(desktop)phone=false;
+  else if(/\bAndroid\b/i.test(ua))phone=mobile===true || /\bMobile\b/i.test(ua) || (touchPhone && mobile!==false);
+  else if(mobile===true || /\b(?:Mobile|Mobi|KaiOS|Opera Mini)\b/i.test(ua))phone=true;
+  else phone=touchPhone || (mobile!==false && portrait && (!shortEdge || compact));
+  return {layout:phone?'phone':'desktop',reason:'auto'};
+}
+
+export function presentation(options={}) {
+  if(options.interfaceName==='bureau')return 'desktop';
+  if(options.interfaceName==='mobile')return 'phone';
+  return detect(options).layout;
 }
 
 // Choice of layout is separate from the compute profile.
@@ -28,22 +40,27 @@ export function installed(win) {
       !!win.parent.matchMedia?.('(display-mode: standalone)').matches);
   } catch {return false;}
 }
-const storageKey=win=>'sherloq.presentation.'+(installed(win)?'standalone':'browser');
+function deviceLayout(win,standalone) {
+  const {userAgent:ua,userAgentData,maxTouchPoints:touch}=win.navigator;
+  const shortEdge=Math.min(win.screen?.width,win.screen?.height);
+  const longEdge=Math.max(win.screen?.width,win.screen?.height);
+  const coarse=win.matchMedia?.('(pointer: coarse) and (hover: none)')?.matches;
+  let view=win;
+  try{if(win.top?.innerWidth)view=win.top;}catch{}
+  return detect({ua,standalone,mobile:userAgentData?.mobile,touch:touch || (coarse?1:0),shortEdge,longEdge,
+    width:view.innerWidth,height:view.innerHeight});
+}
+
+// Only an explicit menu action writes a preference. Legacy keys lacked
+// device scope and did not distinguish a preview from a persistent choice.
+function storageKey(win) {
+  const standalone=installed(win);
+  return 'sherloq.presentation.v2.'+(standalone?'standalone.':'browser.')+deviceLayout(win,standalone).layout;
+}
 
 export function readLayout(win) {
   try{return valid(win.localStorage.getItem(storageKey(win)));}
   catch{return null;}
-}
-
-// Determine the default independently of the saved choice and viewport size.
-// Only a device that normally opens the phone UI has a persistent override.
-function deviceLayout(win,standalone) {
-  const {userAgent:ua,userAgentData,maxTouchPoints:touch}=win.navigator;
-  const shortEdge=Math.min(win.screen.width,win.screen.height);
-  const layout=presentation({ua,standalone,mobile:userAgentData?.mobile,touch,shortEdge});
-  const desktopAgent=!standalone && /\b(?:Macintosh|Windows NT|X11|CrOS)\b/i.test(ua)
-    && touch>0 && shortEdge<600;
-  return {layout,reason:desktopAgent?'desktop-agent':'auto'};
 }
 
 function parentLayout(win) {
@@ -63,7 +80,7 @@ export function chooseLayout(win) {
   const device=deviceLayout(win,standalone);
   const explicit=requestedLayout(win);
   if(explicit==='auto')return {...device,standalone};
-  const saved=!explicit && device.layout==='phone' ? readLayout(win) : null;
+  const saved=!explicit && device.reason!=='desktop-agent' ? readLayout(win) : null;
   const choice=explicit||saved;
   const layout=choice?presentation({interfaceName:choice}):device.layout;
   return {layout,standalone,reason:explicit?'url':saved?'preference':device.reason};
@@ -80,10 +97,10 @@ export function layoutMenu({doc,language,busy,notice,closeMenus}) {
   change.id='switch-presentation';
   reset.id='automatic-presentation';
   const next=current==='phone'?'bureau':'mobile';
-  const remember=deviceLayout(win,installed(win)).layout==='phone';
-  // A desktop preview must not turn a restored tab into a phone at startup.
+  const remember=deviceLayout(win,installed(win)).reason!=='desktop-agent';
+  // Consume the navigation parameter. A restored tab must use the current preference.
   const address=new URL(win.location.href);
-  if(!remember && current==='phone' && address.searchParams.get('interface')==='mobile' && !parentLayout(win)){
+  if(valid(address.searchParams.get('interface')) && !parentLayout(win)){
     address.searchParams.delete('interface');
     try{win.history.replaceState(win.history.state,'',address.href);}catch{}
   }
@@ -118,7 +135,10 @@ export function layoutMenu({doc,language,busy,notice,closeMenus}) {
       hash.set('lang',lang);
       url.hash=hash.toString();
     }
-    if(url.href===win.location.href)win.location.reload();
+    if(url.search===new URL(win.location.href).search){
+      if(url.href!==win.location.href)win.history.replaceState(win.history.state,'',url.href);
+      win.location.reload();
+    }
     else win.location.replace(url.href);
   }
   change.onclick=()=>apply(next);

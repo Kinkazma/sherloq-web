@@ -22,7 +22,7 @@ test('standalone phone can use desktop identity without inheriting desktop layou
 });
 test('browser, standalone and a requested desktop view stay independent',()=>{
  const w=win();
- w.localStorage.setItem('sherloq.presentation.browser','bureau');
+ controls(w).change.onclick();
  assert.equal(chooseLayout(w).layout,'desktop');
  w.navigator.standalone=true;
  assert.equal(readLayout(w),null);
@@ -83,15 +83,15 @@ test('old phone choices do not control a computer or tablet, even in a narrow wi
    for(const kind of ['browser','standalone'])w.localStorage.setItem('sherloq.presentation.'+kind,'mobile');
    assert.deepEqual(chooseLayout(w),{layout:'desktop',standalone,reason:'auto'});
    assert.equal(controls(w).reset.hidden,true);
-   assert.equal(readLayout(w),'mobile');
+   assert.equal(readLayout(w),null);
+   assert.equal(w.localStorage.getItem('sherloq.presentation.browser'),'mobile');
   }
  }
 });
 
-test('a desktop preview never needs storage and a restored address returns to desktop',()=>{
+test('a desktop preview works when storage is denied and a restored address returns to desktop',()=>{
  const w=win({ua:desktopUA,touch:0});
- let reads=0;
- Object.defineProperty(w,'localStorage',{get(){reads++;throw Error('denied')}});
+ Object.defineProperty(w,'localStorage',{get(){throw Error('denied')}});
  assert.equal(chooseLayout(w).layout,'desktop');
  const guard=controls(w,true);
  guard.change.onclick();
@@ -107,7 +107,6 @@ test('a desktop preview never needs storage and a restored address returns to de
  const preview=controls(w);
  assert.equal(chooseLayout(w).layout,'desktop');
  assert.equal(new URL(w.location.href).searchParams.get('keep'),'1');
- assert.equal(reads,0);
  preview.change.onclick();
  assert.equal(new URL(w.changes[1]).searchParams.get('interface'),'bureau');
 });
@@ -150,4 +149,55 @@ test('phone settings preserve the active language, edition and return address wi
  controls(w).reset.onclick();
  w.location.href=w.changes[1];
  assert.equal(chooseLayout(w).layout,'phone');
+});
+
+test('Safari phone reporting a Mac and a narrow desktop have different defaults',()=>{
+ const w=win({ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/27.2 Safari/605.1.15',width:414,height:896});
+ w.top={innerWidth:428,innerHeight:781};
+ assert.equal(chooseLayout(w).layout,'phone');
+ w.top={innerWidth:926,innerHeight:385};
+ assert.equal(chooseLayout(w).layout,'phone');
+ w.top={innerWidth:980,innerHeight:1720};
+ assert.equal(chooseLayout(w).reason,'desktop-agent');
+ w.navigator.standalone=true;
+ assert.equal(chooseLayout(w).layout,'phone');
+ w.top={innerWidth:428,innerHeight:781};
+ w.navigator.maxTouchPoints=0;
+ assert.equal(chooseLayout(w).layout,'desktop');
+});
+
+test('explicit choices persist per device and reset to its own default',()=>{
+ const w=win({ua:desktopUA,width:1440,height:900,touch:0});
+ controls(w).change.onclick();
+ assert.equal(chooseLayout(w).layout,'phone');
+ w.navigator.userAgent='Android Mobile';
+ controls(w).change.onclick();
+ assert.equal(chooseLayout(w).layout,'desktop');
+ controls(w).reset.onclick();
+ assert.equal(chooseLayout(w).layout,'phone');
+ w.navigator.userAgent=desktopUA;
+ assert.equal(chooseLayout(w).reason,'preference');
+ controls(w).reset.onclick();
+ assert.equal(chooseLayout(w).layout,'desktop');
+});
+
+test('mobile, desktop and partial browser signals including rotation and missing screen',()=>{
+ for(const [ua,touch,width,height,expected] of [
+   ['Linux Android Mobile',5,915,412,'phone'],['Linux Android',5,412,915,'phone'],
+   ['Android',5,800,1280,'desktop'],['X11 Linux x86_64',5,412,915,'desktop'],
+   ['Windows NT',10,1366,768,'desktop'],['CrOS',10,1366,768,'desktop'],
+   ['iPad',5,768,1024,'desktop'],['KaiOS',0,240,320,'phone'],
+   ['Unknown',5,850,390,'phone'],['Unknown',0,390,780,'phone'],
+   ['Unknown',0,1600,900,'desktop'],['Windows Phone',5,360,760,'phone']
+ ]){
+   const w=win({ua,touch,width,height});
+   Object.assign(w,{innerWidth:width,innerHeight:height});
+   assert.equal(chooseLayout(w).layout,expected,ua);
+ }
+ const w=win({ua:'',touch:0});
+ delete w.screen;
+ w.innerWidth=375;w.innerHeight=810;
+ assert.equal(chooseLayout(w).layout,'phone');
+ w.innerWidth=1280;
+ assert.equal(chooseLayout(w).layout,'desktop');
 });

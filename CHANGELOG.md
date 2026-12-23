@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.2 — Automatic layout selection
+
+- Use touch support and screen and window dimensions alongside browser identification to recognize phones, including iPhones that Safari identifies as Macs.
+- Remember explicit layout choices separately for phones and computers. Ignore older preferences that do not identify the device type. Choose **Restore automatic layout** to return to automatic selection.
+
 ## 0.37.1 — Desktop layout at startup
 
 - Computers open in the desktop layout even if the browser remembers a previous phone preview or blocks local storage. Reloading the page ends a phone preview. Phones still remember your layout preference.
