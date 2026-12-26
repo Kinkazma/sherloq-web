@@ -33,7 +33,18 @@ async function exchange(path,body) {
 async function task(job,hardware,testCase){
   let queue=Promise.resolve(),pending=0,ended=false,failed=false,link,outstanding;
   const delayed=[];
-  let omitted=0;
+  let omitted=0,tail;
+  // Both reporters track at most 32 active waits. Reserve one open and one
+  // closing edge per owner and family, without raising the ordinary backlog.
+  const retain=(list,item)=>{
+    if(!item.edge){
+      if(list.length>=3||item.snapshot.length>2**20){omitted++;return;}
+    }else if(list.length>=64&&list.filter(x=>x.edge===item.edge).length>=64){
+      list.splice(list.findIndex(x=>x.edge===item.edge),1);
+      omitted++;
+    }
+    list.push(item);
+  };
   const messageFor=snapshot=>{
     const body=JSON.parse(snapshot);
     const counters={...(missed&&{heartbeatMisses:missed}),...(progressMisses&&{progressMisses}),
@@ -56,7 +67,7 @@ async function task(job,hardware,testCase){
   // still requires actual delivery before any new work may begin.
   const recover=async()=>{
     while(outstanding||delayed.length){
-      outstanding??=messageFor(delayed.shift());
+      outstanding??=messageFor(delayed.shift().snapshot);
       try{await deliver(outstanding,false);}
       catch(error){
         if(outstanding.body.detail.phase==='heartbeat')missed++;
@@ -66,32 +77,39 @@ async function task(job,hardware,testCase){
       outstanding=null;
     }
   };
-  const enqueue=(body,durable=false)=>{
+  const enqueue=(body,durable=false,edge=null)=>{
     if(ended)throw Error('Closed attempt');
     const heartbeat=body.type==='progress'&&!durable&&!body.detail.partial&&body.detail.phase==='heartbeat';
     const transient=heartbeat||job.collect&&body.type==='progress'&&!durable&&
       !body.detail.partial&&body.detail.phase!=='page-start';
     const snapshot=JSON.stringify({...body,attempt:job.attempt});
+    const item={snapshot,edge};
+    // Consecutive transitions share one queue entry. Never move a wait
+    // across a checkpoint, result or an already numbered retry.
+    if(edge&&tail){retain(tail.items,item);return tail.tracked;}
+    tail=null;
     if(body.type!=='progress')ended=true;
     pending++;
-    const submit=async()=>{
+    const submit=async item=>{
       if(failed)throw Error('Previous message unavailable');
       try{await recover();}
       catch(error){
         if(!transient)throw error;
-        if(!heartbeat){
-          if(delayed.length<3&&snapshot.length<=2**20)delayed.push(snapshot);
-          else omitted++;
-        }
+        if(!heartbeat)retain(delayed,item);
         return;
       }
-      if(!transient)return deliver(messageFor(snapshot),durable);
-      outstanding=messageFor(snapshot);
+      if(!transient)return deliver(messageFor(item.snapshot),durable);
+      outstanding=messageFor(item.snapshot);
       // The next pulse or terminal delivery retries this exact serial.
       // Resolving a progress callback here is never a durable receipt.
       await recover().catch(()=>{});
     };
-    const tracked=queue.then(submit);
+    const items=edge?[item]:null;
+    const tracked=items?queue.then(async()=>{
+      while(items.length)await submit(items.shift());
+      if(tail?.items===items)tail=null;
+    }):queue.then(()=>submit(item));
+    if(edge)tail={items,tracked};
     // Product progress notifications may deliberately be fire-and-forget.
     queue=tracked.then(()=>{pending--;},()=>{failed=true;pending--;});
     return tracked;
@@ -99,11 +117,14 @@ async function task(job,hardware,testCase){
   const progress=(attempt,detail)=>{
     if(job.attempt!==attempt)throw Error('Wrong attempt');
     if(ended)return Promise.resolve();
-    if(pending>2&&!detail.receipt&&!detail.partial&&!['starting','input-ready','imported','run','output'].includes(detail.phase)){
+    const edge=job.collect&&!detail.receipt&&!detail.partial&&(
+      ['dependency-wait','dependency-resumed','dependency-cleared'].includes(detail.phase)?'dependency':
+      detail.phase==='resource-wait'&&['waiting','resumed','cleared'].includes(detail.waitStage)?'resource':null);
+    if(pending>2&&!edge&&!detail.receipt&&!detail.partial&&!['starting','input-ready','imported','run','output'].includes(detail.phase)){
       if(job.collect&&detail.phase!=='heartbeat')omitted++;
       return Promise.resolve();
     }
-    return enqueue({type:'progress',detail},!!detail.receipt);
+    return enqueue({type:'progress',detail},!!detail.receipt,edge);
   };
   globalThis.labProgress=progress;
   // Only a page-originated heartbeat indicates page contact. It can never

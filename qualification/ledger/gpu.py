@@ -6,6 +6,7 @@ import re
 from lab.codec import encode, load, need, sha
 from lab.comparison import fragments, station
 from lab.evidence import PASS, _acceleration, gpu_capable
+from lab.plan import AUTO_WEBGPU
 from lab.report import verify
 from lab.suite import verify_bundle, BUNDLE
 
@@ -164,6 +165,13 @@ def _steps(doc):
             yield i,spec["id"],doc["reports"][spec["id"]]
 
 
+def _requests_gpu(request,target):
+    # Auto can select a WebGPU-only recipe without proving execution.
+    operation=request.get("operation")
+    return (target in GPU or bool(request.get("gpuOnly")) or
+            target=="auto" and isinstance(operation,str) and operation in AUTO_WEBGPU)
+
+
 def analyze(doc):
     is_suite=doc["schema"]==BUNDLE
     verdict=verify_bundle(doc) if is_suite else verify(doc)
@@ -199,7 +207,7 @@ def analyze(doc):
                 log.append(dict(step=step,stepId=step_id,probe=label,station=post,binding=binding,
                     restored=target in obs.get("restoredModes",[]),
                     task=q["id"],diagnostic=rep["sha256"],device=r["device"],
-                    requested=target,attempts=len(r["attempts"]),requestedGPU=target in GPU or bool(q.get("gpuOnly")),
+                    requested=target,attempts=len(r["attempts"]),requestedGPU=_requests_gpu(q,target),
                     recipe=mode.get("backend") if mode.get("backend") in ("auto","cpu","webgpu") else None,
                     ran=mode.get("functional") in ("failed","passed"),
                     observed=actual if actual in ("webgpu","mixed","cpu") else None,

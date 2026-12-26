@@ -282,10 +282,16 @@ def choose_ui(raw,mixed,args,positions):
     return facts
 
 
-def program(args,*,replay=None):
+def program(args,*,replay=None,definition=None):
     if replay is not None:
         need(args.suite=="targeted" and replay.get("schema")==selection.SCHEMA,"Expected a targeted selection")
-    raw=suite.read_suite(args.suite) if replay is None else replay
+    if definition is not None:
+        # A caller may supply a fresh in-memory suite instead of a local path.
+        need(args.suite=="inline" and replay is None and type(definition) is dict and
+             definition.get("schema")!=selection.SCHEMA,"Expected an inline programme")
+        raw=definition
+    else:
+        raw=suite.read_suite(args.suite) if replay is None else replay
     mixed={}
     from .mixed import Mixed,SCHEMA as MIXED,split
     window=args.menu_window

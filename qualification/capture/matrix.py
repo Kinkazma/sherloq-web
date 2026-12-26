@@ -27,7 +27,7 @@ REPORT="sherloq.matrix-plans/1"
 # Public control inputs only. Private pairs use their own explicit pipe.
 SCIENCE=("science-generators","science-database","science-median",
          "science-comprint","science-noiseprint","science-localization",
-         "science-mpdn","science-mpdn-translation","route-clones")
+         "science-mpdn","science-mpdn-translation","science-dinolizer","route-clones")
 FIXED=("page-gestures","observer-trufor-pair","observer-presentation","observer-zones","observer-batch-export",
        "observer-parcours","observer-parcours-zones","route-pixels",*SCIENCE,*("observer-"+k for k in collect.UI_EXTRAS))
 SUITES=("page-sample","page-full","field-sample","field-full","page-exports","observer-download","observer-menu",
@@ -47,7 +47,8 @@ def options(settings):
     need(fleet.OPAQUE.fullmatch(settings["wave"]),"Invalid order wave")
     opts=[str(path),"--wave="+settings["wave"]]
     if name in FIXED:
-        need(settings.get("stride")==1 and settings.get("slot")==0 and
+        need(type(settings.get("stride")) is int and settings["stride"]==1 and
+             type(settings.get("slot")) is int and settings["slot"]==0 and
              not set(settings).intersection({"seed","cycle","sampling"}),"Use same for a fixed programme")
     for key in ("seed","cycle","slot","stride"):
         if key in settings and name not in FIXED:

@@ -12,7 +12,7 @@ from .distance import compare_files, digest
 from .composite import composite
 from .comprint import paired as comprint_deltas
 from .localization import OPS as LOCALIZERS, paired as localization_deltas
-from .observations import detector, selected, difference
+from .observations import detector, selected, difference, missing_dinolizer_maps
 from .regions import inspect
 from .auxiliary_values import paired as auxiliary_deltas
 from . import d2prl
@@ -98,6 +98,9 @@ def compare_output(a,b):
             return dict(state="noiseprint-quality",noiseprintQualities=qualities)
     conflict=difference(a,b)
     if conflict:
+        available=missing_dinolizer_maps(a,b)
+        if available is not None:
+            return dict(state=conflict,dinolizer=dict(probabilitySha256Available=available))
         return dict(state=conflict)
     if a.get("operation")==d2prl.OP:
         for out in (a,b):
@@ -123,6 +126,11 @@ def compare_output(a,b):
     result=dict(state="paired",files=files,inputSha256=a["inputSha256"],actual=[a.get("actual"),b.get("actual")])
     if spatial:
         result[plane_regions.KEY]=spatial
+    if "dinolizer" in a:
+        # Distinguish the floating point map from rendered exports. A digest
+        # can answer equality only, without quantifying any difference.
+        same=a["dinolizer"]["probabilitySha256"]==b["dinolizer"]["probabilitySha256"]
+        result.update(modelSha256=a["modelSha256"],dinolizer=dict(probabilitySha256Equal=same))
     if a.get("operation")=="composite":
         result.update(modelSha256=a["modelSha256"],noiseprintQuality=qualities[0],
                       statisticsPolicy=a["modelIdentity"]["policy"])

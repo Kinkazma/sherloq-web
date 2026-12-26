@@ -105,8 +105,8 @@ class Corpus(unittest.TestCase):
             data = packaged("coverage")
             self.assertEqual((data["exitCode"], data["productOperationsExecuted"], data["decoded"]), (2, 0, False))
             s = data["summary"]
-            self.assertEqual((s["selected"], s["admitted"], s["blocked"], s["excluded"]), (945, 756, 186, 3))
-            self.assertEqual(s["sources"], {"synthetic": 759, "missing": 183, "external": 3})
+            self.assertEqual((s["selected"], s["admitted"], s["blocked"], s["excluded"]), (957, 762, 192, 3))
+            self.assertEqual(s["sources"], {"synthetic": 765, "missing": 189, "external": 3})
             self.assertEqual(s["blockers"]["median-required"], 3)
             self.assertEqual(s["blockers"]["database-required"], 3)
             for key in ("families", "fixtures"):

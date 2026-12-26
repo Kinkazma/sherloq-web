@@ -28,6 +28,35 @@ class Matrix(unittest.TestCase):
         with self.assertRaises(Invalid):
             matrix.prepare(dict(grid,followResult="yes"))
 
+    def test_dinolizer_fixed_public_inputs_on_each_station(self):
+        from port.panels import SCIENCE_HASH
+        grid=dict(schema=matrix.GRID,suite="science-dinolizer",draw="same",stations=self.spec["stations"])
+        report,orders=matrix.prepare(grid)
+        self.assertEqual(report["productCalls"],0)
+        self.assertEqual(report["requests"],dict(total=12,distinct=4,common=4,multiplicity={"3":4}))
+        self.assertEqual(report["admissibleInputs"],report["requests"])
+        expected={(op,sample,("auto",)) for op in ("m2.dinolizer","m2.dinolizer-mini")
+                  for sample in ("lab35-camera-control","lab35-camera-small")}
+        for station in grid["stations"]:
+            order=orders[station["name"]]
+            args=matrix.validate(order,station["id"],order["sha256"])
+            obj=matrix.collect.program(matrix.collect.arguments(["plan",*args]))
+            self.assertEqual(list(obj.plans),["dinolizer"])
+            plan=obj.plans["dinolizer"]
+            self.assertEqual(plan.header["inputs"],SCIENCE_HASH)
+            self.assertEqual(plan.profile["target"],station["target"])
+            self.assertEqual({(j.row["operation"],j.row["sample"],j.modes) for j in plan.jobs},expected)
+        for override in (dict(draw="rotate"),dict(seed=1),dict(cycle=0),dict(sampling="sample"),
+                         dict(samples=["native-02"]),dict(suite="../science-dinolizer")):
+            with self.subTest(override=override),self.assertRaises(Invalid):
+                matrix.prepare(dict(grid,**override))
+        for override in (dict(slot=False),dict(slot=0.0),dict(stride=True),dict(stride=1.0)):
+            altered=deepcopy(orders["a"])
+            altered["settings"].update(override)
+            altered["sha256"]=selection.digest(altered)
+            with self.subTest(override=override),self.assertRaises(Invalid):
+                matrix.validate(altered,grid["stations"][0]["id"])
+
     def test_exact_common_and_complementary_draws(self):
         self.spec.update(suite="page-sample")
         same,orders=matrix.prepare(self.spec)

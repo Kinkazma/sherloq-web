@@ -42,7 +42,39 @@ def matches(rule, row):
     return True
 
 
-def declared(assets, rows):
+def shared_runtime(features):
+    """Runtime files fetched independently of the per-feature declarations."""
+    # These runtime reads belong to the generic offline bundle, not to the
+    # per-feature file lists. See tool-client.js, tool-models.js and
+    # automatic-client.js in the pinned product.
+    # m2ToolConfiguration reads the shared provider index even for custom
+    # kernels. The DinoLizer and CFA bundles do not include the ONNX runtime.
+    if features & {"m2.dinolizer","m2.dinolizer-mini","m2.cfa"}:
+        yield "unified-assets/neural-runtime/manifest.json"
+    if "composite" in features:
+        # composite-client.js resolves both providers against its own runtimeBase.
+        yield "composite-engine/vendor/d2prl/ort-wasm-simd-threaded.wasm"
+        yield "composite-engine/vendor/m3-ort/ort-wasm-simd-threaded.asyncify.wasm"
+    if "inspection.sherloq7c" in features:
+        # The frozen 183 bridge selects a kernel according to the source palette.
+        root = "unified-engine/vendor/frozen-sherloq7c183/experiments/"
+        yield root+"target-memory-ringcert-general-kernel.wasm"
+        yield root+"target-memory-ringcert-kernel.wasm"
+    if features & {"m2.forgeryscope","resource.forgeryscope-panels"}:
+        yield "unified-engine/.build/forgeryscope/prepare.wasm"
+    if "m2.forgeryscope" in features:
+        yield "unified-engine/.build/forgeryscope/sift.wasm"
+    if features & {"analysis.complete","analysis.clones","clone.sift-g2nn-ransac-panels-text"}:
+        yield "unified-assets/ocr/eng.traineddata"
+    if "jpeg.quality" in features:
+        yield "individual-assets/quality/model.json"
+    if features & {"jpeg.quality","various.median"} or any(
+            key.startswith(("ai.sources.","ai.localization.","segmentation.","clone.")) and
+            not key.startswith(("clone.patchmatch-","clone.extended-patchmatch-")) for key in features):
+        yield "individual-assets/individual-models.json"
+
+
+def declared(assets, rows, *, include_core=True, extra_features=()):
     """Follow the most specific rules, then the feature dependencies, once each."""
     data = assets.metadata('feature-catalog.json')
     bundles = {item['id']: item for item in data['features']}
@@ -52,12 +84,20 @@ def declared(assets, rows):
     def add(key):
         if key in used:
             return
+        need(key in bundles, 'Unavailable asset feature: ' + key)
         used.add(key)
         for dependency in bundles[key]['dependsOn']:
             add(dependency)
 
+    for key in extra_features:
+        add(key)
     for row in resource_tasks(rows):
         add('core')
+        # A selected equalization uses the same source-dependent native
+        # kernels as the standalone tool. Ignore dormant 7C settings.
+        equalization = row['params'].get('equalization')
+        if isinstance(equalization, dict) and equalization.get('method') == 'sherloq7c':
+            add('inspection.sherloq7c')
         recipe = recipes[row['config']]
         accepted = [(len(rule.get('params', {})), key) for key, item in bundles.items()
                     for rule in item['tasks'] if matches(rule, row)]
@@ -74,7 +114,11 @@ def declared(assets, rows):
             add('ai.clones.d2prl')
             add('m2.forgeryscope')
 
-    paths = {name for key in used for name in bundles[key]['resources']}
+    # The campaign already supplies its pinned common runtime. It needs
+    # these additional runtime reads even when the offline core is omitted.
+    paths = {name for key in used if include_core or key != 'core'
+             for name in bundles[key]['resources']}
+    paths.update(shared_runtime(used))
     unlisted = set(assets.files) - {name for item in bundles.values() for name in item['resources']}
     missing = paths - set(assets.files)
     standalone_specs = {}

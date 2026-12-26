@@ -1,6 +1,6 @@
 {
   "schema": "sherloq.science-program/1",
-  "reviewedSelectorsSha256": "a073e0037714e09e200e6f56dcf40b6b5ac9d774c897bcde7f1dea64e8ab95ae",
+  "reviewedSelectorsSha256": "08ee45d14e457287eea1cc7a023d99de0ae2a93b6d867a1e4c4d46a22167a18b",
   "familyByAdditionalOperation": {
     "ela.energy": "JPEG", "ela.biomes": "JPEG",
     "ai.clones.segmentation": "Retouches", "m2.forgeryscope": "Retouches"
@@ -194,6 +194,12 @@
       "handler": "mask", "variants": ["default", "repeated"],
       "property": "Mesure du masque binaire exporté à la résolution de la source, sans seuil de réussite.",
       "next": "Séparer les onze configurations, contrôler source et cible, projection, bruit et échecs par région. Fixer un critère avant validation indépendante."
+    },
+    "m2.dinolizer": {
+      "next": "Compare the raw map with the reference implementation at the same window positions. Check the displayed mask separately."
+    },
+    "m2.dinolizer-mini": {
+      "next": "Compare the raw map with the Mini reference at the same stride and precision. Track regions gained and lost against the full model on paired inputs."
     },
     "m2.trufor-v3": {
       "next": "Comparer ONNX Runtime Web et un futur candidat ExecuTorch WebGPU à poids, entrée, domaine et précision fixés. Évaluer carte brute, confiance, score, masque et décision."

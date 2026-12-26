@@ -141,18 +141,32 @@ export function declaredRows(metrics,params,height){
 // of the measurement, and never consume the observer's milestone allowance.
 function activity(api,emit){
   if(!emit||!api.workReporter)return;
-  const pending=new Set();
+  const pending=new Set(),waiting=[];
   function send(detail){
-    if(pending.size>=4)return;
+    if(pending.size>=4){
+      // Preserve wait edges even when ordinary samples fill all four calls.
+      // Each reporter can open 32 waits and then release them together.
+      const resource=detail.phase==='resource-wait';
+      const transition=resource?['waiting','resumed','cleared'].includes(detail.waitStage):
+          ['dependency-wait','dependency-resumed','dependency-cleared'].includes(detail.phase);
+      if(!transition)return;
+      const same=d=>(d.phase==='resource-wait')===resource;
+      if(waiting.length>=64&&waiting.filter(same).length>=64)waiting.splice(waiting.findIndex(same),1);
+      waiting.push(detail);
+      return;
+    }
     const task=emit('tool-activity',detail);
     pending.add(task);
-    const done=()=>pending.delete(task);
+    const done=()=>{
+      pending.delete(task);
+      if(waiting.length)send(waiting.shift());
+    };
     Promise.resolve(task).then(done,done);
   }
   const work=api.workReporter(send),stop=api.followDependencies?.(send);
   const beat=setInterval(()=>{if(!pending.size)send({phase:'heartbeat'});},2500);
   return {onProgress(e){if(e.phase==='kernel')work(e.detail,undefined,e);},
-    async close(){clearInterval(beat);stop?.();await Promise.allSettled(pending);}};
+    async close(){clearInterval(beat);stop?.();while(pending.size)await Promise.allSettled(pending);}};
 }
 
 export async function examine({row,sample,requested,width,height,hardware,chart:sourceChart},dependencies){

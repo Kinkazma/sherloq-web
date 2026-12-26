@@ -68,20 +68,20 @@ class Trials(unittest.TestCase):
 
     def test_existing_suites_and_fixed_pack(self):
         h,p=program.compile_program(read_suite("page-full"))
-        self.assertEqual(h["total"],1203)
-        self.assertEqual(len(p["catalogue"].jobs),945)
-        self.assertEqual(sum(not j.blocked() for j in p["catalogue"].jobs),756)
+        self.assertEqual(h["total"],1215)
+        self.assertEqual(len(p["catalogue"].jobs),957)
+        self.assertEqual(sum(not j.blocked() for j in p["catalogue"].jobs),762)
         self.assertEqual(p["photos"].header["inputs"],program.PANEL_HASH)
         self.assertTrue(all(not v.header["inputs"] for k,v in p.items() if k!="photos"))
         for key,n in (("pca",19),("ela",49),("vues",1)):
             self.assertEqual([sum(j.row["sizeMP"]==size for j in p[key].jobs) for size in (1,10,30)],[n]*3)
         self.assertTrue(all(len(j.row["experiment"]["members"])==3 for j in p["vues"].jobs))
         hs,s=program.compile_program(read_suite("page-full"),dict(sampling="sample"))
-        self.assertEqual((hs["total"],len(s["catalogue"].jobs)),(401,315))
+        self.assertEqual((hs["total"],len(s["catalogue"].jobs)),(407,321))
         def sets(job):
             return (job.row["kind"],job.row["config"],job.row["sizeMP"])
         self.assertEqual(set(map(sets,p["catalogue"].jobs)),set(map(sets,s["catalogue"].jobs)))
-        self.assertEqual(len(set(map(sets,s["catalogue"].jobs))),315)
+        self.assertEqual(len(set(map(sets,s["catalogue"].jobs))),321)
         self.assertTrue(all(len(j.row["experiment"]["members"])==1 for j in s["vues"].jobs))
         hv,ps=program.compile_program(read_suite("page-sample"),dict(slot=1,cycle=3,stride=2))
         self.assertEqual(hv["total"],36)

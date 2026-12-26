@@ -1,0 +1,147 @@
+name: SHERLOQ Web campaign
+run-name: ${{ inputs.action == 'run' && inputs.suite == 'private' && format('Campaign {0}', inputs.fingerprint) || 'SHERLOQ Web campaign' }}
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Preview a plan. Runs require the matching private launcher
+        type: choice
+        options: [plan, run]
+        default: plan
+        required: true
+      suite:
+        description: Name from qualification/suites, or custom for an inline definition
+        type: string
+        required: true
+        default: field-sample
+      arch:
+        description: Linux architecture. Slim has 15 minutes including setup and uses public fixtures only
+        type: choice
+        options: [both, x64, arm64, slim]
+        default: both
+        required: true
+      system:
+        description: Ubuntu version for standard virtual machines
+        type: choice
+        options: ['26.04', '24.04', '22.04']
+        default: '26.04'
+        required: true
+      power:
+        description: Mobile profiles keep all CPUs. Compare-mobile runs max and four memory limits
+        type: choice
+        options: [max, tiny, low, modest, medium, standard, mobile-2gib, mobile-4gib, mobile-6gib, mobile-8gib, custom, compare, compare-mobile]
+        default: max
+        required: true
+      limits:
+        description: 'For custom only, e.g. {"cpus":2,"memoryMiB":3072}'
+        type: string
+        default: '{}'
+        required: true
+      machines:
+        description: 'With arch=both, preview per-machine suites here. Use the private launcher to run them'
+        type: string
+        default: '[]'
+        required: true
+      browser:
+        description: Browser for every stage
+        type: choice
+        options: [chromium, firefox, webkit]
+        required: true
+        default: chromium
+      sampling:
+        description: Draw for suites that support rotation
+        type: choice
+        options: [inherit, sample, full]
+        default: inherit
+        required: true
+      exports:
+        description: Export selection for compatible suites
+        type: choice
+        options: [inherit, none, isolated, grouped, both, full]
+        default: inherit
+        required: true
+      options:
+        description: Recording options as JSON. Use public settings only
+        type: string
+        default: '{}'
+        required: true
+      assets:
+        description: Core includes automatic model selection. Add optional manifest paths separated by commas
+        type: string
+        default: core
+        required: true
+      endpoint:
+        description: Temporary rendezvous label for runs only
+        type: string
+        default: ''
+      fingerprint:
+        description: Temporary public certificate fingerprint for runs only
+        type: string
+        default: ''
+permissions: {}
+jobs:
+  prepare:
+    if: github.repository == 'Kinkazma/sherloq-web' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    runs-on: ubuntu-24.04
+    env:
+      CAMPAIGN_ACTION: prepare
+      RUNNER_LABEL: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qualification/
+            /web/wordpress/sherloq-browser/assets/dependency-config.json
+            /web/wordpress/sherloq-browser/assets/dependency-manifest-85da292b38085060317f73d0d1a794d976180c560ce47dfe3efa0ba7c7a7d3ea.json
+            /web/wordpress/sherloq-browser/assets/feature-catalog.json
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - id: plan
+        name: Compile without opening a browser or a private connection
+        run: python3 -IB qualification/ci/campaign.py 2>/dev/null
+  campaign:
+    needs: prepare
+    name: campaign ${{ matrix.slot }}
+    if: github.repository == 'Kinkazma/sherloq-web' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.action == 'run'
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      CAMPAIGN_ACTION: run
+      CAMPAIGN_SLOT: ${{ matrix.slot }}
+      RUNNER_LABEL: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /qualification/
+            /web/wordpress/sherloq-browser/assets/dependency-config.json
+            /web/wordpress/sherloq-browser/assets/dependency-manifest-85da292b38085060317f73d0d1a794d976180c560ce47dfe3efa0ba7c7a7d3ea.json
+            /web/wordpress/sherloq-browser/assets/feature-catalog.json
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.os != 'ubuntu-slim'
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.os != 'ubuntu-slim'
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Record the campaign and return the journal privately
+        run: python3 -IB qualification/ci/campaign.py 2>/dev/null

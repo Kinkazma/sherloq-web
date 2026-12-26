@@ -53,7 +53,7 @@ class Ledger(unittest.TestCase):
         doc = build(files)
         self.assertEqual(doc["sha256"],sha({k:v for k,v in doc.items() if k!="sha256"}))
         rows = {r["id"]:r for r in doc["cases"]}
-        self.assertEqual((len(rows),len(doc["cases"]),doc["summary"]["total"]),(945,945,945))
+        self.assertEqual((len(rows),len(doc["cases"]),doc["summary"]["total"]),(957,957,957))
         self.assertEqual(len(doc["families"]),11)
         for field in ("total","requested","accepted","requests","observedCalls","setbacks","scientific"):
             self.assertEqual(sum(f[field] for f in doc["families"].values()),doc["summary"][field])
@@ -65,7 +65,7 @@ class Ledger(unittest.TestCase):
         doc,rows = self.read(self.sample(plan=make(repeat=3,modes=["cpu","auto"])))
         s = doc["summary"]
         self.assertEqual((s["requests"],s["attempts"],s["modeCalls"],s["observedCalls"]),(6,6,12,12))
-        self.assertEqual((s["unrequested"],s["executed"],s["accepted"],s["scientific"]),(943,2,2,2))
+        self.assertEqual((s["unrequested"],s["executed"],s["accepted"],s["scientific"]),(955,2,2,2))
         self.assertEqual(doc["targets"]["chromium"],s)
         self.assertEqual(rows[HEX]["state"],"accepted")
         self.assertEqual(rows["file.hex-default-30mp"]["state"],"unrequested")

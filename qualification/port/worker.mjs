@@ -8,6 +8,7 @@ import {launchOwned} from '../browser/guardian.mjs';
 import {gateway} from './gateway.mjs';
 import {Channel,watchLoopExit} from './channel.mjs';
 import {photoManifest,panelManifest} from './sources.mjs';
+import {albumRegistry} from './album.mjs';
 import {pairedManifest} from './paired.mjs';
 import {batch,auxiliary} from './panels.mjs';
 import {compactEvents,requestEvents} from './request-events.mjs';
@@ -100,6 +101,12 @@ function observe(context){
 
 async function start(){
   const inputs=process.env.SHERLOQ_INPUTS;
+  const bound=process.env.SHERLOQ_ALBUM_DIGEST;
+  delete process.env.SHERLOQ_ALBUM_DIGEST;
+  if(bound!==undefined&&(!inputs||!/^[a-f0-9]{64}$/.test(bound)||transport!==undefined||inject!=='none'||
+      ['SHERLOQ_PANEL_ROOT','SHERLOQ_PANEL_PIPE','SHERLOQ_PANEL_AUXILIARY'].some(k=>k in process.env)))
+    throw Error('Unexpected album context');
+  const album=bound===undefined?null:await albumRegistry(inputs,bound);
   const pairs=inputs===fileURLToPath(new URL('../photos/panels/paired-inputs.json',import.meta.url));
   if(pairs&&(process.env.SHERLOQ_PANEL_PIPE!=='1'||process.env.SHERLOQ_PANEL_ROOT!==undefined||
       process.env.SHERLOQ_PANEL_AUXILIARY!==undefined))throw Error('Private pairs require a dedicated pipe');
@@ -107,7 +114,7 @@ async function start(){
   if(transport!==undefined&&(!android||target!=='chrome'||!science||inject!=='none'||enabled))
     throw Error('Unsupported mobile request');
   if(!['chromium','chrome','firefox','webkit'].includes(target)||
-      inputs&&!science&&inputs!==fileURLToPath(new URL('../photos/inputs.json',import.meta.url))||
+      inputs&&!album&&!science&&inputs!==fileURLToPath(new URL('../photos/inputs.json',import.meta.url))||
       enabled&&(target!=='chromium'||enabled!=='enabled'))throw Error('Target or source refused');
   const spec=process.env.SHERLOQ_PLAYWRIGHT;
   if(spec&&!isAbsolute(spec))throw Error('Need local driver path');
@@ -124,7 +131,7 @@ async function start(){
   delete process.env.SHERLOQ_PANEL_PIPE;
   delete process.env.SHERLOQ_PANEL_ROOT;
   backend=await serve(parseRoots(process.env.SHERLOQ_ASSETS),inputs,{stage,attach});
-  if(inputs&&backend.inputs!==(pairs?pairedManifest:science?panelManifest:photoManifest))throw Error('Unapproved panel');
+  if(inputs&&backend.inputs!==(album?album.digest:pairs?pairedManifest:science?panelManifest:photoManifest))throw Error('Unapproved panel');
   if(closing){await backend.close();return;}
   if(android){
     const {openAndroid}=await import('./android.mjs');
@@ -144,8 +151,8 @@ async function start(){
   browser=await owner.ready;
   if(closing)return;
   browser.once('disconnected',disconnected);
-  channel=new Channel({emit,inject,cut:()=>{void page.close().catch(disconnected);}});
-  front=await gateway(backend,channel);
+  channel=new Channel({emit,inject,registry:album?.registry,cut:()=>{void page.close().catch(disconnected);}});
+  front=await gateway(backend,channel,album);
   if(closing){await front.close();return;}
   const context=await browser.newContext({locale:'fr-FR',permissions:[],serviceWorkers:'block',acceptDownloads:false});
   // Guardrail for this laboratory only. The protocol works without intercepting

@@ -117,7 +117,23 @@ if __name__ == '__main__':
     if args.write:
         save(RECEIPT, doc)
     else:
-        need(doc == load(RECEIPT), 'Smoke access trace changed')
+        stored = load(RECEIPT)
+        if "observedSha256" in stored:
+            # The shipped allocation covers the union across supported runs.
+            # Check this observation exactly and every single job against its allowance.
+            checksum = stored.pop("sha256")
+            need(checksum == sha(stored) and stored["observedSha256"] == doc["sha256"]
+                 and all(stored[k] == doc[k] for k in ("schema","runner","build","target","version"))
+                 and stored["cases"].keys() == doc["cases"].keys(), "Smoke observation changed")
+            for key, row in doc["cases"].items():
+                permitted = stored["cases"][key]
+                need(row["signature"] == permitted["signature"] and
+                     set(doc["common"] + row["additional"]) <= set(stored["common"] + permitted["additional"]),
+                     "Smoke case exceeds its file selection")
+            for kind in ("external","deferred"):
+                need(all(stored[kind].get(k)==v for k,v in doc[kind].items()), "Resource identity changed")
+        else:
+            need(doc == stored, 'Smoke access trace changed')
     print(encode({'trace': doc['sha256'], 'common': len(doc['common']),
                   'additional': {k: len(v['additional']) for k, v in doc['cases'].items()},
                   'outsideManifest': len(doc['external'])}).decode())

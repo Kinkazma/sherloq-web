@@ -15,7 +15,20 @@ DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 def instant(value):
     need(isinstance(value, str), "Timestamp must include date, time and offset")
     try:
-        dt = datetime.fromisoformat(value)
+        # The planner and isolated recorder can use different Python versions.
+        # Convert the accepted spellings to the same input for Python 3.10+.
+        stamp = re.fullmatch(
+            r"(\d{4})(-?)(?:(\d{2})\2(\d{2})|W(\d{2})\2([1-7]))[Tt ]"
+            r"(\d{2})(:?)(\d{2})(?:\8(\d{2})(?:[.,](\d{1,6}))?)?"
+            r"(Z|[+-]\d{2}:?\d{2})", value, re.ASCII)
+        need(stamp is not None, "Use a date and time with a UTC offset or Z")
+        year,_,month,day,week,weekday,hour,_,minute,second,fraction,zone = stamp.groups()
+        date = (datetime.fromisocalendar(int(year),int(week),int(weekday)).date().isoformat()
+                if week else f"{year}-{month}-{day}")
+        zone = "+00:00" if zone=="Z" else zone[:3]+":"+zone[-2:]
+        need(int(zone[-2:])<60, "Invalid offset minutes")
+        tail = (fraction or "").ljust(6,"0")
+        dt = datetime.fromisoformat(f"{date}T{hour}:{minute}:{second or '00'}.{tail}{zone}")
     except ValueError as exc:
         raise Invalid("Invalid ISO timestamp") from exc
     need(dt.tzinfo is not None, "Use an absolute timestamp with a UTC offset or Z")

@@ -20,14 +20,63 @@ class Coverage(unittest.TestCase):
         cls.methods = {item["operation"]: item for f in cls.report["families"] for item in f["operations"]}
         cls.profile = compile_plan(load(ROOT/"profiles/coverage.json"), source=sha("unit"))
 
+    def test_dinolizer_population_has_no_automatic_scientific_verdict(self):
+        for name in ("m2.dinolizer", "m2.dinolizer-mini"):
+            for variant in ("default","intact"):
+                for size in (1,10,30):
+                    case=self.rows[f"{name}-{variant}-{size}mp"]
+                    self.assertEqual((case["operation"],case["scope"]), (name,"unregistered"))
+                    self.assertEqual((case["route"], case["modes"]), ("gpuOnly", ["auto"]))
+
+    def test_dinolizer_never_substitutes_auto_for_an_explicit_mode(self):
+        names = ("m2.dinolizer", "m2.dinolizer-mini")
+        raw = load(ROOT/"profiles/coverage.json")
+        raw["select"] = {"cases": [f"{name}-default-1mp" for name in names]}
+        for eligible in (False, True):
+            raw["select"]["eligibleOnly"] = eligible
+            for modes in (["cpu"], ["accelerated"], ["webgpu"], ["mixed"], ["cpu", "auto", "accelerated"]):
+                with self.subTest(eligible=eligible, modes=modes):
+                    plan = compile_plan(dict(raw, modes=modes), source=sha("unit"))
+                    self.assertCountEqual([j.row["operation"] for j in plan.jobs], names)
+                    for job in plan.jobs:
+                        expected = (("auto",) if eligible and "auto" in modes else
+                                    tuple(m for m in modes if m not in ("cpu","mixed")))
+                        self.assertEqual(job.modes, expected)
+                        self.assertEqual(job.excluded, tuple(m for m in modes if m not in expected))
+                        self.assertEqual(job.blocked(), None if expected else ("UNSUPPORTED", "no-eligible-mode"))
+                        self.assertEqual(job.row["backend"], "webgpu")
+                        self.assertFalse(job.row["gpuOnly"])
+                        self.assertFalse(job.row["gpu"])
+        spec = dict(raw, modes=["auto"], overrides={names[0]: {"modes": ["cpu"]}})
+        jobs = {j.row["operation"]: j for j in compile_plan(spec, source=sha("unit")).jobs}
+        self.assertEqual(jobs[names[0]].blocked(), ("UNSUPPORTED", "no-eligible-mode"))
+        self.assertIsNone(jobs[names[1]].blocked())
+
+    def test_dinolizer_routes_are_registered_separately_from_acceleration_evidence(self):
+        raw = load(ROOT/"profiles/coverage.json")
+        raw["select"] = {"cases": ["m2.dinolizer-default-1mp", "m2.dinolizer-mini-default-1mp"]}
+        for request in ("auto", "webgpu", "accelerated"):
+            for axes in (["functional"], ["functional", "acceleration"]):
+                with self.subTest(mode=request, axes=axes):
+                    plan = compile_plan(dict(raw, modes=[request], requirements={"axes": axes}), source=sha("unit"))
+                    limits = coverage.assessability(plan, plan.jobs)
+                    self.assertEqual(len(plan.jobs), 2)
+                    self.assertFalse(any(j.blocked() for j in plan.jobs))
+                    expected = {}
+                    if request != "auto":
+                        expected["explicit-webgpu-without-mode-proof"] = 2
+                    elif "acceleration" in axes:
+                        expected["auto-webgpu-without-mode-proof"] = 2
+                    self.assertEqual(limits["concerns"], expected)
+
     def test_population_and_unique_assignment(self):
         d = self.report
         s = d["summary"]
         self.assertEqual((s["uiEntries"], s["families"], s["configurations"], s["recipes"], s["routed"]),
-                         (65, 11, 99, 65, 66))
-        self.assertEqual((s["directlyMapped"], s["additional"]), (85, 14))
-        self.assertEqual((len(self.rows), len(self.methods), s["analysis"]), (945, 66, 924))
-        self.assertEqual(s["tiers"], {"core": 639, "extended": 306})
+                         (67, 11, 101, 67, 68))
+        self.assertEqual((s["directlyMapped"], s["additional"]), (87, 14))
+        self.assertEqual((len(self.rows), len(self.methods), s["analysis"]), (957, 68, 936))
+        self.assertEqual(s["tiers"], {"core": 651, "extended": 306})
         ids = [c["id"] for m in self.methods.values() for c in m["configurations"]]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(set(ids), {r["config"] for r in self.rows.values()})
@@ -47,7 +96,7 @@ class Coverage(unittest.TestCase):
             self.assertEqual(method["applicableVariants"], sorted(registry[op].get("variants", [])))
             self.assertTrue(method["next"])
         self.assertEqual(self.report["summary"]["scope"], {
-            "property": 165, "measurement": 81, "outside": 189, "unregistered": 489,
+            "property": 165, "measurement": 81, "outside": 189, "unregistered": 501,
             "review": 0, "external": 3, "gesture": 18})
 
     def test_changed_rules_need_a_new_review_not_a_pass(self):
@@ -63,9 +112,9 @@ class Coverage(unittest.TestCase):
         data = audit(self.profile)["summary"]
         s = self.report["summary"]
         self.assertEqual(s["blocked"], data["blocked"])
-        self.assertEqual(s["routes"], {"cpu": 240, "cpuOrGpu": 672, "gpuOnly": 12})
-        self.assertEqual(s["sources"], {"synthetic": 741, "provided": 183})
-        self.assertEqual(s["bySize"], {"1": 308, "10": 308, "30": 308})
+        self.assertEqual(s["routes"], {"cpu": 240, "cpuOrGpu": 672, "gpuOnly": 24})
+        self.assertEqual(s["sources"], {"synthetic": 747, "provided": 189})
+        self.assertEqual(s["bySize"], {"1": 312, "10": 312, "30": 312})
         for job in self.profile.jobs:
             row = self.rows[job.row["id"]]
             self.assertEqual(row["blocker"], job.blocked()[1] if job.blocked() else None)
@@ -74,7 +123,10 @@ class Coverage(unittest.TestCase):
                 continue
             expected = {"cpu": {"cpu", "auto"}, "cpuOrGpu": {"cpu", "auto", "accelerated"},
                         "gpuOnly": {"accelerated"}, "ui": {"auto"}}
+            if row["operation"] in ("m2.dinolizer", "m2.dinolizer-mini"):
+                expected["gpuOnly"] = {"auto"}
             self.assertEqual(set(job.modes), expected[row["route"]])
+            self.assertEqual(row["modes"], list(job.modes))
 
     def test_restricted_variants_and_gestures(self):
         for size in (1, 10, 30):
@@ -128,13 +180,14 @@ class Coverage(unittest.TestCase):
         self.assertCountEqual(expected,selected)
         self.assertEqual(len(selected),165)
         self.assertEqual(Counter(m for job in self.profile.jobs if not job.blocked() for m in job.modes),
-                         {"cpu":732,"accelerated":534,"auto":750})
+                         {"cpu":732,"accelerated":534,"auto":756})
 
     def test_planning_warns_before_redundant_or_inconclusive_requests(self):
         readiness=coverage.assessability(self.profile,self.profile.jobs)
         self.assertEqual(readiness["repeatedProductRecipesPerTaskSummed"],0)
-        self.assertEqual(readiness["tasksWithKnownLimits"],756-165)
-        self.assertEqual(readiness["byIndividualOracle"]["unregistered"],342)
+        self.assertEqual(readiness["tasksWithKnownLimits"],762-165)
+        self.assertEqual(readiness["concerns"]["auto-webgpu-without-mode-proof"],6)
+        self.assertEqual(readiness["byIndividualOracle"]["unregistered"],348)
         duplicate=load(ROOT/"profiles/differential.json")
         duplicate["modes"]=["cpu","webgpu","mixed"]
         plan=compile_plan(duplicate,source=sha("unit"))

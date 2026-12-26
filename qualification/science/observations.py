@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from math import isfinite
-import re
 from capture.receive import rows
 from lab.codec import Invalid, json_equal, need, sha
+from lab.references import needs_model
 from .distance import digest
 from .auxiliary_values import values as auxiliary_values
 from .composite import composite
@@ -15,13 +15,74 @@ from .d2prl import validate as validate_d2prl
 from .plane_regions import read as read_plane_regions
 
 
+# Pinned weights.json digests and profile.js settings for the two Web models.
+_DINO_CHECKPOINT="96cb26f2536919d67b75a5aff195b683a1d8590fe596e6f1260ab7950883e2a2"
+_DINO_PROFILES={
+    "m2.dinolizer":("4339b4eac9909ed772bc52fcfec8d77325a35320fdf89729a8a8885ef27394af",128,"FP32"),
+    "m2.dinolizer-mini":("6cca13e40a5fb45c97d0422f817e761e4a75a0e88c7552c1a41433e0aff09735",256,"FP8 E4M3 / FP16 / FP32"),
+}
+_STANDALONE=("m2.trufor-v3","m2.trufor-mini2p")
+
+
+def _dinolizer(out,mode=None):
+    """Bind the returned model and map digest without inferring acceleration or accuracy."""
+    operation=out.get("operation")
+    if operation not in _DINO_PROFILES and "dinolizer" not in out:
+        return
+    data=out.get("dinolizer")
+    need(operation in _DINO_PROFILES and type(data) is dict and
+         set(data)=={"checkpoint","stride","precision","probabilitySha256","dispatches","readbackBytes"},
+         "invalid-dinolizer-receipt")
+    weights,stride,precision=_DINO_PROFILES[operation]
+    need(out.get("modelRequired") is True and out.get("modelSha256")==weights and
+         data["checkpoint"]==_DINO_CHECKPOINT and
+         type(data["stride"]) is int and data["stride"]==stride and data["precision"]==precision,
+         "unbound-dinolizer-profile")
+    need(digest(data["probabilitySha256"]) and all(type(data[k]) is int and 0<data[k]<=2**53-1
+         for k in ("dispatches","readbackBytes")),"invalid-dinolizer-receipt")
+    # Keep missing historical telemetry unknown. Never infer acceleration from
+    # a route label, but reject explicit contradictions of the worker receipt.
+    def optional(value):
+        need(value is None or type(value) is dict,"invalid-dinolizer-receipt")
+        return value or {}
+    route=optional(out.get("declaration"))
+    signals=optional(route.get("signals"))
+    gpu=optional(signals.get("gpuExecution"))
+    need(all(actual in (None,"unknown","webgpu") for actual in
+             (out.get("actual"),route.get("actual"),signals.get("actualBackend"))) and
+         out.get("requestedByEngine")!="cpu" and
+         all(k not in gpu or gpu[k] is True for k in ("observed","actualGpuWork")) and
+         ("dispatches" not in gpu or type(gpu["dispatches"]) is int and gpu["dispatches"]==data["dispatches"]),
+         "dinolizer-backend-conflict")
+    if mode is not None:
+        result=mode["output"]
+        routes=(None,"unknown","webgpu")+(("multiple",) if len(result["outputs"])>1 else ())
+        need(mode["requested"]!="cpu" and result.get("backend")!="cpu" and
+             mode.get("actual") in routes and result.get("actual") in routes,
+             "dinolizer-backend-conflict")
+
+
+def _has_map_digest(out):
+    data=out.get("dinolizer") if type(out) is dict else None
+    return type(data) is dict and digest(data.get("probabilitySha256"))
+
+
+def missing_dinolizer_maps(left,right):
+    """Report which historical output lacks a map digest, without pairing it."""
+    op=left.get("operation")
+    if op not in _DINO_PROFILES or op!=right.get("operation"):
+        return None
+    available=[_has_map_digest(out) for out in (left,right)]
+    return None if all(available) else available
+
+
 @lru_cache(maxsize=1)
 def _models(path,stamp):
     """Keep only the graph and asset identities of the current inventory."""
     from plans import catalog
     entries={x['operation']:x for x in catalog.inventory()['standalone']}
     result={}
-    for op in ('m2.trufor-v3','m2.trufor-mini2p'):
+    for op in _STANDALONE:
         entry=entries.get(op)
         if not entry:
             continue
@@ -37,7 +98,7 @@ def _models(path,stamp):
 
 def standalone(out):
     """Keep the model inputs comparable while retaining both implementations."""
-    data=out["modelIdentity"]
+    data=out.get("modelIdentity")
     need(type(data) is dict and set(data)=={"schema","id","graph","weights","program","code"}
          and data["schema"]=="sherloq.standalone-model/1"
          and all(digest(data[k]) for k in ("graph","weights","program","code"))
@@ -47,6 +108,20 @@ def standalone(out):
     expected=_models(CATALOG,(meta.st_ino,meta.st_mtime_ns,meta.st_size)).get(out["operation"])
     declared=tuple(data[k] for k in ("id","graph","weights","program"))
     need(expected==declared and sha(declared)==out["modelSha256"],"unbound-model-identity")
+
+
+def _model(out,*,direct=False,mode=None):
+    """Apply the same minimum model requirements to live and historical comparisons."""
+    op=out.get("operation")
+    flag,model=out.get("modelRequired"),out.get("modelSha256")
+    if needs_model(out):
+        need(flag is True,"unverified-model")
+    # Older non-model observations may predate the flag. New packets require it.
+    if not direct or "modelRequired" in out or model is not None:
+        need(type(flag) is bool and (digest(model) or not flag and model is None),"unverified-model")
+    _dinolizer(out,mode)
+    if op in _STANDALONE or op!="composite" and "modelIdentity" in out:
+        standalone(out)
 
 
 def detector(out):
@@ -108,6 +183,9 @@ def selected(doc,*,stage=None,requested=None):
                 outputs=admit(request,mode)
             except Invalid as error:
                 context["unavailable"]=str(error)
+                if (str(error) in ("invalid-dinolizer-receipt","unverified-model")
+                        and request.get("operation") in _DINO_PROFILES):
+                    context["probabilitySha256Available"]=[_has_map_digest(out) for out in mode["output"]["outputs"]]
                 outputs=[]
             except (KeyError,AttributeError,TypeError,OverflowError,ValueError):
                 context["unavailable"]="malformed-output"
@@ -140,16 +218,7 @@ def admit(request,mode):
              out["catalogOperation"]==request["catalogOperation"],"operation-or-parameters")
         need(all(out["params"].get(k)==v and k in out["params"] and json_equal(v,out["params"][k])
                  for k,v in request["params"].items()),"parameter-drift")
-        # A missing model cannot be excused by the same recording bug on both stations.
-        # Keep these unconditional cases aligned with browser/engine.mjs.
-        if (out["operation"].startswith(("ai.","analysis.","m2.","jpeg.comprint","various.ocr","various.median"))
-                or re.search("EfficientLoFTR|XFeat|ALIKED|LightGlue",str(out["params"].get("algorithm","")))):
-            need(out.get("modelRequired") is True,"unverified-model")
-        model=out.get("modelSha256")
-        need(isinstance(out.get("modelRequired"),bool) and
-             (digest(model) or not out["modelRequired"] and model is None),"unverified-model")
-        if out["operation"] != "composite" and "modelIdentity" in out:
-            standalone(out)
+        _model(out,mode=mode)
         if "comprintFingerprint" in out:
             comprint_observation(out)
         counters=out.get("providerExecutions")
@@ -193,4 +262,10 @@ def difference(left,right):
                        ("modelSha256","model"),("fileCount","export-count")):
         if not json_equal(left.get(key),right.get(key)):
             return reason
+    # Historical outputs can be compared directly without passing through admit().
+    try:
+        _model(left,direct=True)
+        _model(right,direct=True)
+    except Invalid as error:
+        return str(error)
     return None

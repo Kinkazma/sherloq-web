@@ -17,6 +17,7 @@ from lab.suite import enclosing
 from plans import catalog
 from relay import LeasedState
 from .receipts import DRILLS, PROTOCOL, Journal, delivery, greeting
+from . import album
 from .panels import PANEL, PANEL_HASH, SCIENCE_HASH, PAIRS_HASH, binding, manifest, from_pipe, local_attachment
 
 HERE=Path(__file__).resolve().parent
@@ -26,7 +27,7 @@ TARGETS=("chromium","chrome","firefox","webkit")
 def signature(drill):
     need(drill in DRILLS,"Unknown local drill")
     names=("channel.mjs","frame.mjs","gateway.mjs","page.mjs","worker.mjs","request-events.mjs","sources.mjs",
-           "registry.mjs","paired.mjs","panels.mjs","panels.py","__init__.py","__main__.py","receipts.py")
+           "registry.mjs","paired.mjs","panels.mjs","panels.py","album.py","album.mjs","__init__.py","__main__.py","receipts.py")
     return sha(dict(schema=PROTOCOL,source=source_signature(),drill=drill,
                     relay=file_sha(HERE.parent/"relay"/"__init__.py"),
                     driver={name:file_sha(HERE/name) for name in names}))
@@ -79,6 +80,8 @@ class Peer(Process):
         self.journal=journal
         digest=journal.plan.header["inputs"]
         env=worker_env(manifest(digest))
+        if album.active(digest):
+            env["SHERLOQ_ALBUM_DIGEST"]=digest
         self.pipeline=digest in (SCIENCE_HASH,PAIRS_HASH) and os.environ.get("SHERLOQ_PANEL_PIPE")=="1"
         need(digest!=PAIRS_HASH or self.pipeline,"Private pairs require a dedicated pipe")
         if self.pipeline:

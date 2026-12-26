@@ -14,6 +14,7 @@ TOOLS=set("""
     ai.localization.adaifl ai.localization.focal ai.text.doctamper
     analysis.clones analysis.complete composite jpeg.comprint jpeg.quality
     m2.catnet m2.rita m2.splicebuster m2.trufor-mini2p noise.prnu
+    m2.dinolizer m2.dinolizer-mini
 """.split())
 
 
@@ -50,7 +51,7 @@ class Controls(unittest.TestCase):
         app=plan(SUITE)
         self.assertEqual(app.header["id"],plan(SUITE,"--sampling","full").header["id"])
         previous=plan("observer-parameters","--sampling","full").plans["parameters"]
-        self.assertEqual((app.header["total"],len(previous.jobs)),(19,18))
+        self.assertEqual((app.header["total"],len(previous.jobs)),(21,18))
         self.assertEqual(set(tools(app)),TOOLS)
         self.assertTrue(TOOLS.isdisjoint(j.row["params"]["tool"] for j in previous.jobs))
         self.assertEqual(app.header["collection"]["instrument"],"isolated-control")
@@ -79,6 +80,18 @@ class Controls(unittest.TestCase):
             else:
                 self.assertNotIn("attachments",params)
 
+    def test_two_dinolizer_layers_follow_the_original_nineteen_controls(self):
+        pair=["m2.dinolizer","m2.dinolizer-mini"]
+        self.assertEqual(tools(plan(SUITE))[-2:],pair)
+        app=plan(SUITE,"--gpu-launch","enabled",*["--parameter-tool="+k for k in reversed(pair)])
+        self.assertEqual(tools(app),pair[::-1])
+        for job in app.plans["controls"].jobs:
+            spec=job.request()["params"]
+            self.assertEqual((spec["field"],spec["widget"],spec["before"],spec["after"]),
+                             ("tool-layer","layer","current","alternative"))
+            self.assertEqual(job.modes,("auto",))
+        self.assertEqual(app.plans["controls"].profile["gpuLaunch"],"enabled")
+
     def test_fixed_order_and_closed_tool_lists(self):
         chosen=["noise.prnu","m2.trufor-mini2p","analysis.clones"]
         fixed=plan(SUITE,*["--parameter-tool="+name for name in chosen])
@@ -89,33 +102,33 @@ class Controls(unittest.TestCase):
                 plan(SUITE,"--parameter-tool",tool)
         with self.assertRaises(Invalid):
             plan("observer-parameters","--parameter-tool","noise.prnu")
-        for options in (["--parameter-tool","noise.prnu"]*2,["--parameter-count","20"],
+        for options in (["--parameter-tool","noise.prnu"]*2,["--parameter-count","22"],
                         ["--menu-window","2"],["--menu-tool","jpeg.quality"],["--follow-result"]):
             with self.subTest(options=options),self.assertRaises(Invalid):
                 plan(SUITE,*options)
 
-    def test_four_case_draw_repeats_only_after_the_nineteenth_tool(self):
+    def test_four_case_draw_repeats_only_after_all_twenty_one_tools(self):
         sample=plan(SUITE,"--sampling","sample")
         self.assertEqual(sample.header["collection"]["uiDraw"]["parameters"],
-                         dict(population=19,taken=4,method="draw"))
+                         dict(population=21,taken=4,method="draw"))
         opts=["--parameter-count","4","--seed","112"]
-        stream=[tool for i in range(5) for tool in tools(plan(SUITE,*opts,"--cycle",str(i)))]
+        stream=[tool for i in range(6) for tool in tools(plan(SUITE,*opts,"--cycle",str(i)))]
         self.assertEqual(tools(sample),stream[:4])
-        self.assertEqual((set(stream[:19]),stream[19:]),(TOOLS,stream[:1]))
+        self.assertEqual((set(stream[:21]),stream[21:]),(TOOLS,stream[:3]))
         lane=plan(SUITE,*opts,"--cycle","1","--slot","1","--stride","3","--station","f"*32)
         self.assertEqual(lane.header["collection"]["uiDraw"]["position"],4)
-        self.assertEqual(tools(lane),stream[16:])
+        self.assertEqual(tools(lane),stream[16:20])
 
-    def test_matrix_reports_the_single_overlap_of_two_ten_case_draws(self):
-        spec=dict(schema=matrix.GRID,suite=SUITE,parameterCount=10,draw="rotate",wave="e"*32,
+    def test_matrix_reports_the_single_overlap_of_two_eleven_case_draws(self):
+        spec=dict(schema=matrix.GRID,suite=SUITE,parameterCount=11,draw="rotate",wave="e"*32,
                   stations=[dict(id="1"*32,name="a",target="chromium"),dict(id="2"*32,name="b",target="webkit")])
         report,orders=matrix.prepare(spec)
-        self.assertEqual(report["requests"],dict(total=20,distinct=19,common=1,multiplicity={"1":18,"2":1}))
+        self.assertEqual(report["requests"],dict(total=22,distinct=21,common=1,multiplicity={"1":20,"2":1}))
         for order in orders.values():
             opts=matrix.validate(order,order["settings"]["station"],order["sha256"])
-            self.assertIn("--parameter-count=10",opts)
+            self.assertIn("--parameter-count=11",opts)
         common,_=matrix.prepare(dict(spec,draw="same"))
-        self.assertEqual(common["requests"],dict(total=20,distinct=10,common=10,multiplicity={"2":10}))
+        self.assertEqual(common["requests"],dict(total=22,distinct=11,common=11,multiplicity={"2":11}))
 
     def test_targeted_prnu_preserves_the_ordered_pair_even_for_a_changed_browser(self):
         doc=pending(plan(SUITE,"--parameter-tool","jpeg.quality","--parameter-tool","noise.prnu",

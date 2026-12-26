@@ -2,6 +2,8 @@
 
 This tree contains the runner, synthetic fixtures and readers. A plan describes requests. Only an explicit run invokes an analysis. The initial CPU profile uses a fixed synthetic seed of 112 and Chromium. Each half contains two requests. The first half covers file digests and metadata structure.
 
+For a selection across Linux machines, see the [campaign guide](CAMPAIGN.md). The `science-dinolizer` suite pairs DinoLizer and DinoLizer Mini on the same inputs. Use the private launcher for photographic inputs. Keep private details out of the workflow form.
+
 ## Reconstruct a fraction
 
 Use a clean checkout, Python 3.11 or 3.12, Node.js 22 and npm. The Python runner uses the standard library. Run these commands from the repository root in a POSIX shell. Choose a fresh directory outside the checkout for each attempt.
@@ -41,7 +43,7 @@ A closed run returns the existing receipt. A different attempt needs a new folde
 
 ## Sources and interpretation
 
-The [catalogue](plans/catalog.json) identifies 65 tools. The full planning space contains 945 cases. Some require separately licensed model resources or specific hardware. The smoke profile does not use those models. Keep D2PRL at 448. [Field contracts](plans/contracts.json) and [comparison notes](science/README.md) describe compact local signatures. Match each output with its own reference method on the same input. A complete record describes execution and cleanup, independently of scientific validity.
+The [catalogue](plans/catalog.json) lists 67 panels. The runner can plan 957 cases, including both DinoLizer variants. Some require separately licensed model resources or specific hardware. The smoke profile does not use those models. Keep D2PRL at 448. [Field contracts](plans/contracts.json) and [comparison notes](science/README.md) describe compact local signatures. Match each output with its own reference method on the same input. A complete record describes execution and cleanup, independently of scientific validity.
 
 The optional photographic fixtures come from [scikit-image 0.25.2](https://scikit-image.org/docs/0.25.x/api/skimage.data.html). Camera by Lav Varshney, Chelsea by Stefan van der Walt and Coffee by Rachel Michetti (Pikolo Espresso Bar) are CC0. Rocket is a SpaceX photograph released into the public domain. [Source records and digests](photos/sources.json) identify the original files. Synthetic controls and known masks are separate from the photographic originals.
 

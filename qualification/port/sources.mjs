@@ -22,10 +22,10 @@ export function attachment(row){
     return null;
   return {key,sha256:hashes[key],extensions:key==='database'?['.h5','.hdf5']:['.json','.model']};
 }
-export function admitted({row,sample}){
+export function admitted({row,sample},registry=registered){
   if(!row||row.expectedReferences?.length)return false;
   if(row.fixtureSource==='provided'){
-    const values=registered.get(row.sample);
+    const values=registry.get(row.sample);
     const aux=attachment(row);
     if(aux){
       const {key,extensions,sha256}=aux,f=sample?.[key];

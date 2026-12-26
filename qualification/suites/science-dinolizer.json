@@ -1,0 +1,12 @@
+{
+  "schema":"sherloq.suite/1","name":"science-dinolizer",
+  "steps":[
+    {"id":"dinolizer","useInputs":true,"profile":{
+      "schema":"sherloq.profile/1","name":"science-dinolizer","target":"chromium",
+      "select":{"nativePhotos":["m2.dinolizer-default-1mp","m2.dinolizer-mini-default-1mp"],
+                "samples":["lab35-camera-control","lab35-camera-small"]},
+      "modes":["auto"],"requirements":{"axes":["functional","cleanup"]},
+      "limits":{"jobsPerSession":2}
+    }}
+  ]
+}

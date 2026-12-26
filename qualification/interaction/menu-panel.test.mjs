@@ -274,7 +274,8 @@ test('panel failures preserve stage, causes, a relative script digest and positi
 });
 
 test('all catalog selectors on doubles, including experimental, auxiliary and external-link panels',async()=>{
-  assert.equal(tools.length,65);
+  assert.equal(tools.length,67);
+  assert.equal(new Set(tools.map(t=>t.id)).size,67);
   for(const {id} of tools){
     const {doc,actions,frames}=await simulate(id);
     assert.equal(doc.status,'finished',id+' '+doc.reason);
@@ -287,6 +288,15 @@ test('all catalog selectors on doubles, including experimental, auxiliary and ex
     if(id==='file.similarity')assert.equal(doc.state,'links');
     if(id==='comparison.image')assert.equal(doc.state,'empty-attachment');
     if(id==='original')assert.equal(fact(doc,'start').id,'file.digest');
+  }
+});
+test('DinoLizer and Mini follow distinct panels and reject each other’s receipts',async()=>{
+  const pair=['m2.dinolizer','m2.dinolizer-mini'];
+  for(const id of pair){
+    const {doc}=await simulate(id,'auto',true);
+    assert.equal(doc.scenario,'panel-'+id);
+    assert.equal(doc.follow.stop,'output');
+    for(const expected of pair)assert.equal(verifyMenuPanel(doc,expected,true),id===expected);
   }
 });
 test('adoption consumes a frame only when needed, and preparation settles before a visit leaves',async()=>{

@@ -59,7 +59,7 @@ function forward(input,res,base){
   upstream.end();
 }
 
-export async function gateway(base,channel){
+export async function gateway(base,channel,album=null){
   const upstream=new URL(base.origin);
   if(upstream.protocol!=='http:'||upstream.hostname!=='127.0.0.1'||!upstream.port)throw Error('Nonlocal upstream');
   const nonce=()=>randomBytes(24).toString('hex');
@@ -90,7 +90,11 @@ export async function gateway(base,channel){
   const modules=new Map();
   for(const name of ['page','frame','sources','registry'])modules.set('/lab/port/'+name+'.mjs',await readFile(new URL('./'+name+'.mjs',import.meta.url)));
   // The page and the file decoder both use the same registry. No annotations are served.
-  if(base.inputs===pairedManifest){
+  if(album){
+    if(album.digest!==base.inputs)throw Error('Private manifest mismatch');
+    modules.set('/lab/port/registry.mjs',album.source);
+    modules.set('/lab/port/paired.mjs','export const pairedEntries=[];');
+  }else if(base.inputs===pairedManifest){
     modules.set('/lab/port/paired.mjs',await readFile(new URL('./paired.mjs',import.meta.url)));
     modules.set('/lab/port/registry.mjs','export {pairedManifest as panelManifest,pairedEntries as panelEntries} from "./paired.mjs";');
   }else modules.set('/lab/port/paired.mjs','export const pairedEntries=[];');
@@ -123,7 +127,7 @@ export async function gateway(base,channel){
     if(!['GET','HEAD'].includes(method))return text(res,405);
     if(url==='/lab/'||url==='/lab/frame/')return text(res,200,html(url==='/lab/'?'page':'frame'),'text/html');
     if(modules.has(url))return text(res,200,modules.get(url),'text/javascript');
-    if(!localAsset(url)&&!([photoManifest,panelManifest,pairedManifest].includes(base.inputs)&&temporaryPath(url)))return text(res,404);
+    if(!localAsset(url)&&!((album||[photoManifest,panelManifest,pairedManifest].includes(base.inputs))&&temporaryPath(url)))return text(res,404);
     return forward(req,res,base);
   };
   const server=createServer((req,res)=>handle(req,res).catch(()=>text(res,409)));

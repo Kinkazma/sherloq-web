@@ -34,6 +34,13 @@ export async function install({url,cfg,digest,extended=false},doubles){
   let stage=0,{field,widget,before,after}=stages[0];
   let original,panel,ctrl,root,control,initialId,initialPublished,cancel,issued=false,ran=false;
   let firstLayer,nextLayer;
+  // The result selector numbers the views in tool-client.js order. Check
+  // the localised names in the page without copying them into the receipt.
+  let dinoLayers;
+  if(tool==='m2.dinolizer'||tool==='m2.dinolizer-mini'){
+    const {dinoLabel}=doubles??await import('/wp-content/plugins/sherloq-browser/assets/dinolizer-evaluation.js');
+    dinoLayers=['overlay','paper','mask','probability','intensity'].map(view=>dinoLabel(view,'fr'));
+  }
   const shown=el=>!!el&&!el.hidden&&el.getClientRects().length>0&&getComputedStyle(el).visibility==='visible'&&
     (!el.checkVisibility||el.checkVisibility());
   const current=r=>!!r&&!r.closed&&r.id===ws.state.active&&shown(r.element)&&
@@ -145,7 +152,12 @@ export async function install({url,cfg,digest,extended=false},doubles){
         out.index=index<0?null:Number(el.value);
         out.available=options.length;
         out.unique=new Set(options.map(o=>o.value)).size===options.length;
-        out.value=index<0?null:!issued||el.value===firstLayer?before:el.value===nextLayer?after:null;
+        if(dinoLayers){
+          out.correct=!el.multiple&&out.unique&&el.options.length===dinoLayers.length&&
+            options.length===dinoLayers.length&&options.every(o=>!o.parentElement?.hidden&&
+              Number(o.value)<dinoLayers.length&&o.textContent===dinoLayers[Number(o.value)]);
+        }
+        out.value=!out.correct||index<0?null:!issued||el.value===firstLayer?before:el.value===nextLayer?after:null;
       }else if(widget==='choice'){
         out.value=value(el.value);
         out.options=Array.from(el.options).filter(o=>enabled(o)&&o.value===after).length;
@@ -237,7 +249,8 @@ export async function install({url,cfg,digest,extended=false},doubles){
     const identity=v=>typeof v==='string'&&v.length>0&&v.length<256?v:null;
     const id=identity(a.id),published=identity(r.id);
     if(initial){initialId=id;initialPublished=published;}
-    const src=p?.originalSha256??a.originalSha256,m=a.metrics,g=m?.gpuExecution??m?.gpu;
+    const src=p?.originalSha256??a.originalSha256??(dinoLayers?p?.sourceSha256:undefined);
+    const m=a.metrics,g=m?.gpuExecution??m?.gpu;
     const route=observeRoute?.(a);
     const facts=route&&JSON.stringify(route).length<1760?{route}:route?{routeLimited:true}:{};
     const causeCodes=[err?.cause?.code,err?.details?.cause?.code,err?.details?.code,

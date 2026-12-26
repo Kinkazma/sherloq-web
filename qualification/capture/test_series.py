@@ -59,13 +59,13 @@ class Series(unittest.TestCase):
         from tests import support
         # A previous series may have warmed the historical protocol cache.
         original=ready()["dependency"]
-        self.assertEqual(len(support.cases()),945)
+        self.assertEqual(len(support.cases()),957)
         spec=binding.current(dict(self.spec,series=[dict(name="pair",suite="observer-trufor-pair",draw="same")]))
         order=series.prepare(spec)[1]["a"]
         key=spec["edition"]
         self.assertEqual(original,key)
         with edition.registered(key):
-            self.assertEqual((ready()["dependency"],len(support.cases())),(key,945))
+            self.assertEqual((ready()["dependency"],len(support.cases())),(key,957))
         with patch.object(edition,"local_inventory",side_effect=lambda **kw:edition.registered(key)):
             self.assertEqual(self.execute(order,max_jobs=1)["issued"],1)
             self.assertEqual(series.observe(order,self.station,self.folder)["pending"],1)
@@ -89,8 +89,8 @@ class Series(unittest.TestCase):
             recall["sha256"]=selection.digest(recall)
             with self.assertRaisesRegex(Invalid,"Wrong recall edition"):
                 series.validate(recall,self.station)
-        self.assertEqual(catalog.inventory()["counts"]["tree"],65)
-        self.assertEqual((ready()["dependency"],len(support.cases())),(original,945))
+        self.assertEqual(catalog.inventory()["counts"]["tree"],67)
+        self.assertEqual((ready()["dependency"],len(support.cases())),(original,957))
 
     def test_three_targets_distinct_gestures_shared_actions_and_rotating_exports(self):
         batches=[]

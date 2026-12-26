@@ -6,6 +6,25 @@ const specs=new Map([
 ]);
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 
+// The worker verifies its layout and checkpoint before returning a map.
+// Preserve the observed counters without inventing a submission count.
+export function dinolizerRecord(operation,run,inputSha256){
+  const p=run?.provenance,m=run?.metrics,g=m?.gpuExecution;
+  const mini=operation==='m2.dinolizer-mini';
+  const size=mini?100758784:355550464;
+  if((!mini&&operation!=='m2.dinolizer')||run?.operation!==operation||run.status!=='done'||
+     run.partial||run.error||run.exportError||p?.operation!==operation||
+     !digest(inputSha256)||p.sourceSha256!==inputSha256||!digest(p.probabilitySha256)||
+     !digest(p.weights)||!digest(p.checkpoint)||p.stride!==(mini?256:128)||
+     p.precision!==(mini?'FP8 E4M3 / FP16 / FP32':'FP32')||p.bytes!==size||
+     m?.modelBytes!==size||m.actualBackend!=='webgpu'||g?.observed!==true||g.actualGpuWork!==true||
+     !Number.isSafeInteger(g.dispatches)||g.dispatches<1||m.dispatches!==g.dispatches||
+     !Number.isSafeInteger(m.readbackBytes)||m.readbackBytes<1)return;
+  const {checkpoint,stride,precision,probabilitySha256}=p;
+  return {weights:p.weights,record:{checkpoint,stride,precision,probabilitySha256,
+          dispatches:g.dispatches,readbackBytes:m.readbackBytes}};
+}
+
 export async function standaloneIdentity(operation,run,hashJSON){
   const pair=specs.get(operation);
   if(!pair||run.operation!==operation||run.status!=='done'||run.partial)return;

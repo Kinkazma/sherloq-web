@@ -1,7 +1,7 @@
 """One explicit, immutable Web edition for every station and every part of a series.
 
 Only a local CLI flag permits using the development mount. The order never
-provides a path. Missing edition preserves the original 65-entry programme.
+provides a path. Without an edition, use the bundled catalogue.
 """
 from contextlib import contextmanager
 import os

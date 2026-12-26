@@ -1,4 +1,4 @@
-"""Plan or record against a registered Web edition, preserving the historical catalogue."""
+"""Plan or record against the registered public Web catalogue."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from lab.codec import HEX, ROOT, Invalid, encode, json_equal, need
+from lab.codec import HEX, Invalid, encode, file_sha, json_equal, need
 from plans import catalog
 from probes.menus import dinolizer
 from resources.assets import scratch
@@ -20,15 +20,10 @@ from .candidate import local_inventory
 def declared(pin):
     """Offline reconstruction. The extracted snapshot must match every field on execution."""
     need(isinstance(pin,str) and HEX.fullmatch(pin),"Provide a registered manifest digest")
-    current=dinolizer.inventory(pin)
-    base=catalog.inventory()
-    for key in ("tools","identity","sources","counts","gaps"):
-        base[key]=current[key]
-    order=[r["id"] for r in base["batch"]]
-    position=order.index("ai.text.doctamper")+1
-    base["batch"][position:position]=current["addedDeclarations"]
+    base,_=dinolizer.published(pin)
     v3,=[s for s in base["standalone"] if s["operation"]=="m2.trufor-v3"]
-    v3["descriptorSha256"]=base["sources"]["trufor-v3/model.json"]["sha256"]
+    need(v3["descriptorSha256"]==base["sources"]["trufor-v3/model.json"]["sha256"],
+         "Unexpected TruFor V3 descriptor")
     need(len(base["batch"])==base["counts"]["batch"] and
          base["identity"]["dependency"]==pin,"Inconsistent edition")
     return base
@@ -47,7 +42,9 @@ def registered(pin,*,execute=False):
         with tempfile.TemporaryDirectory(dir=scratch(),prefix=".plan-") as work:
             try:
                 view=Path(work)/"catalog.json"
-                view.write_bytes(encode(expected))
+                # Keep the byte digest valid for nested readers of the same edition.
+                view.write_bytes(historical.read_bytes())
+                need(file_sha(view)==dinolizer.panels.panel_catalogue(pin)["base"],"Changed catalogue")
                 catalog.CATALOG=view
                 yield expected["identity"]
             finally:

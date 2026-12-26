@@ -7,6 +7,7 @@ import select
 import threading
 from lab.codec import ROOT, file_sha, load, need
 from lab.suite import SAFE
+from . import album
 
 PANEL=ROOT/"photos"/"inputs.json"
 PANEL_HASH="12d817136e67df6d7b57e6d3e013dd65359e8cb07b21017c4cf1fb1478d76589"
@@ -36,6 +37,10 @@ def binding(profile):
     need(isinstance(profile,dict) and isinstance(profile.get("select"),dict),"Expected a panel selection")
     ids=profile["select"].get("samples",[])
     need(isinstance(ids,list) and all(isinstance(s,str) for s in ids),"Invalid sample selection")
+    if any(s.startswith("album-") for s in ids):
+        digest=album.selected(ids)
+        need(digest is not None,"No active album")
+        return digest
     if any(s.startswith("lab35-mr-") for s in ids):
         need(all(s.startswith("lab35-mr-") for s in ids),"Choose one registered manifest per suite")
         return PAIRS_HASH
@@ -46,6 +51,8 @@ def binding(profile):
 
 
 def manifest(digest):
+    if album.active(digest):
+        return album.manifest(digest)
     if digest is None:
         return None
     need(digest in (PANEL_HASH,SCIENCE_HASH,PAIRS_HASH),"Unexpected panel")

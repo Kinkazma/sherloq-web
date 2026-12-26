@@ -90,8 +90,8 @@ class MixedTests(unittest.TestCase):
 
     def test_complete_reduced_and_constrained_plans_have_no_product_calls(self):
         station="5"*32
-        for scope,opts,base,extra in (("field-sample",[],36,23),("field-full",[],1203,29),
-                ("field-full",["--sampling","sample","--dense","representative","--slot","0"],385,29)):
+        for scope,opts,base,extra in (("field-sample",[],36,23),("field-full",[],1215,29),
+                ("field-full",["--sampling","sample","--dense","representative","--slot","0"],391,29)):
             cmd=["plan",scope,"--station",station,"--target","firefox","--window","19:00-03:00",
                  "--timezone","Europe/Paris",*opts]
             app=program(arguments(cmd))

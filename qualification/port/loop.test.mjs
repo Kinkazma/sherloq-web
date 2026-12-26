@@ -230,6 +230,52 @@ for(const side of ['drop','fail']){
   });
 }
 
+test('waiting and release events survive a full queue before the next checkpoint',async t=>{
+  const gate=deferred(),started=deferred();
+  const d=await setup(t,{operation:()=>{started.resolve();return gate.promise;}});
+  const running=d.run();await started.promise;
+  const edges=[
+    {phase:'dependency-wait',pending:1},{phase:'dependency-resumed',pending:0},
+    {phase:'resource-wait',waitStage:'waiting',slot:3},{phase:'resource-wait',waitStage:'resumed',slot:3},
+    {phase:'dependency-wait',pending:1},{phase:'dependency-cleared',pending:0},
+    {phase:'resource-wait',waitStage:'waiting',slot:4},{phase:'resource-wait',waitStage:'cleared',slot:4}
+  ];
+  const send=detail=>globalThis.labProgress(first,detail);
+  for(let i=0;i<3;i++)void send({phase:'compute',completed:i});
+  for(const detail of edges)void send(detail);
+  d.clock.beat();
+  await send({phase:'complete',receipt:'completed:cpu',checkpoint:{output:{}}});
+  const signals=d.events.filter(e=>e.detail);
+  assert.deepEqual(signals.slice(4,-1).map(e=>e.detail),edges);
+  assert.equal(signals.at(-1).wire.kind,'checkpoint');
+  assert.equal(signals.filter(e=>e.detail.phase==='heartbeat').length,0);
+  endAfterConfirmation(d);gate.resolve({id:'probe'});await running;
+  assert.equal(d.channel.completed,1);
+  assert.deepEqual(d.errors,[]);
+});
+
+test('a lone dependency wait survives a lost heartbeat and all three deferred samples',async t=>{
+  let lost=true;
+  const gate=deferred(),started=deferred();
+  const d=await setup(t,{operation:()=>{started.resolve();return gate.promise;},
+    fail:(kind,r)=>kind==='event'&&r.body.detail?.phase==='heartbeat'&&lost});
+  const running=d.run();await started.promise;
+  d.clock.beat();await turn();
+  for(let i=0;i<3;i++)await globalThis.labProgress(first,{phase:'compute',completed:i});
+  await globalThis.labProgress(first,{phase:'dependency-wait',pending:1});
+  lost=false;
+  d.clock.beat();await turn();
+  const signals=d.events.filter(e=>e.detail);
+  assert.deepEqual(signals.map(e=>e.detail.phase),
+    ['page-start','heartbeat','compute','compute','compute','dependency-wait','heartbeat']);
+  assert.equal(signals.at(-2).detail.pending,1);
+  assert.equal(signals.at(-1).detail.pending,undefined);
+  assert(!signals.some(e=>e.wire?.kind==='checkpoint'));
+  endAfterConfirmation(d);gate.resolve({id:'probe'});await running;
+  assert.equal(d.channel.completed,1);
+  assert.deepEqual(d.errors,[]);
+});
+
 test('a second loss while sending the deferred queue preserves the serial and order of each phase',async t=>{
   const gate=deferred(),started=deferred();
   let fault='heartbeat';

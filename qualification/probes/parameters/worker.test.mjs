@@ -93,7 +93,7 @@ test('only an isolated local gesture environment, including Firefox home and Chr
 });
 
 test('each declared tool runs once and binds the attempt, actual script digest and both releases',async()=>{
-  assert.equal(new Set(tools.map(s=>s.tool)).size,37);
+  assert.equal(new Set(tools.map(s=>s.tool)).size,39);
   for(const [i,{tool}] of tools.entries()){
     const scenario='parameter-'+tool,target=['chromium','firefox','webkit'][i%3];
     const run=fixture({target,gpu:target==='chromium',command:{...job,interaction:scenario}});

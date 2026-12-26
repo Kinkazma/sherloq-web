@@ -2,10 +2,28 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {observeRoute} from '../browser/backend.mjs';
-import {standaloneIdentity,compositeIdentity} from './model-identity.mjs';
+import {standaloneIdentity,compositeIdentity,dinolizerRecord} from './model-identity.mjs';
 
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const graph='1'.repeat(64),code='a'.repeat(64),weights='2'.repeat(64),program='3'.repeat(64);
+
+test('DinoLizer retains the declared map identity only for the matching completed input',()=>{
+  const op='m2.dinolizer',n=355550464;
+  const run={operation:op,status:'done',provenance:{operation:op,weights,sourceSha256:graph,checkpoint:code,
+    stride:128,precision:'FP32',bytes:n,probabilitySha256:program,other:'omit'},
+    metrics:{modelBytes:n,actualBackend:'webgpu',gpuExecution:{observed:true,actualGpuWork:true,dispatches:92},
+      dispatches:92,readbackBytes:96}};
+  const packet=dinolizerRecord(op,run,graph);
+  assert.deepEqual(packet,{weights,record:{checkpoint:code,stride:128,precision:'FP32',
+    probabilitySha256:program,dispatches:92,readbackBytes:96}});
+  assert.equal(dinolizerRecord(op+'-mini',run,graph),undefined);
+  assert.equal(dinolizerRecord(op,run,program),undefined);
+  for(const partial of [{partial:true},{status:'cancelled'},{error:{}},{exportError:{}},
+      {provenance:{...run.provenance,probabilitySha256:null}},
+      {metrics:{...run.metrics,dispatches:0}}]){
+    assert.equal(dinolizerRecord(op,{...run,...partial},graph),undefined);
+  }
+});
 
 test('Composite binds the executed model and statistical program without reporting private metadata',async()=>{
   const run={operation:'composite',status:'done',partial:false,params:{quality:0},

@@ -24,7 +24,9 @@
         "parameter-m2.rita",
         "parameter-m2.catnet",
         "parameter-m2.splicebuster",
-        "parameter-m2.trufor-mini2p"
+        "parameter-m2.trufor-mini2p",
+        "parameter-m2.dinolizer",
+        "parameter-m2.dinolizer-mini"
       ]
     }}
   ]

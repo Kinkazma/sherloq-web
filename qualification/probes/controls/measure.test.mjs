@@ -9,6 +9,9 @@ import {digests} from './prnu.mjs';
 
 const {cases}=JSON.parse(readFileSync(new URL('./cases.json',import.meta.url)));
 const url='http://127.0.0.1:39100/lab/';
+const pair=['m2.dinolizer','m2.dinolizer-mini'];
+const views=['overlay','paper','mask','probability','intensity'];
+const dinoLabel=(view,language)=>'private-'+language+'-'+view;
 const visible=props=>Object.assign(new EventTarget(),{disabled:false,getClientRects:()=>[{}],closest:()=>null},props);
 const signal=(node,key)=>node.dispatchEvent(new Event(key));
 
@@ -30,7 +33,8 @@ async function exercise(tool,variant=''){
   const run=visible({disabled:variant==='run-disabled',click(){calls.push('calculate');published=true;}});
   const label={textContent:variant==='stale-label'?'2 fichiers':''};
   const remove=visible({click(){calls.push('remove');control.files=[];label.textContent='';changed();}});
-  const values=layer?['7','3','0']:[before,after,'private'];
+  const dino=pair.includes(tool);
+  const values=dino?views.map((_,i)=>String(i)):layer?['7','3','0']:[before,after,'private'];
   const control=visible(files?{
     tagName:'INPUT',type:'file',multiple:true,dataset:{attachment:'training'},files:[],
     closest:q=>q==='label'?{querySelectorAll:()=>variant==='ambiguous-remove'?[remove,remove]:[remove]}:null,
@@ -42,12 +46,14 @@ async function exercise(tool,variant=''){
       label.textContent='2 fichiers';changed();
     }
   }:{
-    tagName:'SELECT',id:field,value:layer?'3':before,options:values.map(value=>({value})),
+    tagName:'SELECT',id:field,value:dino?'0':layer?'3':before,
+    options:values.map(value=>({value,...(dino&&{textContent:dinoLabel(views[value],'fr')})})),
     selectOption({value}){
       calls.push('select:'+value);
       if(variant==='rejected'){signal(control,'invalid');throw Error('private');}
       control.value=value;
       if(variant==='reordered')control.options.reverse();
+      if(variant==='lost-after')control.options.pop();
       changed();
     }
   });
@@ -55,6 +61,11 @@ async function exercise(tool,variant=''){
   if(variant==='single')control.options=[{value:'3'}];
   if(variant==='hidden')control.options[1].hidden=true;
   if(variant==='permuted')control.options.reverse();
+  if(variant==='four')control.options.pop();
+  if(variant==='foreign')control.options[4].textContent='private-unknown';
+  if(variant==='swapped-labels')control.options[0].textContent=control.options[1].textContent;
+  if(variant==='out-of-range')control.options[4].value='5';
+  if(variant==='multiple')control.multiple=true;
   for(const [operation,add] of [['addEventListener',true],['removeEventListener',false]]){
     const original=control[operation].bind(control);
     control[operation]=(key,fn,capture)=>{
@@ -69,7 +80,7 @@ async function exercise(tool,variant=''){
       if(id===field&&variant!=='missing')return control;
       if(id==='task-run')return run;
       if(id==='provenance'&&published)return {textContent:JSON.stringify({id:'private',operation:tool,
-        status:'ok',provenance:{originalSha256:digest}})};
+        status:'ok',provenance:dino?{sourceSha256:digest}:{originalSha256:digest}})};
       return null;
     },
     querySelectorAll(q){
@@ -94,13 +105,14 @@ async function exercise(tool,variant=''){
   const saved=Object.getOwnPropertyDescriptors(globalThis);
   const page={url:()=>url,async evaluateHandle(fn,args){
     digest=args.digest;
-    const handle=await fn(args,{makeInputs:async()=>({files:[file],hashes:[digest]}),
+    const handle=await fn(args,{dinoLabel,makeInputs:async()=>({files:[file],hashes:[digest]}),
       hashFile:async f=>f===file?digest:f.hash});
     return {evaluate:(fn,a)=>fn(handle,a),dispose:()=>disposed++,evaluateHandle(fn,key){
       const el=fn(handle,key);
       if(el&&['calculate','change'].includes(key)&&fn(handle,key)!==null)invalid=true;
       if(el&&key==='change'&&variant==='lost-layer')control.value='0';
       if(el&&key==='change'&&variant==='late-hide')control.hidden=true;
+      if(el&&key==='change'&&variant==='late-label')control.options[4].textContent='private-unknown';
       if(el&&key==='change'&&variant==='late-disabled')control.options[0].disabled=true;
       if(el&&key==='change'&&variant==='late-duplicate')control.options.push({...control.options[0]});
       if(el&&key==='change'&&variant==='late-result')published=false;
@@ -185,14 +197,36 @@ test('published layer changes by its actual option number and does not trigger a
     const {calls,at,doc}=await exercise(cfg.tool,'reordered');
     assert.equal(doc.status,'finished');
     assert.equal(calls.includes('calculate'),false);
-    assert.equal(at('before').control.index,3);
-    assert.equal(at('after').control.index,7);
+    const dino=pair.includes(cfg.tool);
+    assert.equal(at('before').control.index,dino?0:3);
+    assert.equal(at('after').control.index,dino?1:7);
     assert.equal(at('after').control.value,'alternative');
     assert.equal(at('after').report.changed,false);
     assert.equal(at('after').events.change,1);
   }
   const {calls}=await exercise('m2.catnet','permuted');
   assert.deepEqual(calls,['open','select:0','close']);
+});
+
+test('DinoLizer requires five live layers and changes one without a second run',async()=>{
+  for(const tool of pair){
+    const {calls,at,doc}=await exercise(tool,'manual');
+    assert.equal(doc.status,'finished');
+    assert.deepEqual(calls,['open','calculate','select:1','close']);
+    assert.equal(at('before').control.available,5);
+    assert.equal(at('after').control.value,'alternative');
+    assert.equal(at('after').report.source,true);
+    assert.equal(at('after').report.changed,false);
+    for(const variant of ['four','foreign','swapped-labels','out-of-range','duplicate','multiple',
+      'hidden','late-label','late-disabled','late-result','error','no-result']){
+      const trial=await exercise(tool,variant);
+      assert.equal(trial.doc.reason,'control-unavailable',variant);
+      assert.deepEqual(trial.calls,['open','close'],variant);
+    }
+    const lost=await exercise(tool,'lost-after');
+    assert.equal(lost.at('after').control.correct,false);
+    assert.equal(lost.at('after').control.value,null);
+  }
 });
 
 test('only an eligible manual layer can request one calculation before the change',async()=>{

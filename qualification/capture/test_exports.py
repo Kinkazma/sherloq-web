@@ -29,7 +29,7 @@ class Draws(unittest.TestCase):
         self.assertEqual(_output_flags({"witness":{"measurement":data}}),{"panel-deadline","panel-click","panel-no-result"})
         sample=plan("observer-menu","--follow-result","--sampling","sample")
         self.assertEqual(sample.header["collection"]["uiDraw"]["menu"],
-                         dict(population=63,taken=6,method="draw",followResult=True))
+                         dict(population=65,taken=6,method="draw",followResult=True))
         self.assertEqual(len(interface(sample)),6)
         self.assertTrue(all(k.startswith("panel-") for k in interface(sample)))
         self.assertEqual(interface(sample),interface(plan("observer-menu","--follow-result","--sampling","sample")))
@@ -137,17 +137,20 @@ class Draws(unittest.TestCase):
     def test_real_menu_commands_have_distinct_cases_and_no_download_privilege(self):
         from plans.catalog import inventory
         available=["menu-"+k["id"] for k in inventory()["tools"]]
-        self.assertEqual(len(available),65)
+        self.assertEqual(len(available),67)
         self.assertEqual(interface(plan("observer-menu")),available)
         self.assertEqual(len(interface(plan("observer-menu","--sampling","sample"))),6)
-        turns=[interface(plan("observer-menu","--menu-count","13","--slot",str(n),"--stride","5"))
-               for n in range(5)]
-        self.assertCountEqual([case for turn in turns for case in turn],available)
+        turns=[interface(plan("observer-menu","--menu-count","13","--slot",str(n),"--stride","6"))
+               for n in range(6)]
+        rotated=[case for turn in turns for case in turn]
+        self.assertEqual(len(rotated),78)
+        self.assertCountEqual(rotated[:67],available)
+        self.assertEqual(rotated[67:],rotated[:11])
         self.assertFalse(any(case.startswith('download-') for turn in turns for case in turn))
         chosen=plan("observer-menu","--menu-tool","detail.echo","--menu-tool","tampering.copyMove.sparse")
         self.assertEqual(interface(chosen),["menu-detail.echo","menu-tampering.copyMove.sparse"])
         self.assertEqual(chosen.header["collection"]["uiDraw"]["menu"]["method"],"fixed")
-        for args in (["page-sample","--menu-count","2"],["observer-menu","--menu-count","66"],
+        for args in (["page-sample","--menu-count","2"],["observer-menu","--menu-count","68"],
                      ["observer-menu","--menu-tool","../x"],["observer-download","--menu-tool","original"],
                      ["observer-menu","--menu-tool","original","--menu-tool","original"],
                      ["observer-menu","--download-kind","quick"]):

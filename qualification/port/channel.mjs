@@ -37,7 +37,7 @@ export function watchLoopExit(page,channel,stop){
     stop(current??(idle?undefined:active),'Page loop stopped '+phase+(reason?' after missed '+reason:''));
   });
 }
-export function validJob(job) {
+export function validJob(job,registry) {
   return id(job?.attempt) && (job.collect===undefined||typeof job.collect==='boolean') &&
     (job.timeout===null ? job.collect===true :
       Number.isSafeInteger(job.timeout)&&job.timeout>0&&job.timeout<=2147483647) &&
@@ -45,11 +45,12 @@ export function validJob(job) {
     new Set(job.modes).size===job.modes.length &&
     job.modes.every(k=>['auto','cpu','mixed','webgpu','accelerated'].includes(k)) &&
     ['analysis','proxy','studio','views','batch','archive','residence'].includes(job.row?.kind) &&
-    job.row.runnable===true && admitted(job) && typeof job.row.id==='string';
+    job.row.runnable===true && admitted(job,registry) && typeof job.row.id==='string';
 }
 
 export class Channel {
-  constructor({emit,cut,inject='none'}){
+  constructor({emit,cut,inject='none',registry}){
+    this.registry=registry;
     valid(faults.includes(inject),'Unknown disruption');
     this.session=randomBytes(16).toString('hex');
     this.emit=emit;this.cut=cut;this.inject=inject;
@@ -68,7 +69,7 @@ export class Channel {
     return {schema:wire,session:this.session};
   }
   assign(job){
-    valid(this.greeting&&!this.detached&&!this.job&&!this.pending&&validJob(job)&&
+    valid(this.greeting&&!this.detached&&!this.job&&!this.pending&&validJob(job,this.registry)&&
       !this.attempts.has(job.attempt),'Unexpected work or repeated attempt');
     valid(this.attempts.size<100000,'Session exhausted');
     this.attempts.add(job.attempt);

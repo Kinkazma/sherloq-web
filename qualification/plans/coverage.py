@@ -9,7 +9,7 @@ import sys
 
 from lab.codec import ROOT, encode, file_sha, load, need, sha
 from lab.corpus import _family
-from lab.plan import compile_plan
+from lab.plan import AUTO_WEBGPU, compile_plan
 from . import catalog
 
 HERE = Path(__file__).resolve().parent
@@ -68,7 +68,9 @@ def _route(row):
         return "excluded"
     if row["kind"] == "proxy":
         return "ui"
-    return "gpuOnly" if row["gpuOnly"] else "cpuOrGpu" if row["gpu"] else "cpu"
+    if row["gpuOnly"] or row["operation"] in AUTO_WEBGPU:
+        return "gpuOnly"
+    return "cpuOrGpu" if row["gpu"] else "cpu"
 
 
 def assessability(plan,jobs):
@@ -99,10 +101,17 @@ def assessability(plan,jobs):
             gaps.append("gesture-without-batch-receipts")
         if row["kind"] in ("batch","archive","residence") and "acceleration" in axes:
             gaps.append("batch-without-mode-proof")
+        if row["operation"] in AUTO_WEBGPU:
+            # lab.evidence.mode_verdict also requires acceleration evidence
+            # for explicit GPU modes, even on a functional-only profile.
+            if "auto" in j.modes and "acceleration" in axes:
+                gaps.append("auto-webgpu-without-mode-proof")
+            if set(j.modes).intersection(("webgpu","accelerated")):
+                gaps.append("explicit-webgpu-without-mode-proof")
+        route=_route(row)
         if (row["kind"]=="analysis" and
-                (not row["gpu"] and not row["gpuOnly"] and
-                 set(j.modes).intersection(("accelerated","webgpu","mixed"))
-                 or row["gpuOnly"] and "cpu" in j.modes)):
+                (route=="cpu" and set(j.modes).intersection(("accelerated","webgpu","mixed"))
+                 or route=="gpuOnly" and "cpu" in j.modes)):
             gaps.append("route-not-registered")
         if {"mixed","webgpu"}<=set(j.modes):
             gaps.append("incompatible-targets-if-route-is-stable")
@@ -180,8 +189,10 @@ def build():
         family = positions[row["config"]][0]
         item = {k: row[k] for k in ("id", "config", "catalogOperation", "operation", "variant", "tier",
                                     "sizeMP", "fixture", "fixtureSource", "requires")}
-        reason = jobs[row["id"]].blocked()
+        job = jobs[row["id"]]
+        reason = job.blocked()
         item.update(scope=_scope(row, contracts, handlers, reviewed), route=_route(row),
+                    modes=list(job.modes),
                     blocker=reason[1] if reason else None)
         groups[family, op].append(item)
         cases.append(item)

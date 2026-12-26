@@ -33,15 +33,16 @@ def example(message,index):
 
 
 class ObserverTests(unittest.TestCase):
-    def test_trufor_panel_requires_a_matching_catalogue(self):
+    def test_trufor_and_dinolizer_panels_require_a_matching_catalogue(self):
         from capture.edition import declared
         from probes.menus.catalogue_dinolizer import registry
         available=declared(registry()["selected"])
         for prefix in ("menu-","panel-"):
-            for name in ("m2.trufor-v3","m2.trufor-mini2p"):
+            for name in ("m2.trufor-v3","m2.trufor-mini2p","m2.dinolizer","m2.dinolizer-mini"):
                 spec=dict(schema="sherloq.observer/1",name="interface",scenarios=[prefix+name])
-                with self.assertRaises(Invalid):
-                    prepare_observation(dict(spec,scenarios=[prefix+"m2.dinolizer"]),None,None,inventory())
+                missing=dict(available,tools=[t for t in available["tools"] if t["id"]!=name])
+                with self.subTest(scenario=prefix+name), self.assertRaisesRegex(Invalid,"Tool absent"):
+                    prepare_observation(spec,None,None,missing)
                 plan=prepare_observation(spec,None,None,available)
                 self.assertEqual([j.row["fixture"] for j in plan.jobs],[prefix+name])
                 self.assertEqual(plan.header["build"],available["identity"])

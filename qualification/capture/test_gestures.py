@@ -71,7 +71,7 @@ class Gestures(unittest.TestCase):
         row=self.item(stage="controls",key="ai.localization.focal--tool-research-view",result=False)
         doc=self.aggregate([row],"--tool","ai.localization.focal")
         stats=doc["totals"]["controls"]
-        self.assertEqual((stats["programmed"],stats["readback"],stats["hasResult"]),(19,1,0))
+        self.assertEqual((stats["programmed"],stats["readback"],stats["hasResult"]),(21,1,0))
         self.assertEqual(len(doc["panel"]["controls"]),1)
         self.assertEqual(doc["panel"]["fields"],{})
 

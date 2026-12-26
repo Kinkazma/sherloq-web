@@ -64,7 +64,8 @@ def controls():
            "jpeg.quality":("tool-recompression","jpeg","webp"),
            "ai.localization.adaifl":("tool-research-view","overlay","mask"),
            "ai.localization.focal":("tool-research-view","overlay","map")}
-    layers={"ai.text.doctamper","jpeg.comprint","m2.rita","m2.catnet","m2.splicebuster","m2.trufor-mini2p"}
+    layers={"ai.text.doctamper","jpeg.comprint","m2.rita","m2.catnet","m2.splicebuster","m2.trufor-mini2p",
+            "m2.dinolizer","m2.dinolizer-mini"}
     detectors={"ai.generation."+i for i in ("dda","gapl","prl","community-forensics","bfree","spai")}
     cases={}
     for row in source["cases"]:

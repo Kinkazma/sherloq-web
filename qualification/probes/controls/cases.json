@@ -19,6 +19,8 @@
     {"tool":"m2.rita","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
     {"tool":"m2.catnet","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
     {"tool":"m2.splicebuster","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
-    {"tool":"m2.trufor-mini2p","field":"tool-layer","widget":"layer","before":"current","after":"alternative"}
+    {"tool":"m2.trufor-mini2p","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
+    {"tool":"m2.dinolizer","field":"tool-layer","widget":"layer","before":"current","after":"alternative"},
+    {"tool":"m2.dinolizer-mini","field":"tool-layer","widget":"layer","before":"current","after":"alternative"}
   ]
 }

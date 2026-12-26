@@ -14,6 +14,7 @@ from .codec import (HEX, ROOT, decode, fields, file_sha, names,
                     need, number, sha)
 
 MODES = ("cpu", "webgpu", "mixed", "accelerated", "auto")
+AUTO_WEBGPU = frozenset(("m2.dinolizer", "m2.dinolizer-mini"))
 AXES = ("functional", "scientific", "acceleration", "cleanup", "memory", "performance", "recovery", "differential", "reference", "decoding")
 TARGETS = ("chrome", "chromium", "firefox", "webkit")
 LIMITS = dict(caseSeconds=2400, startupSeconds=75, sessionSeconds=0, reserveSeconds=15,
@@ -51,9 +52,14 @@ def source_signature():
 def inputs_index(path):
     if path is None:
         return None, {}, {}
-    path = Path(path)
-    need(path.is_file() and path.stat().st_size <= 16 * 1024**2, "Invalid input manifest")
-    raw = path.read_bytes()
+    # A private campaign can compile its album without staging a file on the host.
+    if isinstance(path, bytes):
+        raw = path
+    else:
+        path = Path(path)
+        need(path.is_file() and path.stat().st_size <= 16 * 1024**2, "Invalid input manifest")
+        raw = path.read_bytes()
+    need(len(raw) <= 16 * 1024**2, "Invalid input manifest")
     doc = decode(raw)
     fields(doc, ("schema", "samples", "references"), "input manifest")
     need(doc.get("schema") == "sherloq.inputs/1" and isinstance(doc.get("samples"), list)
@@ -493,7 +499,15 @@ def compile_plan(raw, target=None, input_path=None, *, source=None, catalog=None
         if row["kind"] in ("studio","views"):
             excluded = tuple(m for m in modes if m!="auto")
             modes = ("auto",)
-        if spec["select"]["eligibleOnly"]:
+        if row["operation"] in AUTO_WEBGPU:
+            # Auto already invokes the same WebGPU implementation. Avoid
+            # repeating it in a coverage pass, but allow a forced GPU trial.
+            accepted = {"auto", "webgpu", "accelerated"}
+            if spec["select"]["eligibleOnly"] and "auto" in modes:
+                accepted = {"auto"}
+            excluded = tuple(m for m in modes if m not in accepted)
+            modes = tuple(m for m in modes if m in accepted)
+        elif spec["select"]["eligibleOnly"]:
             def eligible(m):
                 if row["kind"] == "proxy":
                     return m == "auto"

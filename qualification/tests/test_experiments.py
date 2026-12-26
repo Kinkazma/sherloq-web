@@ -131,10 +131,16 @@ class Experiments(unittest.TestCase):
 
     def test_rotate_all_registered_sets_without_hiding_resource_gaps(self):
         p=plan("coverage",per_configuration=1)
-        self.assertEqual(len(p.jobs),315)
+        self.assertEqual(len(p.jobs),321)
         self.assertTrue(any(j.blocked() for j in p.jobs))
         all_jobs=plan("coverage",per_configuration=1,sampling="full").jobs
-        self.assertEqual(len(all_jobs),945)
+        self.assertEqual(len(all_jobs),957)
+        tools=("m2.dinolizer","m2.dinolizer-mini")
+        expected={f"{tool}-{variant}-{size}mp":None if variant=="default" else ("RESOURCE_MISSING","sample-required")
+                  for tool in tools for variant in ("default","intact") for size in (1,10,30)}
+        self.assertEqual({j.row["id"]:j.blocked() for j in all_jobs if j.row["config"] in tools},expected)
+        self.assertCountEqual([(j.row["config"],j.row["sizeMP"]) for j in p.jobs if j.row["config"] in tools],
+                              [(tool,size) for tool in tools for size in (1,10,30)])
         self.assertEqual({j.row["id"] for j in all_jobs},{r["id"] for r in cases()})
         self.assertEqual(len({j.row["id"] for j in p.jobs}),len(p.jobs))
         self.assertNotEqual(p.fingerprint,plan("coverage",per_configuration=1,cycle=1).fingerprint)
@@ -165,7 +171,7 @@ class Experiments(unittest.TestCase):
 
     def test_cli_previews_only(self):
         for args,n in ((["pca","--take","pca=5"],5),(["rotation","--sampling","full"],85),
-                       (["coverage","--per-configuration","1"],315)):
+                       (["coverage","--per-configuration","1"],321)):
             with patch("subprocess.Popen",side_effect=AssertionError),patch("bench.emit") as output:
                 self.assertEqual(main(["plan",*args]),0)
             d=output.call_args.args[0]

@@ -8,7 +8,7 @@ from lab.codec import ROOT, Invalid, load, sha
 from lab.evidence import _consistent_work, verify_launch
 from lab.report import merge, verify
 from lab.suite import BUNDLE
-from ledger.gpu import analyze, capability, classify, _issuing_session, _steps, _join, _control
+from ledger.gpu import analyze, capability, classify, _issuing_session, _steps, _join, _control, _requests_gpu
 from probes.graphics import FLAGS,KEYS,summary
 from tests.support import ready, mode, make, simulate
 from tests.test_reports import resigned
@@ -129,6 +129,19 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(classify(dict(m,functional='failed',error={'code':code}),hw),expected)
         m.update(requested='webgpu',actual='mixed')
         self.assertEqual(classify(m,hw),'mixed-target')
+
+    def test_dinolizer_auto_requests_gpu_without_proving_execution(self):
+        for operation in ("m2.dinolizer","m2.dinolizer-mini"):
+            request=dict(operation=operation,gpuOnly=False)
+            for target in ("auto","webgpu","accelerated"):
+                self.assertTrue(_requests_gpu(request,target))
+                result=dict(requested=target,functional="passed",actual="unknown",outputs=[{}])
+                self.assertEqual(classify(result,ready()["hardware"]),"no-proof")
+            self.assertFalse(_requests_gpu(request,"cpu"))
+        self.assertFalse(_requests_gpu({},"auto"))
+        self.assertFalse(_requests_gpu({"operation":"file.digest"},"auto"))
+        self.assertTrue(_requests_gpu({"gpuOnly":True},"auto"))
+        self.assertTrue(_requests_gpu({},"webgpu"))
 
     def test_provider_counts_alone_do_not_mean_pure_gpu_or_a_known_cpu_role(self):
         out=dict(operation='detail.gradient',hardwareGPU=True,evidence=['hardware-arithmetic'],

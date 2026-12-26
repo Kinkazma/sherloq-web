@@ -50,9 +50,9 @@ class Recipes(unittest.TestCase):
 
     def test_sample_excludes_only_replaced_dense_analyses(self):
         compact=self.plan("page-full","--sampling","sample","--dense","representative","--target","webkit")
-        self.assertEqual(compact["total"],386)
+        self.assertEqual(compact["total"],392)
         separate=self.plan("page-full","--sampling","sample","--target","webkit")
-        self.assertEqual(separate["total"],401)
+        self.assertEqual(separate["total"],407)
         dense,=[s for s in compact["steps"] if s["id"]=="dense"]
         self.assertEqual(dense["deferredPresets"],["clone-14","clone-17","clone-18","clone-5","clone-6"])
         self.assertTrue(all(g["selection"]==["clone-19"] for g in dense["experiments"]["groups"]))

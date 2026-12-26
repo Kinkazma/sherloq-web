@@ -41,17 +41,17 @@ class TestCatalog(unittest.TestCase):
     def test_denominators(self):
         info = self.data["counts"]
         presets = self.data["batch"]
-        self.assertEqual(len(presets), 99)
-        self.assertEqual(len(self.data["tools"]), 65)
+        self.assertEqual(len(presets), 101)
+        self.assertEqual(len(self.data["tools"]), 67)
         self.assertEqual(len(self.data["tools"]), info["tree"])
         for local in (True, False):
             rows = [r for r in presets if not (local and r["external"])]
             for key, name in (("operation", "operations"), ("effectiveOperation", "dispatches")):
                 count = info["local" + name.capitalize() if local else name]
                 self.assertEqual(len({r[key] for r in rows}), count)
-        self.assertEqual(info["localBatch"], 98)
-        self.assertEqual((info["operations"], info["localOperations"]), (65, 64))
-        self.assertEqual((info["dispatches"], info["localDispatches"]), (66, 65))
+        self.assertEqual(info["localBatch"], 100)
+        self.assertEqual((info["operations"], info["localOperations"]), (67, 66))
+        self.assertEqual((info["dispatches"], info["localDispatches"]), (68, 67))
 
     def test_coverage_by_size_and_tier(self):
         expected = set(product((r["id"] for r in self.data["batch"]), catalog.SIZES))
@@ -59,10 +59,10 @@ class TestCatalog(unittest.TestCase):
                   if r["kind"] == "analysis" and r["tier"] == "core"}
         self.assertEqual(expected, actual)
         self.assertEqual(catalog.summary(self.rows), {
-            "configurations": 99, "cases": 945, "tier": {"core": 639, "extended": 306},
-            "kind": {"analysis": 927, "proxy": 18},
-            "source": {"synthetic": 759, "provided": 183, "none": 3},
-            "external": 3, "providedOrModel": 186,
+            "configurations": 101, "cases": 957, "tier": {"core": 651, "extended": 306},
+            "kind": {"analysis": 939, "proxy": 18},
+            "source": {"synthetic": 765, "provided": 189, "none": 3},
+            "external": 3, "providedOrModel": 192,
         })
         self.assertEqual(set(catalog.SYNTHETIC | catalog.PROVIDED | {"none"}),
                          {r["fixture"] for r in self.rows})
@@ -193,8 +193,18 @@ class TestActualDeclarations(unittest.TestCase):
         self.assertEqual(report["counts"]["excluded"], 1)
         self.assertEqual(report["features"], ["core", "file.hex"])
         self.assertLess(report["uniqueChunksBytes"], report["filesBytes"])
-        self.assertFalse(report["complete"])
-        self.assertTrue(report["gaps"]["missingManifestEntries"])
+        self.assertEqual(report["excluded"], ["file.similarity"])
+        self.assertTrue(report["complete"])
+        self.assertFalse(any(report["gaps"].values()))
+        self.assertEqual(report["counts"]["declaredPaths"], report["counts"]["resolvedPaths"])
+        self.assertEqual(report, catalog.resources(rows))
+
+        # Standalone graphs still expose a genuine limit of the manifest.
+        graph = next(r for r in catalog.cases() if r["config"] == "m2.trufor-v3")
+        outside = catalog.resources([graph])
+        self.assertFalse(outside["complete"])
+        self.assertEqual(outside["gaps"]["outsideManifest"], ["m2.trufor-v3"])
+        self.assertEqual(outside["gaps"]["missingManifestEntries"], [])
 
     def test_tampering_is_not_silently_normalized(self):
         rows = [next(r for r in catalog.cases() if r["config"] == "clone-20")]

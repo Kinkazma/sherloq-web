@@ -9,7 +9,7 @@ import {validateRun,measurePhoto} from '../science/oracles.mjs';
 import {cloneBoxes,detectorScalars,auxiliaryValues,collectCloneWork} from '../science/traces.mjs';
 import {inspectNpz} from '../science/npz-traces.mjs';
 import {mpdnRegions} from '../science/region-binding.mjs';
-import {standaloneIdentity,compositeIdentity,comprintFingerprint} from '../science/model-identity.mjs';
+import {standaloneIdentity,compositeIdentity,comprintFingerprint,dinolizerRecord} from '../science/model-identity.mjs';
 
 const root='/wp-content/plugins/sherloq-browser/assets/';
 const now=()=>performance.now();
@@ -57,8 +57,9 @@ const skip=(requested,reason)=>({requested,reason,functional:'not-run',accelerat
 
 function resolveMode(requested,recipe) {
   const forced=api.isTruForWebGPU(recipe.operation);
-  const gpu=forced||api.gpuBackendEligible(recipe.operation,recipe.params);
-  if (forced && requested==='cpu') return skip(requested,'gpu-only');
+  const dino=api.isBatchDino(recipe);
+  const gpu=forced||dino||api.gpuBackendEligible(recipe.operation,recipe.params);
+  if ((forced||dino) && requested==='cpu') return skip(requested,'gpu-only');
   const asksGpu=['webgpu','mixed','accelerated'].includes(requested);
   if (!gpu && asksGpu) return skip(requested,'no-registered-gpu-path');
   if (forced || asksGpu) {
@@ -220,13 +221,16 @@ async function observeOutput({row,recipe,run,image,index,input,model,requested,c
     || !!run.provenance?.model || !!metrics.usefulWork?.requiresModels;
   const models=metrics.usefulWork?.modelShas;
   const standalone=collect&&await standaloneIdentity(operation,run,hashJSON);
-  const modelSha256=composite?null:standalone?standalone.hash:Array.isArray(models) && models.length && models.every(v=>/^[a-f0-9]{64}$/.test(v))
+  const dino=operation==='m2.dinolizer'||operation==='m2.dinolizer-mini';
+  const observedDino=dino&&dinolizerRecord(operation,run,inputSha256);
+  const modelSha256=dino?(observedDino?.weights??null):composite?null:standalone?standalone.hash:Array.isArray(models) && models.length && models.every(v=>/^[a-f0-9]{64}$/.test(v))
     ? await hashJSON(models) : /^[a-f0-9]{64}$/.test(run.provenance?.model?.sha256) ? run.provenance.model.sha256 :
       operation==='various.median'&&input.median?auxiliarySha256??null:null;
   const info={
     inputSha256,pixelSha256:image.hash,width:image.width,height:image.height,
     effectiveView,domainSha256,modelSha256,modelRequired,partial:!!run.partial,
     ...(standalone&&{modelIdentity:standalone.identity}),
+    ...(observedDino&&{dinolizer:observedDino.record}),
     state:run.status,requestedByEngine:run.backend,actual:route.actual,acceleration:route.status,
     ...(route.jpegReceipt && {jpegReceipt:route.jpegReceipt}),
     ...(collect?{declaration:route}:{evidence:route.evidence,hardwareGPU:verified&&['webgpu','mixed'].includes(observed.actual),

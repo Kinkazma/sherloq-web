@@ -9,6 +9,7 @@ CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 LAYOUT = ("width", "height", "colorType", "bitDepth")
 _AUXILIARY = ("reference", "database", "median")
 _MODEL = re.compile(r"^(?:ai\.|analysis\.|m2\.|jpeg\.comprint|various\.(?:ocr|median))")
+_MODEL_ALGORITHM = re.compile(r"EfficientLoFTR|XFeat|ALIKED|LightGlue")
 _ALIGNED = {"count", "changedPixels", "alphaChanged", "changedFraction", "bounds",
             "mae", "rmse", "psnrDb", "ssim", "maxAbs", "p95Abs", "p99Abs"}
 _PEAK = {"maxXY", "maxChannel", "ssimMethod"}
@@ -24,7 +25,7 @@ def needs_model(output):
     operation, params = output.get("operation"), output.get("params")
     return (output.get("modelRequired") is True or
             isinstance(operation, str) and _MODEL.match(operation) is not None or
-            isinstance(params, dict) and params.get("algorithm") == "EfficientLoFTR")
+            isinstance(params, dict) and _MODEL_ALGORITHM.search(str(params.get("algorithm", ""))) is not None)
 
 
 def _digest(value):

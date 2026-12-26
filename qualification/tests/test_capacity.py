@@ -40,11 +40,11 @@ class Horizons(TestCase):
         with patch("subprocess.Popen",side_effect=AssertionError):
             doc=capacity(p,start=instant("2026-12-15T20:00:00+01:00"),duration=72000,
                          assumed=720,workers=[1,4,7])
-        self.assertEqual(doc["executableByInputs"],90)
+        self.assertEqual(doc["executableByInputs"],92)
         self.assertEqual(sum(doc["blocked"].values()),9)
-        self.assertEqual([s["jobsWithinHorizon"] for s in doc["scenarios"]],[13,38,46,90,79,90])
+        self.assertEqual([s["jobsWithinHorizon"] for s in doc["scenarios"]],[13,38,46,92,79,92])
         for row in doc["scenarios"]:
-            self.assertEqual(row["jobsWithinHorizon"]+row["remainingExecutable"],90)
+            self.assertEqual(row["jobsWithinHorizon"]+row["remainingExecutable"],92)
             self.assertLessEqual(row["elapsedToLastReleaseSeconds"],72000)
             self.assertGreaterEqual(row["totalWorkerSpanSeconds"],row["elapsedToLastReleaseSeconds"])
 

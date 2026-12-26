@@ -191,9 +191,9 @@ class PageTests(unittest.TestCase):
     def test_postpone_unavailable_cases_without_losing_admissible_work(self):
         from lab.experiments import options
         full=prepare(read_profile("coverage"))
-        self.assertEqual((len(full.jobs),sum(not j.blocked() for j in full.jobs)),(945,756))
+        self.assertEqual((len(full.jobs),sum(not j.blocked() for j in full.jobs)),(957,762))
         p=prepare(options(read_profile("coverage"),per_configuration=1,cycle=3))
-        self.assertEqual(len(p.jobs),315)
+        self.assertEqual(len(p.jobs),321)
         self.assertTrue(any(j.blocked() for j in p.jobs))
         self.assertTrue(any(not j.blocked() for j in p.jobs))
 

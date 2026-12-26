@@ -70,9 +70,9 @@ class ClientEvidence(unittest.TestCase):
              patch.object(preflight, "Assets", side_effect=lambda paths: catalog.inventory()):
             with self.assertRaisesRegex(ValueError, "test"):
                 preflight.main(["--current"])
-        self.assertEqual(len(survey.call_args.args[0]["tools"]), 65)
+        self.assertEqual(len(survey.call_args.args[0]["tools"]), 67)
         self.assertEqual(catalog.CATALOG, original)
-        self.assertEqual(len(catalog.inventory()["tools"]), 65)
+        self.assertEqual(len(catalog.inventory()["tools"]), 67)
 
     def test_fragment_route_takes_precedence_over_refused_direct_source(self):
         name = "trufor-v3/ort/" + clients.addons.WASM

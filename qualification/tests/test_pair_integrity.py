@@ -125,14 +125,20 @@ class CurrentPairs(unittest.TestCase):
         self.check(GAP)
 
     def test_learned_models_and_algorithm_cannot_hide_behind_false_flags(self):
-        for declaration in (dict(operation="ai.generation.detect"), dict(params={"algorithm":"EfficientLoFTR"})):
-            with patch.dict(self.first, declaration), patch.dict(self.second, declaration):
+        algorithms = ("EfficientLoFTR", "XFeat", "XFeat + LighterGlue", "ALIKED", "ALIKED rotation",
+                      "ALIKED + LightGlue", "ALIKED rotation + LightGlue", "SIFT + LightGlue")
+        sparse = [dict(operation="tampering.copyMove.sparse", params={"algorithm":name}) for name in algorithms]
+        for declaration in (dict(operation="ai.generation.detect"), dict(params={"algorithm":"EfficientLoFTR"}), *sparse):
+            with self.subTest(declaration=declaration), patch.dict(self.first, declaration), patch.dict(self.second, declaration):
                 self.check(GAP)
                 self.first.update(modelRequired=True, modelSha256=sha("known"))
                 self.second.update(modelRequired=True, modelSha256=sha("known"))
                 self.check(PASS)
                 self.second["modelSha256"] = sha("other-model")
                 self.check(GAP)
+        classical = dict(operation="tampering.copyMove.sparse", params={"algorithm":"SIFT"})
+        with patch.dict(self.first, classical), patch.dict(self.second, classical):
+            self.check(PASS)
         for field in ("modelRequired", "modelSha256", "domainSha256", "pixelSha256"):
             with self.subTest(field=field), patch.dict(self.first), patch.dict(self.second):
                 del self.first[field], self.second[field]

@@ -77,6 +77,42 @@ function mocks({stale=false,closed=true,error=false}={}){
    observeRoute:()=>({actual:'cpu'}),measurePhoto:()=>({exportSha256:'actual',reference:{exportSha256:'expected'}})};
  return {api,actions};
 }
+test('a full observation queue preserves waits and releases before retirement',async t=>{
+  const {api}=mocks(),seen=[];
+  let release,retire,inFlight=0,peak=0;
+  const blocked=new Promise(done=>{release=done;});
+  const stopped=new Promise(done=>{retire=done;});
+  const slots=Array.from({length:32},(_,i)=>i+1);
+  const edges=[
+    ...slots.map(pending=>({phase:'dependency-wait',pending})),
+    ...slots.map(slot=>({phase:'resource-wait',waitStage:'waiting',slot})),
+    ...slots.map(slot=>({phase:'resource-wait',waitStage:slot%2?'cleared':'resumed',slot})),
+    ...slots.map(i=>({phase:i===32?'dependency-cleared':'dependency-wait',pending:32-i}))
+  ];
+  api.workReporter=()=>()=>{};
+  api.followDependencies=send=>{
+    for(let i=0;i<6;i++)send({phase:'kernel',completed:i});
+    for(const detail of edges)send(detail);
+    return retire;
+  };
+  globalThis.instrumentMilestone=async(phase,detail)=>{
+    if(phase!=='tool-activity')return;
+    seen.push(detail);
+    peak=Math.max(peak,++inFlight);
+    await blocked;
+    inFlight--;
+  };
+  t.after(()=>{release();delete globalThis.instrumentMilestone;});
+  const running=examine(input,api);
+  await stopped;
+  assert.deepEqual(seen.map(d=>d.completed),[0,1,2,3]);
+  release();
+  await running;
+  assert.deepEqual(seen.slice(4),edges);
+  assert.equal(peak,4);
+  assert.equal(inFlight,0);
+});
+
 test('missing adapter is kept separate from a CPU dispatch with timings',async()=>{
  const {api,actions}=mocks();
  const doc=await examine({...input,row:{...row,gpu:true},requested:'accelerated'},api);
