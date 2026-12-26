@@ -2,7 +2,7 @@
   "schema": "sherloq.profile/1",
   "name": "night",
   "target": "chromium",
-  "select": {"sizes": [1], "tiers": ["core"], "kinds": ["analysis"], "onePerConfig": true},
+  "select": {"sizes": [1], "tiers": ["core"], "kinds": ["analysis"], "onePerConfig": true, "publicSweep": "all"},
   "modes": ["auto"],
   "schedule": {
     "timezone": "Europe/Paris",

@@ -1,5 +1,6 @@
 // One UI traversal or one bounded series per guarded process. The supervisor
 // validates startup before sending the first request.
+import {splitDocuments} from './document-parts.mjs';
 import {createInterface} from 'node:readline';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -37,8 +38,9 @@ export function allowed(req,origin,scope){
     if(url.protocol==='blob:'){
       const start='blob:'+origin+'/';
       // WebKit can request the original editor's preview as a blob image.
-      // Keep that permission local to a single active editor traversal.
-      const localImage=regionEditors.has(scope)&&req.resourceType()==='image';
+      // Only the active editor or private file traversal can request it.
+      const localImage=(regionEditors.has(scope)||scope==='private-batch'||
+        /^private-document-[0-9]{3}$/.test(scope))&&req.resourceType()==='image';
       return req.method()==='GET'&&(req.resourceType()==='xhr'||localImage)&&url.href.startsWith(start)&&
         /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(url.href.slice(start.length));
     }
@@ -429,6 +431,7 @@ export async function runSeries({family,count,lines,observer,server,ready,page,c
 // Flush it even on refusal. Exit 75 also signals refusal if the host missed that frame.
 export async function finishSingle({attempt,guard,answer},emit=send){
   if(!answer)throw Error('No task');
+  answer=await splitDocuments(answer,attempt,emit);
   await emit({type:'observed',attempt,guard,answer});
   return guard.closed===true?0:75;
 }
@@ -515,7 +518,7 @@ async function start(target){
         const {watchInterface}=await import('./activity.mjs');
         interaction=job.interaction;
         try{
-          answer=await watchInterface(page,job,guard,send,()=>interact(page,job.interaction,progress,transfer),
+          answer=await watchInterface(page,job,guard,send,()=>interact(page,job.interaction,progress,transfer,job.documents),
             runtime=>({scenario:job.interaction,status:'excluded',reason:'dependency-wait',runtime}));
         }finally{interaction=undefined;}
         guard.workspaceScripts=await Promise.all(scripts);

@@ -10,7 +10,7 @@ import time
 
 from lab.codec import json_equal,need
 from lab.runtime import Fault,Process,worker_env
-from port import PANEL
+from port import PANEL,documents
 from port.program import panel_check
 from .chart import generate,SIZES
 
@@ -23,6 +23,7 @@ class Instrument(Process):
     previous=None
     active=False
     delivery=None
+    parts=None
 
     def bind(self,state):
         self.journal=state
@@ -37,6 +38,7 @@ class Instrument(Process):
         row=self.row=message["row"]
         self.mode,=message["modes"]
         self.attempt=message["attempt"]
+        self.parts=None
         request=dict(type="witness",attempt=self.attempt,requested=self.mode)
         if self.wave:
             if self.active or self.unconfirmed or self.position>=self.bound:
@@ -44,6 +46,8 @@ class Instrument(Process):
             request.update(session=self.slot(self.position+1),previous=self.previous)
         if row["kind"]=="interaction":
             request["interaction"]=row["params"]["scenario"]
+            if request["interaction"].startswith("private-"):
+                request["documents"] = documents.staged(request["interaction"])["files"]
             if request["interaction"].startswith("download-") and any(self.journal.history.values()):
                 # This dedicated plan contains only one job. After a lost ACK
                 # the browser may already have written the file. Keep the
@@ -86,6 +90,19 @@ class Instrument(Process):
             detail=dict(phase="instrument-received",requested=self.mode,observation=dict(session=item["session"]))
             return dict(type="progress",attempt=self.attempt,detail=detail)
         report=super().receive(remaining)
+        if report["type"]=="document-part":
+            from capture.document_parts import DocumentParts
+            try:
+                need(not self.wave and self.row["params"].get("scenario")=="private-batch" and
+                     report.get("attempt")==self.attempt and set(report)=={"type","attempt","part"},
+                     "Unexpected document part")
+                if self.parts is None:
+                    self.parts=DocumentParts()
+                self.parts.add(report["part"])
+            except (TypeError,KeyError,ValueError) as error:
+                raise Fault("HARNESS_ERROR","invalid-document-part") from error
+            return dict(type="progress",attempt=self.attempt,detail=dict(
+                        phase="document-part",requested=self.mode,documentPart=report["part"]))
         if report["type"]!="observed":
             if report["type"]=="result":
                 raise Fault("HARNESS_ERROR","missing-instrument-receipt")
@@ -94,6 +111,12 @@ class Instrument(Process):
                 report.get("answer"),dict):
             raise Fault("HARNESS_ERROR","instrument-unbound")
         a=report["answer"]
+        if self.parts is not None or "documentParts" in a:
+            try:
+                need(self.parts is not None,"Missing document parts")
+                self.parts.finish(a)
+            except (TypeError,KeyError,ValueError) as error:
+                raise Fault("HARNESS_ERROR","incomplete-document-receipt") from error
         guard=report["guard"]
         if self.wave:
             if (not self.active or not json_equal(guard.get("session"),self.slot(self.position)) or
@@ -200,6 +223,9 @@ def launch(state,target,inputs,*,gpu_launch=None):
          "Invalid instrument series")
     if family=="interface":
         env["SHERLOQ_OBSERVE_UI"]="1"
+        if documents.scenarios():
+            need(state.plan.profile["scenarios"] == documents.scenarios(), "File selection changed")
+            env["SHERLOQ_ORIGINAL_ROOT"] = documents.staged(documents.scenarios()[0])["root"]
         if any(s.startswith("download-") for s in state.plan.profile["scenarios"]):
             need(len(state.plan.profile["scenarios"])==1,"File dispatch requires an isolated scenario")
             env["SHERLOQ_OBSERVE_DOWNLOAD"]="1"

@@ -17,7 +17,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from ci import campaign_assets as assets, photo_setup
 from ci.campaign_guest import BLOCK, MAX_INPUT, reserve
 from ci.campaign_isolation import sandbox
-from ci.campaign_plan import BudgetError, compile_order, settings, identity, materials
+from ci.campaign_plan import BudgetError, compile_order, settings, identity, materials, policy_exclusions
+from ci.campaign_admission import timing_notice
 from ci import campaign_fleet as fleet
 from ci.campaign_resources import meter
 from ci.campaign_slim import public_browser
@@ -62,7 +63,7 @@ def preview(rows,order,tmp,index=None):
         if recipe["suite"]!="private":
             key=pack(recipe)
             if key not in cache:
-                _,obj=compile_order(recipe,tmp/row["slot"])
+                args,obj=compile_order(recipe,tmp/row["slot"])
                 decision=assets.plan(index,recipe["assets"],obj) if index is not None else None
                 bound=dict(recipe,assets=decision.value) if decision else recipe
                 require(len(pack(bound))<=40000)
@@ -70,10 +71,19 @@ def preview(rows,order,tmp,index=None):
                 summary=("steps",len(obj.plans),"tasks",obj.header["total"],
                          "blocked",sum(bool(j.blocked()) for p in obj.plans.values() for j in p.jobs),
                          "inputs",len(data),"plan",obj.header["id"],"program",identity(bound,obj))
+                if notice := timing_notice(args, obj, time.time()):
+                    print("::warning::"+notice)
+                if exclusions := policy_exclusions(obj):
+                    summary += ("sweep exclusions", dict(exclusions))
                 if decision:
+                    estimate = assets.estimate(index, decision.value, reserve(args, obj) * 2**20)
                     summary+=("additional asset bytes",decision.deferred_bytes,
                               "estimated extra staging bytes",assets.extra_space(index,decision.value),
+                              "estimated bytes after base checkout including reserves",estimate,
                               "unavailable assets",len(decision.unavailable))
+                    if estimate > 14_000_000_000:
+                        print("::warning::This plan exceeds a 14 GB disk even before the base checkout. "
+                              "Select a catalogue slice or split the selection before dispatch.")
                     if decision.unavailable:
                         print("::warning::This plan needs unpublished assets. A run cannot proceed.")
                 cache[key]=data,summary
@@ -168,7 +178,7 @@ def selected_plan(selection,order,row,batch,tmp,index):
     selected=selection["recipe"]
     require(selection["row"]==row and selection["batch"]==batch)
     require(selected["browser"]==order["browser"])
-    require("album" not in selected or (row["arch"]!="slim" and order["suite"]=="private"))
+    require(not {"album","documents"}.intersection(selected) or (row["arch"]!="slim" and order["suite"]=="private"))
     args,obj=compile_order(selected,tmp/"preview")
     expected_assets=assets.resolve(index,order["assets"],obj)
     require(selected["assets"]==expected_assets)
@@ -244,6 +254,9 @@ def main():
 if __name__ == "__main__":
     try:
         rc = main()
+    except assets.InsufficientSpace:
+        print("::error::Insufficient disk space for the selected resources and reserve. Split the selection.",flush=True)
+        rc = 1
     except (fleet.RoutingError, BudgetError) as error:
         if os.environ.get("CAMPAIGN_ACTION")=="prepare":
             print("::error::"+str(error),flush=True)

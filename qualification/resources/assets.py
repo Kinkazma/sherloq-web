@@ -125,7 +125,7 @@ def case_key(job):
 # analysis entry point and the HTTP observer. Include their local static
 # imports: scientific.mjs can itself load a product-side hashing module.
 RUNNER_FILES = (
-    "resources/access.mjs",
+    "resources/access.mjs", "port/album.mjs", "port/image-extensions.json",
     *(f"browser/{name}.mjs" for name in (
         "worker", "guardian", "server", "segments", "engine", "inputs", "fixtures",
         "profile", "backend", "lifecycle", "clone-execution")),

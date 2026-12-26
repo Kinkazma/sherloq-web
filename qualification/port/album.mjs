@@ -6,7 +6,9 @@ import {dirname,join,basename,isAbsolute} from 'node:path';
 const check=ok=>{if(!ok)throw Error('Unbound private input');};
 const exact=(obj,keys)=>obj&&Object.keys(obj).sort().join(',')===keys;
 const digest=data=>createHash('sha256').update(data).digest('hex');
-const formats=new Set(['jpg','png','webp','tif','bmp','gif','avif','jp2','heic','jxl']);
+import {readFileSync} from 'node:fs';
+const formats=new Set(JSON.parse(readFileSync(new URL('./image-extensions.json',import.meta.url),'utf8')));
+export const imageExtension=ext=>formats.has(ext);
 
 export async function albumRegistry(path,expected){
   check(isAbsolute(path)&&basename(path)==='album.json'&&await realpath(path)===path);
@@ -29,7 +31,7 @@ export async function albumRegistry(path,expected){
       /^[a-f0-9]{64}$/.test(part.sha256)&&!seen.has(part.sha256));
     seen.add(part.sha256);
     const ext=part.path.split('.').at(-1);
-    check(formats.has(ext)&&part.path===id+'.'+ext);
+    check(imageExtension(ext)&&part.path===id+'.'+ext);
     const file=join(dirname(path),part.path),meta=await lstat(file);
     check(meta.isFile()&&meta.nlink===1&&meta.size>0&&await realpath(file)===file);
     total+=meta.size;

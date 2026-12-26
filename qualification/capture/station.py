@@ -18,7 +18,7 @@ SCHEMA="sherloq.recording/1"
 
 def driver():
     # A new reader on the receiving side never invalidates a field recording.
-    return sha({p:file_sha(ROOT/"capture"/p) for p in ("station.py","selection.py","fragments.py","space.py","tracking.py")})
+    return sha({p:file_sha(ROOT/"capture"/p) for p in ("station.py","selection.py","fragments.py","space.py","tracking.py","document_parts.py")})
 
 
 def declaration(plans):
@@ -143,6 +143,14 @@ class Recorder(PageCoordinator):
         elapsed=watch.elapsed()
         state=self.state
         mode=detail.get("requested")
+        if "documentPart" in detail:
+            need(self.profile.get("schema")=="sherloq.observer/1" and
+                 job.row["params"].get("scenario")=="private-batch" and
+                 detail.get("phase")=="document-part" and mode in job.modes, "Unexpected document part")
+            # These are durable evidence, not sampled UI progress.
+            state.append("pulse",job=job.id,attempt=attempt,phase="document-part",elapsed=elapsed,
+                         requested=mode,progress={"documentPart":detail["documentPart"]})
+            return
         if mode not in job.modes:
             mode=None
         if mode:

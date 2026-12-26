@@ -100,6 +100,33 @@ export async function annotatedStudy(study,images,pdf,comparisons=[]){
  }
  return new Blob([await doc.save()],{type:'application/pdf'});
 }
+// ZIP entries can lack a MIME type. Keep JPEG and PNG bytes intact. For
+// other source formats reuse the small preview already made by the importer.
+// Never silently replace a missing analysis map with a source photograph.
+async function reportRaster(doc,blob,thumbnail,check){
+ const head=new Uint8Array(await blob.slice(0,8).arrayBuffer());
+ check();
+ const jpg=head[0]===255&&head[1]===216&&head[2]===255;
+ const png=head.length===8&&[137,80,78,71,13,10,26,10].every((v,i)=>head[i]===v);
+ if(jpg||png){
+  const bytes=await blob.arrayBuffer();check();
+  return {embedded:await (jpg?doc.embedJpg(bytes):doc.embedPng(bytes))};
+ }
+ if(!thumbnail||thumbnail===blob)throw Error('Missing source preview');
+ const bitmap=await createImageBitmap(thumbnail);
+ let canvas;
+ try{
+  check();
+  canvas=new OffscreenCanvas(bitmap.width,bitmap.height);
+  canvas.getContext('2d').drawImage(bitmap,0,0);
+  const preview=await canvas.convertToBlob({type:'image/png'});check();
+  const bytes=await preview.arrayBuffer();check();
+  return {embedded:await doc.embedPng(bytes),preview:true};
+ }finally{
+  bitmap.close();
+  if(canvas)canvas.width=canvas.height=1;
+ }
+}
 export async function batchReport(model,{language='fr',signal,pdfLibrary}={}){
  const currentImages=currentBatchImages(model),pending=currentImages.some(image=>image.pendingCurrentAttempt),pdf=pdfLibrary??(await batchLibraries()).pdf,doc=await pdf.PDFDocument.create(),font=await doc.embedFont(pdf.StandardFonts.Helvetica),bold=await doc.embedFont(pdf.StandardFonts.HelveticaBold);let page,y;
  const check=()=>signal?.throwIfAborted();
@@ -132,8 +159,13 @@ export async function batchReport(model,{language='fr',signal,pdfLibrary}={}){
   for(const run of image.runs){line(run.title+' : '+run.status+(run.positive?' - éléments signalés':'')+(run.error?' - '+run.error.message:''));if(run.scopeSupport?.mode==='raw-only')line(batchRawInspectionNotice(run.operation,language)??(language==='fr'?'Sortie brute pour inspection ; exclusions scientifiques non prises en charge, aucun vote filtré.':'Raw inspection output; scientific exclusions unsupported, no filtered vote.'));else if(run.scopeSupport?.mode==='derived-evidence')line(language==='fr'?'Exclusions appliquées aux preuves dérivées ; les cartes et masques natifs restent bruts.':'Exclusions applied to derived evidence; native maps and masks remain raw.');else if(run.scopeSupport?.mode==='candidate-domain-exclusions')line(language==='fr'?'Sources et cibles exclues avant les corrélations neuronales ; contexte CNN original conservé. Les sorties projetées respectent les exclusions.':'Sources and targets excluded before neural correlations; original CNN context retained. Projected outputs respect the exclusions.');else if(run.scopeSupport?.mode==='geometry-before-matching')line(language==='fr'?'Forgeryscope : points exclus avant appariement géométrique. Similarités des embeddings et pistes conservées brutes, sans vote filtré.':'Forgeryscope: points excluded before geometric matching. Embedding and lane similarities remain raw and do not cast a filtered vote.');for(const message of proposalExecutionLines(run.scopeSupport,language))line(message);if(run.operation==='m2.rita')line(language==='fr'?'RITA : score de marge non calibré ; le seuil 0,5 reproduit le masque du modèle.':'RITA: uncalibrated margin score; threshold 0.5 reproduces the model mask.');if(run.scopeSupport?.mode==='native-full-frame')line(language==='fr'?'Image entière analysée à la taille native, sans pixel exclu.':'Whole image analyzed at native size, with no excluded pixels.');if(run.threshold!==undefined)line('Seuil '+run.threshold+' | '+run.pixels+' pixels | minimum '+run.minimumPixels);if(run.descriptive)line('Régions descriptives ELA ; interprétation humaine nécessaire.');}
   const finalDisplay=batchImageDisplay(image,model.artifacts);if(finalDisplay){line(batchDisplayCaption(finalDisplay,{language}),{heading:true});if(finalDisplay.kind==='corroboration')line(batchCorroborationLegend(language));}
   if(y<350)addPage();
-  const outputPath=finalDisplay?.path??(!options.scientificFiltering?image.runs.find(r=>r.positive)?.files?.find(p=>p.endsWith('.png')):undefined),blob=(await model.artifacts.get(outputPath))??image.blob;
-  try{const bytes=await blob.arrayBuffer(),embedded=blob.type==='image/jpeg'||/\.jpe?g$/i.test(outputPath??image.name)?await doc.embedJpg(bytes):await doc.embedPng(bytes);const scale=Math.min(510/embedded.width,Math.max(120,y-80)/embedded.height,1),w=embedded.width*scale,h=embedded.height*scale;page.drawImage(embedded,{x:42,y:y-h,width:w,height:h});y-=h+20;}catch{line('Image disponible dans l’archive ZIP.');}
+  const outputPath=finalDisplay?.path??(!options.scientificFiltering?image.runs.find(r=>r.positive)?.files?.find(p=>p.endsWith('.png')):undefined);
+  const blob=outputPath?await model.artifacts.get(outputPath):image.blob;
+  try{
+   const {embedded,preview}=await reportRaster(doc,blob,outputPath?null:image.thumbnail,check);
+   check();
+   if(preview)line(language==='fr'?'Aperçu de la source':'Source preview');
+   const scale=Math.min(510/embedded.width,Math.max(120,y-80)/embedded.height,1),w=embedded.width*scale,h=embedded.height*scale;page.drawImage(embedded,{x:42,y:y-h,width:w,height:h});y-=h+20;}catch{check();line(language==='fr'?'Illustration indisponible dans ce PDF.':'Image unavailable in this PDF.');}
  }
  if(model.comparisons?.length){for(const pair of model.comparisons){check();addPage();line('Comparaisons entre études retenues',{heading:true,size:16});line(pair.kind==='identical-pixels'?'Pixels strictement identiques entre les études sélectionnées.':pair.status==='error'?'Comparaison incomplète : '+pair.message:'Correspondances géométriques entre deux images.');line((pair.images??[]).map(id=>model.images.find(i=>i.id===id)?.name??id).join(' / '));const path=pair.files?.find(p=>p.endsWith('.png'));if(path){const blob=await model.artifacts.get(path);if(blob){const embedded=await doc.embedPng(await blob.arrayBuffer()),scale=Math.min(510/embedded.width,(y-60)/embedded.height);page.drawImage(embedded,{x:42,y:y-embedded.height*scale,width:embedded.width*scale,height:embedded.height*scale});}}}}
  return new Blob([await doc.save()],{type:'application/pdf'});

@@ -14,9 +14,10 @@ from resources.admission import declared
 from resources.assets import Assets, relative_name
 
 MiB = 2**20
+BROWSER_RESERVE = 1536 * MiB
 BASE = ["/qualification/", "/"+restore.WEB+"/", "/web/runtime-sources/",
         "/web/engine-source/docs/", *["/"+p for p in restore.NPM]]
-BATCH_IMPORTS = {"batch-ui","batch-export","batch-resume"}
+BATCH_IMPORTS = {"private-batch","batch-ui","batch-export","batch-resume"}
 
 
 def groups(value):
@@ -41,6 +42,7 @@ def index(root):
     available = {n for n,s in assets.files.items() if not s.get("localOnly")}
     core = assets.local | assets.keys.keys() | restore.selection((1,2)).names
     bases = (restore.WEB, "web/runtime-sources")
+    present = set()
     if (root/".git").exists():
         # A sparse checkout still indexes the whole tree. Avoid fetching blobs.
         raw = subprocess.check_output(["git","ls-files","-z","--",*bases],cwd=root,
@@ -48,9 +50,11 @@ def index(root):
         for path in raw.decode().split("\0"):
             for base in bases:
                 if path.startswith(base+"/"):
-                    core.add(path[len(base)+1:])
+                    present.add(path[len(base)+1:])
     else:
-        core.update(name for name in available-core if any((root/base/name).is_file() for base in bases))
+        present.update(name for name in available-assets.local if any((root/base/name).is_file() for base in bases))
+    assets.core_chunks = (core & available) - present - assets.local
+    core.update(present)
     assets.available = available
     assets.pending = available-core
     assets.features = {f["id"]:f for f in assets.metadata("feature-catalog.json")["features"]}
@@ -60,6 +64,8 @@ def index(root):
 def _interactions(tools,params):
     """Follow the initial panel and any calculation requested by its gesture."""
     scenario = params["scenario"]
+    if scenario == "private-batch":
+        return ("clone-0","clone-4")
     if scenario == "clone-controls":
         # interaction/clones.mjs switches to PatchMatch Zernike before Calculate.
         return ("clone-5",)
@@ -185,6 +191,26 @@ def extra_space(assets,value):
     return staging_bytes(assets.deferred(names))
 
 
+def estimate(assets, value, reserve=0):
+    """Space needed after the base checkout, including the browser allowance.
+
+    Stage() checks the true set again from the files on the runner. This
+    estimate cannot promise that an arbitrary machine has space for its OS,
+    package-manager caches, browser dependencies or the initial checkout.
+    """
+    names = (explicit(assets, value) & assets.pending) | assets.core_chunks
+    return staging_bytes(assets.deferred(names)) + BROWSER_RESERVE + reserve
+
+
+def check_space(root, required_bytes):
+    if shutil.disk_usage(root).free <= required_bytes:
+        raise InsufficientSpace("Insufficient space to stage this selection")
+
+
+class InsufficientSpace(ValueError):
+    """No additional model downloads on a runner below its disk reserve."""
+
+
 def resolve(assets,value,obj):
     resolution = plan(assets,value,obj)
     if resolution.unavailable:
@@ -249,10 +275,11 @@ def stage(root, out, value, fetch=None, reserve=0):
     # Include checkout, Git objects and materialization of multi-part files.
     estimate = staging_bytes(deferred)
     if fetch:
-        require(shutil.disk_usage(root).free > estimate + reserve)
+        check_space(root, estimate + reserve)
         if chunks:
             fetch(BASE+["/"+restore.chunk_name(key) for key in sorted(chunks)])
-        require(shutil.disk_usage(root).free > reserve)
+        pending_assembly = sum(v["bytes"] for v in deferred.values() if len(v["chunks"]) > 1)
+        check_space(root, pending_assembly + reserve)
     for n,(size,digest) in missing.items():
         files[n] = restore.resolve_file(root,n,size,digest,deferred)
     out.mkdir(mode=0o700)
@@ -268,8 +295,12 @@ def stage(root, out, value, fetch=None, reserve=0):
             require(src.stat().st_size == size == entry.size and file_sha(src) == checksum == entry.digest)
             os.link(src,dest)
         else:
+            if fetch:
+                check_space(root, entry.size + reserve)
             with dest.open("xb") as f:
                 restore.assemble(f,entry)
+    if fetch:
+        check_space(root, reserve)
     return len(files),len(shell),len(chunks)
 
 
@@ -286,9 +317,10 @@ def provision(tmp,browser,assets,reserve,slim=False):
                        stderr=subprocess.DEVNULL,check=True)
     def fetch(paths):
         call(["git","sparse-checkout","set","--no-cone","--stdin"],("\n".join(paths)+"\n").encode())
-    require(tmp.stat().st_dev == root.stat().st_dev and shutil.disk_usage(root).free >= 4*1024**3)
+    require(tmp.stat().st_dev == root.stat().st_dev)
+    check_space(root, estimate(index(root), assets, reserve))
     fetch(BASE)
-    stage(root,tmp/"verified",assets,fetch,reserve+1536*MiB)
+    stage(root,tmp/"verified",assets,fetch,reserve+BROWSER_RESERVE)
     call(["npm","ci","--prefix",str(engine),"--ignore-scripts","--no-audit","--no-fund"])
     cli = ["node",str(engine/"node_modules/playwright/cli.js")]
     if browser != "chromium":
@@ -298,7 +330,7 @@ def provision(tmp,browser,assets,reserve,slim=False):
                   "liblzo2-2","libgles2","libwebpmux3","libx264-dev","gsettings-desktop-schemas"])
         call([*cli,"install","chromium","--only-shell"])
     call([*cli,"install",browser]+(["--only-shell"] if slim else []))
-    require(shutil.disk_usage(root).free >= reserve)
+    check_space(root, reserve)
     runtime = dict(SHERLOQ_ASSETS=str(tmp/"verified"),SHERLOQ_PLAYWRIGHT=str(engine/"node_modules/playwright/index.mjs"),
                 PLAYWRIGHT_BROWSERS_PATH=str(browsers))
     if slim:

@@ -8,7 +8,7 @@
   "entry": "src/worker.js",
   "engineLibrary": {
     "entry": "src/index.js",
-    "bundle": "src/engine-library-bundle-9b221a75617c90584281.mjs",
+    "bundle": "src/engine-library-bundle-8c27254eefee86a7143b.mjs",
     "embedded": [
       "src/copy-heap.js",
       "src/native16-transform-preview-layout.js",
@@ -5000,8 +5000,8 @@
     {
       "root": "engine",
       "path": "src/high-precision-original.js",
-      "sha256": "43812af373ced55172cf63a528f3e46ce5f24bb05a6f4050e3a55924f7472b32",
-      "bytes": 6959
+      "sha256": "c4ef183b41eed32c203de579661dcd314ec303cb138db8edc7daab2542069135",
+      "bytes": 7219
     },
     {
       "root": "engine",
@@ -6974,8 +6974,8 @@
     {
       "root": "engine",
       "path": "src/project-native-sdr.js",
-      "sha256": "6ff761c24a8e8a7027de424d9c0082bf6c55a485eeac9a001de0bda1648d5fe6",
-      "bytes": 16190
+      "sha256": "a9bf08b1d4a5b878e3982cef8da013d66a84a1245c969628daa6b1d011251046",
+      "bytes": 16460
     },
     {
       "root": "engine",
@@ -10100,23 +10100,23 @@
   ],
   "artifacts": [
     {
-      "path": "src/worker-bundle-2877e05c32fc1fd14ac6.mjs",
-      "sha256": "2877e05c32fc1fd14ac655d7f67a1b73518a0d83f13c936f87cc8bdd4a47608e",
+      "path": "src/worker-bundle-65c2eace6ca16a073611.mjs",
+      "sha256": "65c2eace6ca16a0736117edde76abb7412a7c5ecc8af986cea1c24451fb0fe86",
       "bytes": 28679
     },
     {
       "path": "src/engine-worker-entry.js",
-      "sha256": "136359cd384bb0d7201db5bc84175e01e656b50efd41fc24d069fda37c01a319",
+      "sha256": "9aa21c375de5a326f583280b6a0dcbfeb91ae07bbb4985a5fe594979abfaa0f3",
       "bytes": 173
     },
     {
-      "path": "src/engine-library-bundle-9b221a75617c90584281.mjs",
-      "sha256": "9b221a75617c9058428105f05c2973f86fbc6685eff4d2099ecfaade692a4a72",
-      "bytes": 12454494
+      "path": "src/engine-library-bundle-8c27254eefee86a7143b.mjs",
+      "sha256": "8c27254eefee86a7143bbd8440d5e0bde8c2ac4180a74fe3c70eceff50937f33",
+      "bytes": 12455172
     },
     {
       "path": "src/engine-library-entry.js",
-      "sha256": "6e1a8dd45a088e46475f94a54b04b6b13fa1f6779e9fc9a7cf99b154df65878c",
+      "sha256": "0c8b02232304569d49abd67d0ac888b3b16242ccb4baa6cb0626ecdf7ad54ffa",
       "bytes": 200
     }
   ],

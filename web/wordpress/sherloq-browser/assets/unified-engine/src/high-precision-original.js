@@ -59,6 +59,8 @@ export async function prepareHighPrecisionOriginal({owner,handoff,budget,sourceF
    const limit=projection,d=pin.source.descriptor;
    let legacy,cleanup;
    const store={byteLength:d.width*d.height*3,get storage(){return legacy?.store.storage;},
+    get chunkBytes(){requireValue(legacy,'The legacy display store is not available.');return legacy.store.chunkBytes;},
+    visit(visitor,options){requireValue(legacy,'The legacy display store is not available.');return legacy.store.visit(visitor,options);},
     readInto(target,offset,hooks){return legacy.store.readInto(target,offset,hooks);},
     async dispose(){if(cleanup){const ack=await cleanup.dispose();if(ack===false||ack===0)throw ack;cleanup=null;}
      if(legacy){await legacy.retire();legacy=null;}}};

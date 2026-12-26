@@ -48,6 +48,8 @@ export async function projectNativeSdr({pin,decodedMetadata,colorContract,admiss
  }
  const owner={
   byteLength,get storage(){return store?.storage??'unallocated';},
+  get chunkBytes(){requireValue(ready&&!closing&&store,'The complete SDR store is not available.');return store.chunkBytes;},
+  visit(visitor,options){requireValue(ready&&!closing&&store,'The complete SDR store is not available.');return store.visit(visitor,options);},
   readInto(target,offset,options){requireValue(ready&&!closing&&store,'The complete SDR store is not available.');return store.readInto(target,offset,options);},
   // A fully flushed image survives a colour-owner close refusal. This
   // private resume only retries retirement; it cannot repeat the projection.

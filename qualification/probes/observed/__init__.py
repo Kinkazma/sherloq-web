@@ -14,7 +14,7 @@ from lab.journal import State
 from lab.plan import Plan,Job,LIMITS,TARGETS,source_signature
 from lab.runtime import Clock,Stop
 from plans import catalog
-from port import prepare,PANEL_HASH
+from port import prepare,PANEL_HASH,documents
 from .driver import launch
 from .chart import SIZES,generate
 
@@ -42,11 +42,11 @@ SCENARIOS={"lesson-2":"lesson","chrome-ui":"chrome-ui","jpeg-method":"secondary"
 
 
 def signature(group,selected):
-    paths=[HERE/n for n in ("__init__.py","driver.py","worker.mjs","download.mjs","activity.mjs")]
+    paths=[HERE/n for n in ("__init__.py","driver.py","worker.mjs","download.mjs","activity.mjs","document-parts.mjs")]
     paths.append(ROOT/"port"/"sources.mjs")
     if group=="interface":
         paths+=[ROOT/"probes/menus/catalog-dinolizer.json",ROOT/"plans/catalog.json"]
-        common={"dispatch","menu-catalog","sampling","panel-view","flow"}
+        common={"dispatch","documents","document-batch","document-verify","menu-catalog","sampling","panel-view","flow"}
         if "batch-resume" in selected:
             common.update(("batch-resume-page","batch-resume-read"))
             paths.append(ROOT/"photos"/"inputs.json")
@@ -82,7 +82,7 @@ def prepare_observation(raw,target,schedule,inventory,*,isolated=False,prior_dow
     if group=="interface":
         need(not any(isinstance(s,str) and s.startswith("download-") for s in selected) or len(selected)==1,
              "Use one isolated download per observer")
-        for name in names(selected,"UI scenarios",SCENARIOS):
+        for name in names(selected,"UI scenarios",{*SCENARIOS,*documents.scenarios()}):
             if name.startswith(("menu-","panel-")):
                 need(any(t["id"]==name.partition("-")[2] for t in inventory["tools"]),
                      "Tool absent from the selected edition")

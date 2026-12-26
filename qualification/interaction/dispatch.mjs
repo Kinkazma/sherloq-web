@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {secondLesson,verifySecondLesson} from './lesson.mjs';
 import {jpegMethod,subimages,verifySecondary} from './secondary.mjs';
 import {chromeUi,verifyChromeUi} from './chrome-ui.mjs';
+import {fallbackFields,mountDocumentBatch} from './document-batch.mjs';
+import {documentScenario,observeDocuments,verifyDocuments} from './documents.mjs';
 import {openUi,verifyOpenUi} from './open-ui.mjs';
 import {settingsUi,verifySettingsUi} from './settings-ui.mjs';
 import {exportsUi,verifyExportsUi,downloads,verifyDownload} from './exports-ui.mjs';
@@ -58,25 +60,29 @@ const choices=new Map([
   ['jpeg-method',[jpegMethod,verifySecondary]],['subimages',[subimages,verifySecondary]]
 ]);
 
-export async function interact(page,scenario,progress=async()=>{},transfer=null){
-  if(!choices.has(scenario)||!/^http:\/\/127\.0\.0\.1:\d+\/lab\/(?:\?sherloqSession=[0-9a-f-]{36})?$/.test(page.url()))
+export async function interact(page,scenario,progress=async()=>{},transfer=null,files=null){
+  const privateFiles=documentScenario(scenario);
+  if(privateFiles!==!!files||!privateFiles&&!choices.has(scenario)||!/^http:\/\/127\.0\.0\.1:\d+\/lab\/(?:\?sherloqSession=[0-9a-f-]{36})?$/.test(page.url()))
     throw Error('Unsupported interaction');
   await progress('mount');
   await page.setViewportSize({width:1440,height:900});
   if(scenario==='batch-resume')await page.evaluate(mountBatchResume);
+  if(scenario==='private-batch')await page.evaluate(mountDocumentBatch,fallbackFields);
   await page.evaluate(async mounted=>{
     if(!mounted)globalThis.labWorkspace=await (await import('./browser/proxy.mjs')).openWorkspace();
     await document.fonts.ready;
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  },scenario==='batch-resume');
+  },scenario==='batch-resume'||scenario==='private-batch');
   await progress('mounted');
   if(!!transfer!==scenario.startsWith('download-'))throw Error('Download host mismatch');
+  if(privateFiles)return observeDocuments(page,scenario,files,progress);
   const answer=await choices.get(scenario)[0](page,progress,{recordOnly:true,transfer});
   // Reaching the end of a script says nothing about the measurements.
   return answer?.status==='passed'?{...answer,status:'finished'}:answer;
 }
 
-export function verify(scenario,answer){
+export function verify(scenario,answer,expectedFiles){
+  if(documentScenario(scenario))return verifyDocuments(scenario,answer,expectedFiles);
   if(!choices.has(scenario)||(scenario!=='lesson-2'&&answer?.scenario!==scenario))return false;
   // Historic readers use "passed" for reaching their terminal step.
   try{return choices.get(scenario)[1](answer?.status==='finished'&&!scenario.startsWith('menu-')&&
@@ -86,5 +92,5 @@ export function verify(scenario,answer){
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   const request=JSON.parse(readFileSync(0,'utf8'));
-  process.stdout.write(JSON.stringify(request.map(({scenario,answer})=>verify(scenario,answer)))+'\n');
+  process.stdout.write(JSON.stringify(request.map(({scenario,answer,expectedFiles})=>verify(scenario,answer,expectedFiles)))+'\n');
 }

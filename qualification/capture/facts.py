@@ -68,6 +68,18 @@ def _observation(row, modes, attempt, event, report, incident):
     returned = {}
     for output in obs.get("results", []):
         name = output.get("fromReceipt", output.get("requested"))
+        witness = output.get("witness") or {}
+        measurement = witness.get("measurement") if isinstance(witness,dict) else None
+        if (isinstance(measurement,dict) and "documentParts" in measurement) or attempt.get("partSeqs"):
+            from .document_parts import DocumentParts
+            _require(isinstance(measurement,dict) and len(obs["results"])==1,"Unbound document result")
+            chunks=DocumentParts(collect=True)
+            for pulse in attempt["pulses"]:
+                if "documentPart" in (pulse.get("progress") or {}):
+                    _require(pulse.get("phase")=="document-part" and pulse.get("requested")==name,
+                             "Unbound document part")
+                    chunks.add(pulse["progress"]["documentPart"])
+            output=dict(output,witness=dict(witness,measurement=chunks.finish(measurement)))
         _require(name in modes and name not in returned, "Unknown or duplicate observation mode")
         mode = modes[name]
         if "fromReceipt" in output:
@@ -217,6 +229,10 @@ def facts(requests, events):
             pulse = {k: event[k] for k in ("seq", "at", "phase", "elapsed", "requested", "progress")
                      if k in event}
             attempt["pulses"].append(pulse)
+            if "documentPart" in (pulse.get("progress") or {}):
+                _require(row["request"].get("params",{}).get("scenario")=="private-batch" and
+                         event["phase"]=="document-part", "Unexpected document part")
+                attempt.setdefault("partSeqs",[]).append(seq)
             name = event.get("requested")
             if event.get("partial") is not None:
                 partial = event["partial"]

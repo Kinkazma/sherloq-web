@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import os
 
+from . import sweeps
 from .calendar import Calendar
 from .controls import photo_control
 from .references import parse_refs, bind_refs
@@ -19,7 +20,7 @@ AXES = ("functional", "scientific", "acceleration", "cleanup", "memory", "perfor
 TARGETS = ("chrome", "chromium", "firefox", "webkit")
 LIMITS = dict(caseSeconds=2400, startupSeconds=75, sessionSeconds=0, reserveSeconds=15,
               contactSeconds=25, stallSeconds=0, attempts=2, jobsPerSession=0,
-              minFreeMiB=512, quarantineAfter=0, stopAfterSeconds=0, maxCases=0)
+              minFreeMiB=512, quarantineAfter=3, stopAfterSeconds=0, maxCases=0)
 CAPABILITIES = ("secure", "isolated", "wasmSIMD", "wasmThreads", "hardwareWebGPU", "shared")
 TIME_METRICS = ("maxBatchMs", "maxFirstPreviewMs", "maxFinalRenderMs")
 FILTERS = {"configurations": "config", "operations": "operation", "sizes": "sizeMP",
@@ -136,7 +137,14 @@ def normalize(raw, target=None):
         need(len(set(seeds)) == len(seeds), "Duplicate seed")
     select = spec.get("select")
     fields(select, (*FILTERS, "samples", "eligibleOnly", "onePerConfig", "batchScenarios", "nativePhotos","nativeAuxiliary",
-                    "families"), "selection")
+                    "families", "publicSweep", "representativeDense"), "selection")
+    if "representativeDense" in select:
+        need(select["representativeDense"] is True and select.get("publicSweep") == "all",
+             "The representative preset requires the full catalogue")
+    if "publicSweep" in select:
+        need(select["publicSweep"] in ("all", *sweeps.PARTS) and
+             set(select) <= {"publicSweep","sizes","tiers","eligibleOnly","onePerConfig","kinds","representativeDense"},
+             "Use publicSweep only for a broad catalogue selection")
     if "nativeAuxiliary" in select:
         auxiliary=select["nativeAuxiliary"]
         allowed={"database":"noise.prnu-default-1mp","median":"various.median-default-1mp"}
@@ -259,6 +267,9 @@ def select_rows(spec, catalog, samples):
                      id=f"batch.resume-{scenario}-1mp", runnable=True, gpu=False, gpuOnly=False)
                 for scenario in select["batchScenarios"]]
     rows = catalog
+    if select.get("representativeDense"):
+        from .experiments import DENSE
+        rows = [row for row in rows if row["config"] not in DENSE]
     for criterion, key in FILTERS.items():
         if criterion not in select:
             continue
@@ -363,6 +374,8 @@ class Job:
         return (self.row["id"],self.row.get("sample"))
 
     def blocked(self):
+        if self.row.get("sweepExclusion"):
+            return "SKIPPED", self.row["sweepExclusion"]
         if not self.row["runnable"] or self.row["config"] == "file.similarity":
             return "SKIPPED", "external-only"
         if not self.modes:
@@ -472,6 +485,8 @@ def compile_plan(raw, target=None, input_path=None, *, source=None, catalog=None
     spec = normalize(raw, target)
     manifest, samples, refs = inputs_index(input_path)
     rows = select_rows(spec, catalog, samples)
+    if spec["select"].get("publicSweep"):
+        rows = sweeps.select(rows, spec)
     if spec.get("gpuLaunch"):
         rows=[dict(row,gpuLaunch=spec["gpuLaunch"]) for row in rows]
     rows = [bind_refs(r, refs, "reference" in spec["requirements"]["axes"]) for r in rows]

@@ -1,3 +1,4 @@
+import "../../runtime-context.js?v=0.36.0";
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
@@ -184741,6 +184742,14 @@ async function projectNativeSdr({
     get storage() {
       return store?.storage ?? "unallocated";
     },
+    get chunkBytes() {
+      requireValue211(ready22 && !closing && store, "The complete SDR store is not available.");
+      return store.chunkBytes;
+    },
+    visit(visitor, options) {
+      requireValue211(ready22 && !closing && store, "The complete SDR store is not available.");
+      return store.visit(visitor, options);
+    },
     readInto(target, offset, options) {
       requireValue211(ready22 && !closing && store, "The complete SDR store is not available.");
       return store.readInto(target, offset, options);
@@ -185290,6 +185299,14 @@ async function prepareHighPrecisionOriginal({ owner: owner2, handoff, budget, so
         byteLength: d.width * d.height * 3,
         get storage() {
           return legacy?.store.storage;
+        },
+        get chunkBytes() {
+          requireValue213(legacy, "The legacy display store is not available.");
+          return legacy.store.chunkBytes;
+        },
+        visit(visitor, options) {
+          requireValue213(legacy, "The legacy display store is not available.");
+          return legacy.store.visit(visitor, options);
         },
         readInto(target, offset, hooks) {
           return legacy.store.readInto(target, offset, hooks);

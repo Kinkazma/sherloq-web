@@ -114,7 +114,7 @@ def digest(rows,ids):
 
 def slim_check(order,materials):
     # The unprivileged runner receives no attachments or private replay data.
-    require("album" not in order and order["browser"]=="chromium" and order["suite"] not in ("custom","private"))
+    require(not {"album","documents"}.intersection(order) and order["browser"]=="chromium" and order["suite"] not in ("custom","private"))
     options=decode(order["options"].encode())
     require(not materials and type(options) is dict)
     require(not {"station","wave","expect-plan","definition"}.intersection(options))

@@ -1,15 +1,19 @@
 """Translate a manual dispatch into the existing recording programme."""
 import contextlib
+from collections import Counter
 import io
 import re
 
 from capture import __main__ as recorder
 from capture.space import Space
 from capture.station import declaration
+from ci.campaign_admission import BudgetError, check_duration, opening_bytes, starts
 from ci.photo_link import require, pack
-from lab.codec import ROOT, decode, sha, load
+from lab.codec import ROOT, decode, encode, sha, load
+from lab import sweeps
 from port import panels
 from port.album import Album
+from port.documents import Documents, ROUTES
 
 BROWSERS = ("chromium", "firefox", "webkit")
 FIELDS = ("suite", "browser", "sampling", "exports", "options", "assets")
@@ -69,65 +73,106 @@ def parse(order):
     return args, extra.get("definition")
 
 
-class BudgetError(ValueError):
-    """The recorder cannot admit a first step within the requested budget."""
+def policy_exclusions(obj):
+    return Counter(job.row["sweepExclusion"] for plan in obj.plans.values()
+                   for job in plan.jobs if "sweepExclusion" in job.row)
 
 
 def minimum_budget(obj):
-    """Reserve both mandatory files and the recorder's own initial admission margin."""
+    """Lower bound for the first eligible step, not a budget for its result."""
     guard = Space(obj.root, stages=len(obj.steps))
-    header = pack(dict(plan=obj.header,campaign="0"*32))
-    return len(header)+len(pack(declaration(obj.plans)))+2+guard.trailer+guard.admission
+    campaign = "0"*32
+    header = encode(dict(plan=obj.header,campaign=campaign))
+    initial = min((opening_bytes(obj,key,plan,campaign) for key,plan,_ in starts(obj)),default=0)
+    return len(header)+len(encode(declaration(obj.plans)))+2+initial+guard.trailer+guard.admission
 
 
 def compile_order(order, root):
     album = Album(order["album"]) if "album" in order else None
-    args, custom = parse({k:v for k,v in order.items() if k!="album"})
+    docs = Documents(order["suite"], order["documents"]) if "documents" in order else None
+    require((order["suite"] in ROUTES) == bool(docs) and not (album and docs))
+    args, custom = parse({k:v for k,v in order.items() if k not in ("album","documents")})
+    if docs:
+        require(order["sampling"] == order["exports"] == "inherit" and
+                decode(order["options"].encode()).keys() <=
+                {"max-jobs","max-seconds","max-space-mib","max-bytes","min-free-mib",
+                 "expect-plan","not-before","until","window","timezone","wait","gpu-launch"})
+        custom = docs.definition()
     if album:
         require(order["suite"]=="custom" and type(custom) is dict and custom.get("schema")=="sherloq.suite/1")
         require(len(custom["steps"])==1 and custom["steps"][0].get("useInputs") is True)
         profile=custom["steps"][0]["profile"]
-        require(type(profile) is dict and set(profile["select"])=={"nativePhotos"})
+        require(type(profile) is dict and type(profile.get("select")) is dict)
+        selection = profile["select"]
+        require(set(selection) == {"nativePhotos"} or
+                (set(selection) == {"nativePhotos", "eligibleOnly"} and selection["eligibleOnly"] is True))
         profile["select"]["samples"]=list(album.items)
     name = order["suite"]
     replay = None
     source = "inline"
+    base_slice = name in ("page-full-base","field-full-base")
     if name.startswith("profile-"):
         require(custom is None)
         label = name.removeprefix("profile-")
+        parent, _, suffix = label.rpartition("-")
+        sliced = parent in ("coverage","night") and suffix in sweeps.PARTS
+        if sliced:
+            label = parent
         file = ROOT/"profiles"/(label+".json")
         require(file.is_file() and file.resolve() == file)
-        use = "nativePhotos" in load(file)["select"]
+        profile = load(file)
+        use = "nativePhotos" in profile["select"]
+        if sliced:
+            require(profile["select"].get("publicSweep") == "all")
+            profile["select"]["publicSweep"] = suffix
+            if "overrides" in profile:
+                profile["overrides"] = {k:v for k,v in profile["overrides"].items() if sweeps.part(k) == suffix}
         custom = dict(schema="sherloq.suite/1",name="profile",
-                      steps=[dict(id="run",profile=label,useInputs=use)])
+                      steps=[dict(id="run",profile=profile if sliced else label,useInputs=use)])
     elif name == "custom":
         require(type(custom) is dict and custom.get("schema") in {
             "sherloq.suite/1","sherloq.observers/1","sherloq.recording-program/1",recorder.selection.SCHEMA})
         if custom["schema"] == recorder.selection.SCHEMA:
             replay, source, custom = custom, "targeted", None
-    else:
+    elif not docs:
         require(custom is None)
-        source = ROOT/"suites"/(name+".json")
+        source = ROOT/"suites"/((name.removesuffix("-base") if base_slice else name)+".json")
         require(source.is_file() and source.resolve() == source)
     with contextlib.redirect_stderr(io.StringIO()):
         try:
             opts = recorder.arguments(["run",str(source),"--out",str(root),*args])
         except SystemExit as exc:
             raise ValueError("Invalid campaign options") from exc
-    with album.bind() if album else contextlib.nullcontext():
+    opts.without_catalogue = base_slice
+    private = album or docs
+    with private.bind() if private else contextlib.nullcontext():
         obj = recorder.program(opts,replay=replay,definition=custom)
     if album:
         require(len(obj.plans)==1)
         obj.private_album=album
+    if docs:
+        require(list(obj.plans) == ["files"])
+        jobs = obj.plans["files"].jobs
+        require([j.row["params"]["scenario"] for j in jobs] == docs.scenarios and
+                not any(j.blocked() for j in jobs))
+        obj.private_documents = docs
+        if order["suite"] == "file-open":
+            # The private order binds the suffix for every numbered scenario.
+            obj.plans["files"].failure_scopes = {
+                "ui.private-" + key: ("file-open", spec["ext"]) for key, spec in docs.files.items()
+            }
     require(all(p.profile["target"] == order["browser"] for p in obj.plans.values()))
     cap = opts.max_bytes or (opts.max_space_mib and opts.max_space_mib*2**20)
     if cap is not None and cap < (minimum := minimum_budget(obj)):
         raise BudgetError(f"Recording budget must allow at least {minimum} bytes to start")
+    check_duration(opts, obj)
     return opts,obj
 
 
 def materials(obj):
     # No path or filename comes from the network. Bind only the scheduled inputs.
+    if docs := getattr(obj,"private_documents",None):
+        return docs.items
     album=getattr(obj,"private_album",None)
     if album:
         plan,=obj.plans.values()

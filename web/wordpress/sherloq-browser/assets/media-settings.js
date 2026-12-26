@@ -62,4 +62,10 @@ export function loupeKey(event){return !event.defaultPrevented&&!event.repeat&&!
 export function loupeMinimumZoom(settings,fit,enhanced=false){return enhanced?Math.min(3600,Math.max(2,Math.round(fit*100)+1)):settings.unlock?2:Math.min(3600,Math.max(2,fit*100));}
 export function loupeScale(settings,fit,enhanced=false){return Math.min(3600,Math.max(loupeMinimumZoom(settings,fit,enhanced),settings.zoom))/100;}
 export function resolveChroma(preference,original){return preference==='source'?(['420','422','444'].includes(original)?original:'422'):preference;}
-export const imageAccept='image/*,.jpg,.jpeg,.png,.tif,.tiff,.jp2,.j2k,.jpx,.avif,.webp,.heic,.heif,.bmp,.gif,.jxl,.psd,.ico,.ppm,.pgm,.pnm,.tga,.dng,.cr2,.cr3,.nef,.arw,.orf,.rw2';
+export const imageAccept='image/*,.arw,.avif,.bmp,.cr2,.cr3,.dib,.dng,.exr,.farbfeld,.ff,.gif,.heic,.heif,.ico,.j2c,.j2k,.jp2,.jpc,.jpe,.jpeg,.jpf,.jpg,.jpx,.jxl,.nef,.orf,.pam,.pbm,.pcx,.pef,.pgm,.png,.pnm,.ppm,.psd,.qoi,.raf,.rw2,.targa,.tga,.tif,.tiff,.webp';
+const imageSuffixes=new Set(imageAccept.split(',').filter(value=>value.startsWith('.')));
+export function isImportImage(name){
+ if(typeof name!=='string')return false;
+ const dot=name.lastIndexOf('.');
+ return dot>=0&&imageSuffixes.has(name.slice(dot).toLowerCase());
+}

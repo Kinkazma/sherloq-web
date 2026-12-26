@@ -8,6 +8,7 @@ import {isAbsolute, relative, dirname, resolve, extname, delimiter, sep} from 'n
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
 import {localFragments,respond} from './segments.mjs';
+import {imageExtension} from '../port/album.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const prefix = '/wp-content/plugins/sherloq-browser/assets/';
@@ -126,7 +127,7 @@ async function inputManifest(filename) {
     const check = (v,photo) => {
       const format = legal(v?.path) ? extname(v.path).toLowerCase() : '';
       if (!/^[a-f0-9]{64}$/.test(v?.sha256) || (photo ?
-          !mime[format]?.startsWith('image/') || format==='.svg' :
+          !imageExtension(format.slice(1)) :
           !['.json','.bin','.model','.h5','.hdf5','.npz'].includes(format)))
         throw Error('Invalid input format, path or digest');
     };
@@ -192,6 +193,10 @@ export async function serve(paths, inputs, {nestedWorkerCookie=false,stage=null,
         await find([corpus.root],part.path);
       if(generation!==active){bytes?.fill(0);throw Error('Expired input session');}
       if (!file?.size) throw Error('Missing input or link outside manifest directory');
+      // Only a checked, opaque sample URL can serve an extra image codec.
+      // Keep the product asset MIME allowlist unchanged.
+      const suffix=extname(part.path).toLowerCase().slice(1);
+      if(!file.type&&imageExtension(suffix))file.type='image/x-'+suffix;
       const path = '/samples/'+randomBytes(18).toString('hex');
       samples.set(path,file);
       return {path,ext:extname(part.path).toLowerCase(),sha256:part.sha256};

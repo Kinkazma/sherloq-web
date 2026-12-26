@@ -293,20 +293,39 @@ class State:
         else:
             raise Invalid("Unknown journal event")
 
+    def _failure_scope(self, job):
+        # A private opening has a different numbered scenario for each file.
+        # Group only openings of the same format, never unrelated UI panels.
+        config = job.row["config"]
+        return getattr(self.plan, "failure_scopes", {}).get(config, config)
+
     def _record_failure(self, key, report):
-        config = self.jobs[key].row["config"]
+        job = self.jobs[key]
+        config = self._failure_scope(job)
         status = report["status"]
-        if status not in {"CRASHED", "TIMEOUT", "FAILED_FUNCTIONAL", "FAILED_CLEANUP", "HARNESS_ERROR"}:
+        if status == "RECORDED":
+            # Delivery succeeds even when the browser explicitly reports a failure.
+            # Receipt references have already been resolved. Never infer failures
+            # from a missing score, an unknown backend, or an unsupported mode.
+            failed = [(m.get("requested"), m.get("error"), m.get("cleanupError"))
+                      for m in report["observation"]["results"]
+                      if (m.get("functional") == "failed" and m.get("error")) or m.get("cleanupError")]
+            if not failed:
+                self.recent.pop(config, None)
+                return
+            group = (status, sha(failed), job.modes)
+        elif status in {"CRASHED", "TIMEOUT", "FAILED_FUNCTIONAL", "FAILED_CLEANUP", "HARNESS_ERROR"}:
+            error = report.get("error") or {}
+            group = (status, error.get("stage"), error.get("code"), job.modes)
+        else:
             self.recent.pop(config, None)
             return
-        error = report.get("error", {})
-        group = (status, error.get("stage"), error.get("code"), self.jobs[key].modes)
         last, count = self.recent.get(config, (None, 0))
         self.recent[config] = (group, count + 1 if group == last else 1)
 
     def quarantined(self, job):
         cutoff = self.plan.profile["limits"]["quarantineAfter"]
-        group, count = self.recent.get(job.row["config"], ((), 0))
+        group, count = self.recent.get(self._failure_scope(job), ((), 0))
         return cutoff and count >= cutoff and group[-1] == job.modes
 
     def start(self, job):

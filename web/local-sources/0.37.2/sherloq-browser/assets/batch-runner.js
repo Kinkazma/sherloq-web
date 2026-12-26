@@ -81,8 +81,22 @@ export function batchCompositeOptions(computeProfile,evidence,hints){
   throw Object.assign(Error('Crédit du lot indisponible pour Composite.'),{code:'MEMORY_LIMIT'});
  return {computeProfile,memoryBudgetBytes,resourceHints:plan.hints};
 }
-export function batchModelBudget(operation,profile,hints){
+// A batch pass grants one envelope. The M2 client deducts live reservations,
+// retained buffers, heap capacity and presentation headroom on every opening.
+// A fallback estimate is a starting point, not a second fixed worker ceiling.
+export function batchModelCredits(operation,profile,hints){
  const plan=resolveComputeProfile(profile,hints);
+ const limit=hints?.workerLimitBytes;
+ if(limit!=null&&(!Number.isSafeInteger(limit)||limit<=0))throw RangeError('Invalid worker allowance');
+ const memoryBudgetBytes=Math.min(passAllowance(operation,plan),limit??Infinity);
+ const grant=plan.memoryBudgetSource==='unknown-memory-fallback'
+  ?memoryBudgetBytes:Math.min(memoryBudgetBytes,plan.memoryBudgetBytes);
+ return {memoryBudgetBytes,m2MemoryBudgetBytes:workerAllowance(plan,grant)};
+}
+export function batchModelBudget(operation,profile,hints){
+ return passAllowance(operation,resolveComputeProfile(profile,hints));
+}
+function passAllowance(operation,plan){
  if(plan.workingSet?.form==='phone')return workerAllowance(plan,passBudget);
  if(operation!=='ai.generation.spai')return passBudget;
  return Math.min(passBudget+spaiAggregatorBytes,Math.max(passBudget,plan.memoryBudgetBytes));
@@ -100,7 +114,7 @@ import {createCompositeClient} from './composite-client.js?v=0.37.2';
 import {batchTask,batchRecipeView,recipeKey,imageScore,studyScores,catalogRecipe,batchCatalog,batchPairSelection,restoredBatchPair,assertBatchScientificScope,batchScopeSupport,isBatchWholeOriginal,isBatchDino} from './batch-catalog.js?v=0.37.2';
 import {serializeEngineError,createCooperator} from './unified-engine/src/errors.js';
 import {evidenceContext,cloneEvidence,mapEvidence,regionEvidence,compactEvidence} from './batch-evidence.js?v=0.37.2';
-import {nextFrame,safeName} from './batch-import.js?v=0.37.2';
+import {IMPORT_LIMITS,isCameraRaw,nextFrame,safeName} from './batch-import.js?v=0.37.2';
 import {detectedRectangles} from './sparse-controls.js?v=0.37.2';
 import {neuralDisplays} from './neural-clone-ui.js?v=0.37.2';
 import {rectangleComplement,offsetPolygons,rectanglePolygon} from './batch-scope-geometry.js?v=0.37.2';
@@ -137,9 +151,30 @@ export async function batchComparisonScope(left,right,{width,height,offset=left.
  const encoded=new TextEncoder().encode(JSON.stringify([scope.version,sourceSha256,width,height,offset,scope.sources,regions,polygons]));scope.fingerprint=[...new Uint8Array(await crypto.subtle.digest('SHA-256',encoded))].map(x=>x.toString(16).padStart(2,'0')).join('');
  assertBatchScientificScope({name:left.name+' / '+right.name,width,height,preparation:scope});return scope;
 }
+async function paintSurface(client,descriptor,ctx,offset,signal){
+ const {width,height}=descriptor,cooperate=createCooperator();
+ const band=ctx.createImageData(width,Math.min(height,32)),out=band.data;
+ for(let y=0;y<height;y+=32){
+  check(signal);
+  const rows=Math.min(32,height-y);
+  const pixels=await client.readWindow(descriptor,{x:0,y,width,height:rows});
+  check(signal);
+  if(pixels.width!==width||pixels.height!==rows||pixels.data.length<3*width*rows)
+   throw Error('Incomplete batch display band.');
+  for(let i=0,j=0;i<width*rows*3;i+=3,j+=4){
+   out[j]=pixels.data[i];out[j+1]=pixels.data[i+1];out[j+2]=pixels.data[i+2];out[j+3]=255;
+  }
+  ctx.putImageData(band,0,offset+y,0,0,width,rows);
+  await cooperate();check(signal);
+ }
+}
 export async function displayBlob(client,descriptor,signal){
- const canvas=new OffscreenCanvas(descriptor.width,descriptor.height),ctx=canvas.getContext('2d'),cooperate=createCooperator();
- try{for(let y=0;y<descriptor.height;y+=32){check(signal);const rows=Math.min(32,descriptor.height-y),pixels=await client.readWindow(descriptor,{x:0,y,width:descriptor.width,height:rows});check(signal);const rgba=ctx.createImageData(pixels.width,pixels.height);for(let i=0;i<pixels.width*pixels.height;i++){rgba.data[i*4]=pixels.data[i*3];rgba.data[i*4+1]=pixels.data[i*3+1];rgba.data[i*4+2]=pixels.data[i*3+2];rgba.data[i*4+3]=255;}ctx.putImageData(rgba,0,y);await cooperate();check(signal);}const output=await canvas.convertToBlob({type:'image/png'});check(signal);return output;}finally{canvas.width=canvas.height=1;}
+ const canvas=new OffscreenCanvas(descriptor.width,descriptor.height);
+ try{
+  await paintSurface(client,descriptor,canvas.getContext('2d'),0,signal);
+  const output=await canvas.convertToBlob({type:'image/png'});
+  check(signal);return output;
+ }finally{canvas.width=canvas.height=1;}
 }
 export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},toolFactory=createToolClient,truforFactory=createTruForWorkspaceClient,automaticFactory=createAutomaticClient,scientificFiltering=true,corroborationRenderer=renderBatchCorroboration,evidenceFactory=evidenceContext,evidenceSaver=saveBatchRunEvidence,evidenceRestorer=restoreBatchRunEvidence}={}){
  void readBatchEdition();
@@ -156,7 +191,8 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
   const candidate=isTruForWebGPU(operation)?operation:undefined;
   if(tool&&toolOperation!==candidate)await retireTool(tool);
   if(!tool){
-   const options={engineFactory:batchEngine,batchModelReuse:true,computeProfile:profile(),memoryBudgetBytes:batchModelBudget(operation,profile()),m2MemoryBudgetBytes:2*1024**3,onProgress:e=>event({phase:'kernel',detail:e}),onInvalidated:()=>{toolSourceBlob=toolMedianBlob=null;}};
+   const computeProfile=profile();
+   const options={engineFactory:batchEngine,batchModelReuse:true,computeProfile,...batchModelCredits(operation,computeProfile),onProgress:e=>event({phase:'kernel',detail:e}),onInvalidated:()=>{toolSourceBlob=toolMedianBlob=null;}};
    tool=await (candidate?truforFactory(candidate,options):toolFactory(options));
    toolOperation=candidate;
   }
@@ -338,17 +374,37 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
   for(const image of images){const distinct=[...new Set(image.occurrences.filter(o=>ids.has(o.studyId)).map(o=>o.studyId))];if(distinct.length>1)model.comparisons.push({kind:'identical-pixels',images:[image.id,image.id],studies:distinct,hash:image.hash});}
   for(let a=0;a<images.length;a++)for(let b=a+1;b<images.length;b++){const left=new Set(images[a].occurrences.filter(o=>ids.has(o.studyId)).map(o=>o.studyId)),right=new Set(images[b].occurrences.filter(o=>ids.has(o.studyId)).map(o=>o.studyId));if([...left].some(x=>[...right].some(y=>x!==y)))pairs.push([images[a],images[b]]);}
   for(const [index,[left,right]]of pairs.entries()){
-   check(signal);try{await originalBatchTaskDomain(left,'tampering.copyMove.sparse');await originalBatchTaskDomain(right,'tampering.copyMove.sparse');}catch(error){model.comparisons.push({images:[left.id,right.id],status:'error',message:error.message,error:serializeEngineError(error,'SOURCE_SCOPE_UNSUPPORTED')});continue;}const resumeKey=batchResumeKey({sources:[left,right].map(image=>[image.hash,image.sourceSha256,image.width,image.height,image.preparation?.fingerprint??null]),engine:model.engine,policy:'scientific-comparison/1'}),retained=previous.find(pair=>pair.status==='done'&&pair.resumeKey===resumeKey&&(pair.files??[]).every(path=>model.artifacts.has(path)));if(retained){model.comparisons.push({...retained,reused:true});event({phase:'comparison',completed:index+1,total:pairs.length,reused:true});continue;}event({phase:'comparison',completed:index,total:pairs.length});let a,b;const c=new OffscreenCanvas(Math.max(left.width,right.width),left.height+right.height+32),ctx=c.getContext('2d');
-   if(c.width*c.height>100000000){model.comparisons.push({images:[left.id,right.id],status:'error',message:'Paire supérieure à 100 MP ; aucune réduction.'});continue;}
+   check(signal);try{await originalBatchTaskDomain(left,'tampering.copyMove.sparse');await originalBatchTaskDomain(right,'tampering.copyMove.sparse');}catch(error){model.comparisons.push({images:[left.id,right.id],status:'error',message:error.message,error:serializeEngineError(error,'SOURCE_SCOPE_UNSUPPORTED')});continue;}const resumeKey=batchResumeKey({sources:[left,right].map(image=>[image.hash,image.sourceSha256,image.width,image.height,image.preparation?.fingerprint??null]),engine:model.engine,policy:'scientific-comparison/1'}),retained=previous.find(pair=>pair.status==='done'&&pair.resumeKey===resumeKey&&(pair.files??[]).every(path=>model.artifacts.has(path)));if(retained){model.comparisons.push({...retained,reused:true});event({phase:'comparison',completed:index+1,total:pairs.length,reused:true});continue;}event({phase:'comparison',completed:index,total:pairs.length});const width=Math.max(left.width,right.width),height=left.height+right.height+32;let c;
+   if(width*height>IMPORT_LIMITS.pixels){model.comparisons.push({images:[left.id,right.id],status:'error',message:`Paire supérieure à ${IMPORT_LIMITS.pixels/1e6} MP. Aucune réduction.`});continue;}
    try{
-    const client=await getTool(),bitmap=async image=>{try{return await createImageBitmap(image.blob);}catch(error){check(signal);const source=await client.load({id:image.id,blob:image.blob});return createImageBitmap(await displayBlob(client,source.surface,signal));}};
-    a=await bitmap(left);b=await bitmap(right);check(signal);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(a,0,0);ctx.drawImage(b,0,left.height+32);const blob=await c.convertToBlob({type:'image/png'});await client.load({id:'cross-'+crypto.randomUUID(),blob});
+    c=new OffscreenCanvas(width,height);
+    const ctx=c.getContext('2d'),client=await getTool();
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,width,height);
+    // Release each decoded side before requesting the other one.
+    async function draw(image,y){
+     check(signal);let bitmap;
+     try{
+      if(!isCameraRaw(image.blob.name)){
+       try{bitmap=await createImageBitmap(image.blob);}catch{check(signal);}
+      }
+      if(!bitmap){
+       const source=await client.load({id:image.id,blob:image.blob});
+       if(source.surface.width!==image.width||source.surface.height!==image.height)
+        throw Error('Batch comparison pixel grid mismatch.');
+       await paintSurface(client,source.surface,ctx,y,signal);return;
+      }
+      check(signal);
+      if(bitmap.width!==image.width||bitmap.height!==image.height)throw Error('Batch comparison pixel grid mismatch.');
+      ctx.drawImage(bitmap,0,y);
+     }finally{bitmap?.close();}
+    }
+    await draw(left,0);await draw(right,left.height+32);check(signal);const blob=await c.convertToBlob({type:'image/png'});await client.load({id:'cross-'+crypto.randomUUID(),blob});
    const recipe=catalogRecipe(batchCatalog.find(r=>r.params.algorithm==='SIFT + G2NN + RANSAC').id);recipe.params.autoRadius=false;recipe.params.independent=false;recipe.params.compare=true;recipe.params.radius=Math.hypot(c.width,c.height);recipe.params.regions=[polygon({x0:0,y0:0,x1:left.width,y1:left.height}),polygon({x0:0,y0:left.height+32,x1:right.width,y1:left.height+32+right.height})];
     let preparation;if(scientificFiltering){preparation=await batchComparisonScope(left,right,{width:c.width,height:c.height,offset:left.height+32,sourceSha256:client.source.sha256});recipe.params.excluded=preparation.excluded;}
     const view=batchRecipeView(recipe);check(signal);const output=await client.run({id:'cross-run-'+crypto.randomUUID(),imageId:client.source.id,operation:'tampering.copyMove.sparse',params:recipe.params,view,backend:recipe.backend??defaultBackend(recipe.operation,recipe.params)},{file:blob});
     const found=await cloneEvidence(output,{...recipe,kind:'clones'},client,{width:c.width,height:c.height,preparation},context,signal);let evidenceFailure,evidenceFailed=false;
     try{if(found.entries.length){const path='comparaisons/'+index;await put(model.artifacts,path+'.json',await client.export('json'));await put(model.artifacts,path+'.png',await client.export('png',output.surface));model.comparisons.push({kind:'geometric-matches',images:[left.id,right.id],offset:[0,left.height+32],entries:compactEvidence(found.entries),files:[path+'.json',path+'.png'],params:recipe.params,view:structuredClone(view),preparation:preparation?compactEvidence(preparation):undefined,status:'done',resumeKey});}else model.comparisons.push({kind:'geometric-matches',images:[left.id,right.id],entries:[],files:[],params:recipe.params,view:structuredClone(view),preparation:preparation?compactEvidence(preparation):undefined,status:'done',resumeKey});}catch(error){evidenceFailed=true;evidenceFailure=error;throw error;}finally{await retireEvidence([found],evidenceFailure,evidenceFailed);}
-   }catch(error){check(signal);model.comparisons.push({images:[left.id,right.id],status:'error',message:error.message});}finally{a?.close();b?.close();c.width=c.height=1;}
+   }catch(error){check(signal);model.comparisons.push({images:[left.id,right.id],status:'error',message:error.message});}finally{if(c)c.width=c.height=1;}
   }
  }
  return {canResume,get running(){return !!controller||!!pairController;},cancel(){controller?.abort(Object.assign(Error('Traitement arrêté'),{code:'CANCELLED'}));pairController?.abort(Object.assign(Error('Préparation arrêtée'),{code:'CANCELLED'}));tool?.cancel();void automatic?.pause();},
@@ -369,7 +425,7 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
    if(scoped)for(const image of selected)assertBatchScientificScope(image);
    const [deployment,batchReceipt]=await Promise.all([fetch(new URL('./integrated-config.json?v=0.37.2',import.meta.url)).then(response=>{if(!response.ok)throw Error('Configuration du moteur indisponible.');return response.json();}),readBatchEdition()]);check(signal);
    const batchManifest=currentBatchManifest(batchReceipt);
-   const engine={...(batchManifest?{dependencyManifest:batchManifest}:{}),version:deployment.engineVersion,commit:deployment.engineCommit,increment:deployment.runtimeSourceIncrementSha256,...(deployment.scientificRegionsRuntimeIncrementSha256?{scientificRegionsIncrement:deployment.scientificRegionsRuntimeIncrementSha256}:{}),batch:scientificFiltering?'0.3.0-preparation.1':'0.2.0',memoryBudgetBytes:batchModelBudget(null,profile()),m2MemoryBudgetBytes:2*1024**3,...(unique.some(r=>r.operation==='ai.generation.spai')?{spaiMemoryBudgetBytes:batchModelBudget('ai.generation.spai',profile())}:{})},externalInputs={};
+   const engine={...(batchManifest?{dependencyManifest:batchManifest}:{}),version:deployment.engineVersion,commit:deployment.engineCommit,increment:deployment.runtimeSourceIncrementSha256,...(deployment.scientificRegionsRuntimeIncrementSha256?{scientificRegionsIncrement:deployment.scientificRegionsRuntimeIncrementSha256}:{}),batch:scientificFiltering?'0.3.0-preparation.1':'0.2.0',...batchModelCredits(null,profile()),...(unique.some(r=>r.operation==='ai.generation.spai')?{spaiMemoryBudgetBytes:batchModelBudget('ai.generation.spai',profile())}:{})},externalInputs={};
    if(deployment.scientificRegionsRuntimeIncrementSha256!==undefined&&!/^[a-f0-9]{64}$/.test(deployment.scientificRegionsRuntimeIncrementSha256))throw Object.assign(Error('Empreinte de l’incrément scientifique invalide.'),{code:'BATCH_ENGINE_IDENTITY_INVALID'});
    for(const key of ['median','reference','database'])if(options[key])externalInputs[key]=options[key] instanceof Blob?{sha256:await batchBlobSha256(options[key],{signal})}:compactEvidence(options[key]);
    const runtimePins=Object.fromEntries(Object.entries(deployment).filter(([key,value])=>/Sha256$/.test(key)&&typeof value==='string'&&/^[a-f0-9]{64}$/.test(value))),configuration=configurationFor(selected,unique,options,externalInputs,runtimePins);

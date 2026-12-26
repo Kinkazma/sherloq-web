@@ -26,6 +26,14 @@ The recorder uses the same [argument parser](capture/__main__.py) as local runs.
 
 Use UTC for `not-before` and `until`, for example `2027-01-15T12:00:00Z`. The planner accepts the equivalent `+00:00` suffix. A recording budget has to cover the opening records and room for closure.
 
+### Split a large selection
+
+A comparison repeats the same selection on each machine. To vary a sample, assign a different `slot` to each program and check the resulting task lists. For a panel tour, divide `menu-tool` or `parameter-tool` across programs. Each program needs enough space for its own dependencies, the browser, the working set and the journal.
+
+For a smaller alternative to `field-full` or `page-full`, run `field-full-base` or `page-full-base` for the stages outside the catalogue. For the catalogue itself, use `profile-coverage-core`, `profile-coverage-clones`, `profile-coverage-localization`, `profile-coverage-maps` and `profile-coverage-models`. For the shorter night selection, replace `coverage` with `night` in these five names. The split covers the default requests in independent sessions. It cannot measure what a single session retains between stages.
+
+The broad selections record exclusions for missing SelfDM assets, D2PRL above 1 MP or an input side above 448, and automatic presets that invoke D2PRL above 1 MP. Check the exclusions and missing inputs before interpreting the task count. A specific request can still select a large calculation.
+
 ### DinoLizer
 
 Choose `science-dinolizer` to run DinoLizer and DinoLizer Mini on the same pair of registered controls. A private selection can replace the controls. Both variants use WebGPU in automatic mode. A custom profile can request WebGPU explicitly. Mini also requires `shader-f16`. CPU-only jobs cannot run these models. GPU availability depends on the browser and the machine. A Linux memory preset cannot supply a hardware adapter.
@@ -88,6 +96,21 @@ Select the inputs and model families for each run. A job count limit restricts t
 
 Keep the original paths and the recipe on the operator’s machine. Check the assignment of every file to each machine before approving the order locally. A repeated suite inherits the selected inputs. A change of suite requires a new explicit selection if the previous selection was explicit. A copy made from decoded pixels strips file metadata and changes the encoding. Choose original bytes for compression or metadata analysis. This also sends any embedded metadata to the runner. Both modes disclose the image to the runner. A transparent pixel may still carry RGB values. A private selection supplies no ground truth. Tasks that require registered auxiliary data still use their original catalogues.
 
+### Open original files and test PDF batches
+
+Choose `private` for the workflow and set the suite in the private order. Both suites below use standard VMs. Keep paths, names and file digests out of the workflow form. Original files include any metadata and other content in the file, including the rest of each PDF.
+
+* `file-open` opens each [supported image](port/image-extensions.json) through the application's file picker. It checks the original bytes, decoded dimensions and canvas visibility. Lossy and lossless files keep their original encoding. A RAW extension does not guarantee support for every camera.
+* `file-batch` opens any combination of the [same image types](port/image-extensions.json) and whole PDFs in Batch Processing. It preserves the original files. For an image embedded in a PDF, SHERLOQ can keep the JPEG stream or decode the pixels to PNG. The receipt counts both paths. Text and vector drawings do not count as embedded images. Some documents yield no eligible images.
+
+Batch runs SIFT and ORB on eligible images with automatic backend selection. Images that need human review stay unselected. When one document fails to decode, the receipt identifies it by position. The recorder continues with the remaining eligible images if it can still account for every input. The batch keeps its failure status and the results of completed runs.
+
+For either suite the launcher supplies `documents` as an ordered array of triples. Each triple contains the base64 SHA-256 digest, byte count and lowercase extension without a dot. The order and original files travel over the authenticated private channel. The batch pilot leaves ambiguous images for review. The receipt binds the lot to the ordered inputs, counts occurrences before deduplication and reports the display interval for each eligible result. A reported backend alone cannot establish that the GPU performed the calculation. For a tool profile that needs native dimensions, use the digest and dimensions from the corresponding opening receipt.
+
+For an analysis on a private original, the recorder checks the input digest and native dimensions. Older receipts may show `automatic-full-original` when the recorder supplied the full image through a compatibility reader. This label does not certify human review. A successful import does not establish that a particular tool can process the image.
+
+Both file suites accept time windows such as `{"window":["22:00-06:00"],"timezone":"Europe/Paris","wait":true}`. The preview checks the first reservation. Allow extra time for setup. A window or budget limits which tasks can start. It does not predict when a calculation will finish.
+
 An order can carry up to 512 private inputs totalling 200 MiB. The encoded program must fit in 40,000 bytes. Plan smaller runs if the selected assets exceed the available disk space. Time windows and recording budgets control admission. Hosted runner limits still apply.
 
-The jobs return compressed journal fragments to the receiver as the campaign progresses. The workflow uploads no result images or journal artifacts. The receiver acknowledges the final digest after saving the journal. An interrupted transfer may leave a partial journal. Recovery distinguishes an incomplete prefix from a complete journal and reports whether a receipt confirms the prefix. Exit code 3 indicates a partial recording, 1 an interruption and 0 a closed recording. Review individual task outcomes and backend choices separately.
+The jobs return compressed journal fragments to the receiver as the campaign progresses. The workflow uploads no result images or journal artifacts. The receiver acknowledges the final digest after saving the journal. An interrupted transfer may leave a partial journal. Recovery distinguishes an incomplete prefix from a complete journal and reports whether a receipt confirms the prefix. Exit code 3 indicates a partial recording, 1 an interruption and 0 a closed recording. A `RECORDED` event means that a task returned a report. Check each mode for missing or partial outputs, parameter mismatches, read errors, fallback and cleanup errors before counting completed calculations.

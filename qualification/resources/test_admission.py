@@ -21,7 +21,7 @@ from resources.assets import RUNNER_FILES, runner_digest, scratch, Assets, locat
 
 class AnalysisDependencies(unittest.TestCase):
     def test_digest_binds_static_imports_and_observer(self):
-        pending={"resources/access.mjs","browser/worker.mjs","browser/engine.mjs"}
+        pending={"port/image-extensions.json","resources/access.mjs","browser/worker.mjs","browser/engine.mjs"}
         visited={}
         imports=re.compile(r"""(?m)^\s*(?:import|export)\s+(?:[^;'"]*?\s+from\s*)?['"](\.[^'"]+\.mjs)['"]""")
         while pending:
@@ -169,7 +169,7 @@ class AdmissionTests(unittest.TestCase):
         result = audit(assets, self.trace, self.plan.jobs, 'chromium')
         self.assertEqual(result['exitCode'], 0)
         self.assertEqual(result['byState'], {'verified': 1346})
-        self.assertEqual(result['verifiedBytes'], 91542205)
+        self.assertEqual(result['verifiedBytes'], 91546504)
         self.assertEqual(result['origins'], {'manifest': 1153, 'outside-manifest': 193})
         self.assertEqual(result['entries'], [])
 
@@ -180,14 +180,14 @@ class AdmissionTests(unittest.TestCase):
             self.skipTest('Only the observed subset was restored')
         from plans.catalog import cases
         smoke = declared(assets, [j.row for j in self.plan.jobs])[2]
-        self.assertEqual(smoke['manifestBytes'], 558648854)
+        self.assertEqual(smoke['manifestBytes'], 558650062)
         self.assertEqual(len(smoke['missingManifestEntries']), 0)
         self.assertEqual(len(smoke['unlistedManifestEntries']), 0)
         batch = compile_plan(read_profile('batch'), source='test')
         scenario = declared(assets, [j.row for j in batch.jobs])[2]
         self.assertEqual(scenario['features'], ['core', 'file.digest', 'file.hex'])
         all_cases = declared(assets, [r for r in cases() if r['runnable']])[2]
-        self.assertEqual(all_cases['manifestBytes'], 12204892175)
+        self.assertEqual(all_cases['manifestBytes'], 12204893383)
         self.assertEqual(all_cases['unmatched'], [])
         self.assertEqual(sorted(all_cases['standalone']), ['m2.trufor-mini2p', 'm2.trufor-v3'])
 

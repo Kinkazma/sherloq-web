@@ -10,22 +10,37 @@ import {serializeEngineError} from './unified-engine/src/errors.js';
 import {validateBatchImageExport} from './batch-image-export.js?v=0.37.2';
 import {validateBatchDisplayPreferences} from './batch-result-display.js?v=0.37.2';
 const MiB=1024**2;
-export const IMPORT_LIMITS={fileBytes:256*MiB,expandedBytes:1024*MiB,entries:2000,pixels:100000000};
-const imagePattern=/\.(?:png|jpe?g|webp|avif|gif|bmp|tiff?|heic|heif|jp2|j2k|jxl|psd)$/i;
+export const IMPORT_LIMITS={fileBytes:256*MiB,expandedBytes:1024*MiB,entries:2000,pixels:150000000};
+import {isImportImage} from './media-settings.js?v=0.37.2';
+import {isCameraRaw} from './unified-engine/src/media-format.js';
+export {isCameraRaw};
+// ZIP readers return nameless Blobs. The RAW decoder needs the true suffix,
+// including for TIFF-based RAWs that also have a browser-readable preview.
+function namedSource(blob,name){
+ if(!isImportImage(name)||blob.name===name||!(blob instanceof Blob))return blob;
+ return new File([blob],safeName(name),{type:blob.type,lastModified:0});
+}
+function archiveImage(blob,record){
+ const path=record.archivePath;
+ const name=isImportImage(path)?path.split('/').pop():
+  record.archiveSourceConversion?null:record.name;
+ return namedSource(blob,name);
+}
 let libraries;
 export async function batchLibraries(){
  return libraries??=Promise.all([import('./pdf-native-library.js?v=0.37.2'),import('./batch-vendor/pdf-lib.js'),import('./batch-vendor/jszip.js')]).then(([pdfjs,pdf])=>{pdfjs.GlobalWorkerOptions.workerSrc=new URL('./batch-vendor/pdf.worker.mjs',import.meta.url).href;return {pdfjs,pdf,JSZip:globalThis.JSZip};});
 }
 const check=signal=>signal?.throwIfAborted();
 export const nextFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
-export const safeName=name=>{const value=String(name).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/[. ]+$/,'').slice(0,140)||'document';return /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(value)?'_'+value:value;};
+export const safeName=name=>{const clean=String(name).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/[. ]+$/,''),suffix=clean.match(/\.[a-z0-9]{1,12}$/i)?.[0]??'';
+ const value=(clean.length>140?clean.slice(0,140-suffix.length)+suffix:clean)||'document';return /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(value)?'_'+value:value;};
 function batchPixelIdentity(blob,{signal}={}){
  return pixelIdentity(blob,{signal,batch:true});
 }
 async function nativeIdentity(blob,signal,batch){
- const {createToolClient}=await import('./tool-client.js?v=0.37.2'),client=await createToolClient({memoryBudgetBytes:4*1024**3}),cancel=()=>client.cancel();signal?.addEventListener('abort',cancel,{once:true});
+ const {createToolClient}=await import('./tool-client.js?v=0.37.2'),client=await createToolClient(),cancel=()=>client.cancel();signal?.addEventListener('abort',cancel,{once:true});
  try{
-  check(signal);const source=await client.load({id:'batch-decode-'+crypto.randomUUID(),blob}),surface=source.surface,{width,height}=surface;if(width*height>IMPORT_LIMITS.pixels)throw Error('Image supérieure à 100 MP : aucune réduction automatique.');
+  check(signal);const source=await client.load({id:'batch-decode-'+crypto.randomUUID(),blob}),surface=source.surface,{width,height}=surface;if(width*height>IMPORT_LIMITS.pixels)throw Error(`Image supérieure à ${IMPORT_LIMITS.pixels/1e6} MP : aucune réduction automatique.`);
   const {createSHA256}=await import('./unified-engine/vendor/hash-wasm/hashes.js'),hash=await createSHA256();hash.init();hash.update(new TextEncoder().encode(width+'x'+height+' rgba8\n'));
   {let mark=batch?performance.now():0,bands=0;let scratch;
   for(let y=0;y<height;y+=32){check(signal);const rows=Math.min(32,height-y),frame=await client.readWindow(surface,{x:0,y,width,height:rows}),size=width*rows*4,
@@ -40,9 +55,10 @@ async function nativeIdentity(blob,signal,batch){
  }finally{signal?.removeEventListener('abort',cancel);await client.dispose();}
 }
 export async function pixelIdentity(blob,{signal,batch=false}={}){
- check(signal);let bitmap;try{bitmap=await createImageBitmap(blob);}catch(error){check(signal);return nativeIdentity(blob,signal,batch);}
+ check(signal);if(isCameraRaw(blob.name))return nativeIdentity(blob,signal,batch);
+ let bitmap;try{bitmap=await createImageBitmap(blob);}catch(error){check(signal);return nativeIdentity(blob,signal,batch);}
  try{
-  const {width,height}=bitmap;let hasAlpha=false,hasSemiAlpha=false;if(width*height>IMPORT_LIMITS.pixels)throw Error('Image supérieure à 100 MP : aucune réduction automatique.');
+  const {width,height}=bitmap;let hasAlpha=false,hasSemiAlpha=false;if(width*height>IMPORT_LIMITS.pixels)throw Error(`Image supérieure à ${IMPORT_LIMITS.pixels/1e6} MP : aucune réduction automatique.`);
   const canvas=new OffscreenCanvas(width,Math.min(height,64)),ctx=canvas.getContext('2d',{willReadFrequently:true});
   const {createSHA256}=await import('./unified-engine/vendor/hash-wasm/hashes.js');const hash=await createSHA256();hash.init();hash.update(new TextEncoder().encode(width+'x'+height+' rgba8\n'));
   {let mark=batch?performance.now():0,bands=0;
@@ -64,8 +80,8 @@ function ascii85(bytes){
  for(const c of text){if(c==='z'&&!group.length){out.push(0,0,0,0);continue;}const digit=c.charCodeAt(0)-33;if(digit<0||digit>84)throw Error('ASCII85 invalide');group.push(digit);if(group.length===5)flush(false);}if(group.length>1)flush(true);return Uint8Array.from(out);
 }
 function pdfPixels(image){
+ const {width,height,data,kind}=image;if(width*height>IMPORT_LIMITS.pixels)throw Error(`Image PDF supérieure à ${IMPORT_LIMITS.pixels/1e6} MP.`);
  if(image.bitmap){const c=new OffscreenCanvas(image.width,image.height);c.getContext('2d').drawImage(image.bitmap,0,0);return c;}
- const {width,height,data,kind}=image;if(width*height>IMPORT_LIMITS.pixels)throw Error('Image PDF supérieure à 100 MP.');
  const c=new OffscreenCanvas(width,height),ctx=c.getContext('2d'),out=ctx.createImageData(width,height);
  if(kind===3)out.data.set(data);
  else if(kind===2){for(let i=0;i<width*height;i++){out.data[i*4]=data[i*3];out.data[i*4+1]=data[i*3+1];out.data[i*4+2]=data[i*3+2];out.data[i*4+3]=255;}}
@@ -131,7 +147,7 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   const signature=JSON.stringify(value),prior=importedBatchContexts.find(context=>JSON.stringify(contextValue(context))===signature);if(prior)return prior.id;
   const id='import-'+crypto.randomUUID(),parent=importedBatchContexts.find(context=>context.id===archiveContextId);importedBatchContexts.push({id,sourceArchive:parent?.sourceArchive,...value});return id;
  }
- function admit(bytes){total+=bytes;if(total>limits.expandedBytes)throw Error('Le lot dépasse 1 Gio de fichiers décompressés. Fractionnez le lot.');}
+ function admit(bytes){if(bytes>limits.expandedBytes-total)throw Error('Le lot dépasse 1 Gio de fichiers décompressés. Fractionnez le lot.');total+=bytes;}
  async function addImage(blob,occurrence,{name,encoding='original',identity,sourceRegions,sourcePreparation}={},signal){
   check(signal);const info=identity??await identify(blob,{signal});check(signal);const domainKey=sourceRegions?info.hash+':source-regions:'+sourceRegions.fingerprint:info.hash;let image=byHash.get(domainKey);
   if(!image){if(images.length>=limits.entries||retainedBytes+blob.size+info.thumbnail.size>limits.expandedBytes)throw Error('Trop d’images extraites pour ce lot. Fractionnez les documents.');image={id:'image-'+info.hash.slice(0,24)+(sourceRegions?'-scope-'+sourceRegions.fingerprint.slice(0,12):''),hash:info.hash,name:safeName(name??'image.png'),blob,thumbnail:info.thumbnail,width:info.width,height:info.height,encoding,...(info.hasAlpha!==undefined?{hasAlpha:info.hasAlpha,hasSemiAlpha:info.hasSemiAlpha}:{}),selected:true,family:'unknown',occurrences:[],runs:[],state:'ready'};if(sourceRegions){image.originalSourceRegions=structuredClone(sourceRegions);image.sourceSha256=sourceRegions.sourceSha256;image.preparation=sourcePreparation??await originalBatchScientificScope(image);image.selected=image.preparation.status==='ready';}check(signal);retainedBytes+=blob.size+info.thumbnail.size;byHash.set(domainKey,image);images.push(image);}
@@ -353,7 +369,7 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   finally{if(!pdfDocuments.has(study.id)){pdfDocuments.delete(study.id);await parser?.destroy();}}
  }
  async function importFile(file,name=file.name,signal){
-  check(signal);if(++filesCount>limits.entries)throw Error('Maximum : 2 000 fichiers.');if(file.size>limits.fileBytes&&!/\.zip$/i.test(name))throw Error('Fichier supérieur à 256 Mio : '+name);
+  check(signal);if(filesCount>=limits.entries)throw Error('Maximum : 2 000 fichiers.');if(file.size>limits.fileBytes&&!/\.zip$/i.test(name))throw Error('Fichier supérieur à 256 Mio : '+name);
   if(/\.zip$/i.test(name)){
    const {JSZip}=await libraryLoader();const stored=await readBatchZip(file,{maximumEntries:limits.entries});if(!stored&&file.size>limits.fileBytes)throw Error('ZIP compressé supérieur à 256 Mio. Les archives SHERLOQ sont lues par morceaux.');const zip=stored??await JSZip.loadAsync(file,{checkCRC32:false,createFolders:false});
    const entries=Object.values(zip.files).filter(x=>!x.dir&&!x.name.startsWith('__MACOSX/')&&!x.name.split('/').some(p=>p.startsWith('.')));
@@ -364,9 +380,10 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
    if(manifest){
     if(manifest.imageExportSettings)try{imageExportSettings=validateBatchImageExport(manifest.imageExportSettings);}catch{}
     if(!Array.isArray(manifest.studies)||!Array.isArray(manifest.images)||manifest.studies.length>limits.entries||manifest.images.length>limits.entries)throw Error('Inventaire de reprise invalide.');
+    filesCount++;
     const importedContextId=restoreContext(manifest,name),remap=new Map(),owners=batchArtifactOwners(manifest);
-    for(const old of manifest.studies??[]){const entry=zip.file(old.archivePath);if(!entry)continue;const blob=await entry.async('blob');admit(blob.size);const study={id:'study-'+crypto.randomUUID(),name:safeName(old.name),kind:old.kind,blob,manualMarked:!!old.retained,errors:Array.isArray(old.errors)?structuredClone(old.errors):[],restored:true,...(old.pageText?{pageText:old.pageText}:{})};studies.push(study);remap.set(old.id,study.id);}
-    for(const archived of manifest.images??[]){const entry=zip.file(archived.archivePath);if(!entry)continue;const blob=await entry.async('blob');admit(blob.size);const prepared=await archivedSourceRegions(archived,blob,signal),old=prepared?migratedSourceAttempt(archived,prepared):archived;
+    for(const old of manifest.studies??[]){const entry=zip.file(old.archivePath);if(!entry)continue;const bytes=await entry.async('blob'),blob=old.kind==='image'?archiveImage(bytes,old):bytes;admit(blob.size);const study={id:'study-'+crypto.randomUUID(),name:safeName(old.name),kind:old.kind,blob,manualMarked:!!old.retained,errors:Array.isArray(old.errors)?structuredClone(old.errors):[],restored:true,...(old.pageText?{pageText:old.pageText}:{})};studies.push(study);remap.set(old.id,study.id);}
+    for(const archived of manifest.images??[]){const entry=zip.file(archived.archivePath);if(!entry)continue;const blob=archiveImage(await entry.async('blob'),archived);admit(blob.size);const prepared=await archivedSourceRegions(archived,blob,signal),old=prepared?migratedSourceAttempt(archived,prepared):archived;
      let measured=prepared?.identity,placements=0,binding=prepared;
      for(const occurrence of old.occurrences??[]){
       if(!remap.has(occurrence.studyId))continue;
@@ -392,9 +409,9 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
     await restoreArchivedComparisons(manifest,zip,signal,remap,importedContextId);if(Array.isArray(manifest.errors)&&manifest.errors.length<=limits.entries)errors.push(...structuredClone(manifest.errors));return;
    }
    if(expanded+total>limits.expandedBytes)throw Error('Archive dépassant la limite de 1 Gio décompressé.');
-   for(const entry of entries){check(signal);if(/\.pdf$/i.test(entry.name)||imagePattern.test(entry.name))await importFile(await entry.async('blob'),entry.name.split('/').pop(),signal);}
-  }else if(/\.pdf$/i.test(name)){admit(file.size);await extractPdf(file,name,signal);}
-  else if(imagePattern.test(name)){admit(file.size);const study={id:'study-'+crypto.randomUUID(),name:safeName(name),kind:'image',blob:file,manualMarked:/^(?:A_VERIFIER|\[?SUSPECT|★)/i.test(name),errors:[]};studies.push(study);try{await addImage(file,{studyId:study.id,page:null},{name},signal);}catch(error){
+   for(const entry of entries){check(signal);if(/\.pdf$/i.test(entry.name)||isImportImage(entry.name))await importFile(await entry.async('blob'),entry.name.split('/').pop(),signal);}
+  }else if(/\.pdf$/i.test(name)){admit(file.size);filesCount++;await extractPdf(file,name,signal);}
+  else if(isImportImage(name)){file=namedSource(file,name);admit(file.size);filesCount++;const study={id:'study-'+crypto.randomUUID(),name:safeName(name),kind:'image',blob:file,manualMarked:/^(?:A_VERIFIER|\[?SUSPECT|★)/i.test(name),errors:[]};studies.push(study);try{await addImage(file,{studyId:study.id,page:null},{name},signal);}catch(error){
    if(signal?.aborted&&!images.some(image=>image.occurrences.some(o=>o.studyId===study.id))){
     const index=studies.indexOf(study);
     if(index>=0){studies.splice(index,1);total-=file.size;filesCount--;}
@@ -403,5 +420,5 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   }}
   else throw Error('Format non pris en charge : '+name);
  }
- const model={studies,images,errors,artifacts,archivedComparisons,importedBatchContexts,getPdfDocument(studyId){return pdfDocuments.get(studyId)?.document;},async releasePdfDocuments(){const entries=[...pdfDocuments.values()];pdfDocuments.clear();await Promise.all(entries.map(entry=>entry.parser.destroy()));},async importSource(input,signal){check(signal);if(filesCount>=limits.entries||input.file?.size>limits.fileBytes)throw Error('The original source exceeds batch admission limits.');const sourceRegions=await verifyOriginalBatchSource(input,{signal,...(sourceByteIdentity?{identifyBytes:sourceByteIdentity}:{})}),info=await identify(input.file,{signal});check(signal);if(info.width!==sourceRegions.width||info.height!==sourceRegions.height)throw Error('The original source pixel grid does not match its regions.');const name=safeName(input.file.name??'original.png'),study={id:'study-'+crypto.randomUUID(),name,kind:'image',blob:input.file,manualMarked:false,errors:[]};admit(input.file.size);const image=await addImage(input.file,{studyId:study.id,page:null},{name,identity:info,sourceRegions},signal);studies.push(study);filesCount++;return image;},get imageExportSettings(){return imageExportSettings;},set imageExportSettings(value){imageExportSettings=validateBatchImageExport(value);},async import(files,signal){for(const file of files){try{await importFile(file,file.name,signal);}catch(error){check(signal);errors.push({name:file.name,message:error.message});}}return {studies,images,errors};},async clear(){await model.releasePdfDocuments();studies.length=images.length=errors.length=archivedComparisons.length=importedBatchContexts.length=0;globalContextRestored=false;for(const key of [...contextFields,'mixedImportedContexts','comparisons'])delete model[key];byHash.clear();total=filesCount=retainedBytes=0;return artifacts.clear();}};return model;
+ const model={studies,images,errors,artifacts,archivedComparisons,importedBatchContexts,getPdfDocument(studyId){return pdfDocuments.get(studyId)?.document;},async releasePdfDocuments(){const entries=[...pdfDocuments.values()];pdfDocuments.clear();await Promise.all(entries.map(entry=>entry.parser.destroy()));},async importSource(input,signal){check(signal);if(filesCount>=limits.entries||input.file?.size>limits.fileBytes)throw Error('The original source exceeds batch admission limits.');const sourceRegions=await verifyOriginalBatchSource(input,{signal,...(sourceByteIdentity?{identifyBytes:sourceByteIdentity}:{})}),info=await identify(input.file,{signal});check(signal);if(info.width!==sourceRegions.width||info.height!==sourceRegions.height)throw Error('The original source pixel grid does not match its regions.');const name=safeName(input.file.name??'original.png'),study={id:'study-'+crypto.randomUUID(),name,kind:'image',blob:input.file,manualMarked:false,errors:[]};admit(input.file.size);let image;try{image=await addImage(input.file,{studyId:study.id,page:null},{name,identity:info,sourceRegions},signal);}catch(error){total-=input.file.size;throw error;}studies.push(study);filesCount++;return image;},get imageExportSettings(){return imageExportSettings;},set imageExportSettings(value){imageExportSettings=validateBatchImageExport(value);},async import(files,signal){for(const file of files){try{await importFile(file,file.name,signal);}catch(error){check(signal);errors.push({name:file.name,message:error.message});}}return {studies,images,errors};},async clear(){await model.releasePdfDocuments();studies.length=images.length=errors.length=archivedComparisons.length=importedBatchContexts.length=0;globalContextRestored=false;for(const key of [...contextFields,'mixedImportedContexts','comparisons'])delete model[key];byHash.clear();total=filesCount=retainedBytes=0;return artifacts.clear();}};return model;
 }

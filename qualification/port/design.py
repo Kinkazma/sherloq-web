@@ -52,6 +52,10 @@ def _profile(step):
 
 def configure(raw,args):
     raw=deepcopy(raw)
+    if getattr(args, "without_catalogue", False):
+        need(args.dense == "separate" and json_equal(raw,load(ROOT/"suites/page-full.json")),
+             "The base slice requires the standard page-full suite without a dense override")
+        raw["steps"] = [s for s in raw["steps"] if s["id"] != "catalogue"]
     if args.dense=="representative":
         need(args.sampling=="sample" and json_equal(raw,load(ROOT/"suites/page-full.json")),
              "The representative preset requires the standard page-full suite with --sampling sample")
@@ -59,7 +63,7 @@ def configure(raw,args):
         select=step["profile"]=_profile(step)
         configs={r["config"] for r in catalog.cases()}
         need(set(DENSE)<=configs,"Incomplete clone catalogue")
-        select["select"]["configurations"]=sorted(configs-set(DENSE))
+        select["select"]["representativeDense"]=True
         # The compound preset still needs its own copy fixture. A rotating
         # catalogue row might otherwise pick an intact or repeated pattern.
         profile=dict(schema="sherloq.profile/1",name="dense-screen",target="chromium",

@@ -1,5 +1,6 @@
 """Ephemeral photo manifests for a single authenticated campaign."""
 from base64 import b64decode, b64encode
+import json
 from contextlib import contextmanager
 from contextvars import ContextVar
 from hashlib import sha256
@@ -8,7 +9,7 @@ from pathlib import Path
 from lab.codec import encode, file_sha, need, sha
 
 ACTIVE = ContextVar("campaign_album", default=None)
-EXTENSIONS = {"jpg", "png", "webp", "tif", "bmp", "gif", "avif", "jp2", "heic", "jxl"}
+EXTENSIONS = frozenset(json.loads(Path(__file__).with_name("image-extensions.json").read_text()))
 MAX_BYTES = 200 * 1024**2
 
 
@@ -66,7 +67,9 @@ class Album:
         for sample in self.document["samples"]:
             source = inputs[sample["id"]]
             target = Path(folder)/sample["files"][0]["path"]
-            need(source.parent==folder and source.resolve()==source and not target.exists(), "Invalid staged photo")
+            need(source.parent==folder and source.resolve()==source and source.is_file() and
+                 source.stat().st_nlink==1 and source.stat().st_size==self.items[sample["id"]]["size"] and
+                 not target.exists() and not target.is_symlink(), "Invalid staged photo")
             source.rename(target)
             target.chmod(0o400)
 

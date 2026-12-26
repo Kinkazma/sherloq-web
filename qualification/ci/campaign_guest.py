@@ -90,6 +90,8 @@ def execute(args,obj,folder,write,send,*,public=False):
     class Streaming(obj.coordinator):
         def _progress(self,job,attempt,watch,detail,current):
             super()._progress(job,attempt,watch,detail,current)
+            if "documentPart" in detail:
+                journal.notify({"session":True})
             check_dependency(detail)
 
         def _clock_sample(self,watch,elapsed):
@@ -129,7 +131,7 @@ def main():
         folder = Path(home)
         source = Pipe()
         order = source.read()
-        require(not public or "album" not in order)
+        require(not public or not {"album","documents"}.intersection(order))
         args,obj = compile_order(order,folder/"work")
         if public:
             from ci.campaign_fleet import slim_check
@@ -137,14 +139,18 @@ def main():
         emit(dict(kind="plan",id=identity(order,obj),cpus=len(os.sched_getaffinity(0))))
         inputs = receive_inputs(source,materials(obj),folder)
         album=getattr(obj,"private_album",None)
+        docs = getattr(obj,"private_documents",None)
         if album:
             album.install(folder,inputs)
-        else:
+        elif not docs:
             attach(inputs)
         threading.Thread(target=on_owner_exit,daemon=True).start()
         def send(data):
             sys.stdout.buffer.write(data)
             sys.stdout.buffer.flush()
+        if docs:
+            with docs.bind(folder,inputs):
+                return execute(args,obj,folder,emit,send)
         if album:
             with album.bind(folder):
                 return execute(args,obj,folder,emit,send)

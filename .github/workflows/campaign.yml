@@ -10,7 +10,7 @@ on:
         default: plan
         required: true
       suite:
-        description: Name from qualification/suites, or custom for an inline definition
+        description: Suite name or custom. For original images or whole PDFs, use the private launcher. Keep filenames out of this form.
         type: string
         required: true
         default: field-sample
@@ -97,7 +97,7 @@ jobs:
           sparse-checkout: |
             /qualification/
             /web/wordpress/sherloq-browser/assets/dependency-config.json
-            /web/wordpress/sherloq-browser/assets/dependency-manifest-85da292b38085060317f73d0d1a794d976180c560ce47dfe3efa0ba7c7a7d3ea.json
+            /web/wordpress/sherloq-browser/assets/dependency-manifest-6a4d10c5c02230a1f293cbadef8877a0775094149186498b2fb7b458274797f1.json
             /web/wordpress/sherloq-browser/assets/feature-catalog.json
           persist-credentials: false
           fetch-depth: 1
@@ -130,7 +130,7 @@ jobs:
           sparse-checkout: |
             /qualification/
             /web/wordpress/sherloq-browser/assets/dependency-config.json
-            /web/wordpress/sherloq-browser/assets/dependency-manifest-85da292b38085060317f73d0d1a794d976180c560ce47dfe3efa0ba7c7a7d3ea.json
+            /web/wordpress/sherloq-browser/assets/dependency-manifest-6a4d10c5c02230a1f293cbadef8877a0775094149186498b2fb7b458274797f1.json
             /web/wordpress/sherloq-browser/assets/feature-catalog.json
           persist-credentials: false
           fetch-depth: 1

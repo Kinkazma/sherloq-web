@@ -4,10 +4,10 @@ import {batchCatalog, catalogRecipe, batchTask, batchRecipeView, recipeKey} from
 import {createBatchRunner} from '../sherloq-browser/assets/batch-runner.js';
 import {SSG_DEFAULTS, changeCloneAlgorithm} from '../sherloq-browser/assets/clone-methods.js';
 import {sparseViewDefaults} from '../sherloq-browser/assets/sparse-controls.js';
-import toolDefaults from '../sherloq-browser/assets/tool-defaults.js';
+import {withManifest} from './edition-fixture.mjs';
 
 const recipe = algorithm => catalogRecipe(batchCatalog.find(item => item.params.algorithm === algorithm).id);
-const expectedView = {low: 15, high: 100000, minimum: 4, circles: false, lines: false, points: false, areas: true, textExclusions: false};
+const expectedView = {low: 15, high: 100000, minimum: 4, circles: false, lines: false, points: false, areas: true, textExclusions: false, traceOverlap: 0, maxBiomeArea: 100, circleScale: 100, clipLinesToCircles: false, biomeMethod: 'paired-local'};
 
 test('new batch clone recipes use separation seven and displayed length fifteen, preserving the four witnesses', () => {
   for (const entry of batchCatalog.filter(item => item.id.startsWith('clone-') && item.params.algorithm !== 'SSG')) {
@@ -20,8 +20,8 @@ test('new batch clone recipes use separation seven and displayed length fifteen,
   }
   assert.equal(catalogRecipe('clone-2').params.minimum, 7);
   assert.equal(catalogRecipe('clone-2').view.low, 15);
-  assert.equal(sparseViewDefaults().low, 0); assert.equal(sparseViewDefaults().minimum, 4);
-  const individual = structuredClone(toolDefaults['tampering.copyMove.sparse'].params);
+  assert.equal(sparseViewDefaults().low, 10); assert.equal(sparseViewDefaults().minimum, 4);
+  const individual = {algorithm:'PatchMatch Zernike',minimum:5};
   individual.algorithm = 'SIFT + G2NN + RANSAC'; changeCloneAlgorithm(individual, 'PatchMatch Zernike');
   assert.equal(individual.minimum, 10);
 });
@@ -72,14 +72,14 @@ function fixture(algorithm = 'SIFT + G2NN + RANSAC') {
   };
   const runner = createBatchRunner({scientificFiltering: false, toolFactory: async options => {
     assert.equal(options.computeProfile, 'maximum'); assert.equal(options.memoryBudgetBytes, 4 * 1024 ** 3);
-    assert.equal(options.m2MemoryBudgetBytes, 2 * 1024 ** 3); assert.equal(options.maxWorkers, undefined); return tool;
+    assert.equal(options.m2MemoryBudgetBytes, options.memoryBudgetBytes); assert.equal(options.maxWorkers, undefined); return tool;
   }});
   return {image, model, artifacts, calls, runner, recipe: recipe(algorithm)};
 }
 
 async function deployment(fn) {
   const prior = globalThis.fetch;
-  globalThis.fetch = async () => ({ok: true, json: async () => ({engineVersion: 'fixture', engineCommit: 'pinned', runtimeSourceIncrementSha256: 'pinned'})});
+  globalThis.fetch = withManifest(async () => ({ok: true, json: async () => ({engineVersion: 'fixture', engineCommit: 'pinned', runtimeSourceIncrementSha256: 'pinned'})}));
   try {return await fn();} finally {globalThis.fetch = prior;}
 }
 

@@ -1,3 +1,4 @@
+import * as imageMedia from './media-settings.js?v=45c48d9746b088fe6ead';
 import {fillDinoEvaluation,dinoLabel} from './dinolizer-evaluation.js';
 import {interfaceTextScale} from './interface-text-size.js?v=0.35';
 import {readCanonicalPlotPoints} from './plot-display-point-owner.js?v=0.33.2';
@@ -457,8 +458,8 @@ export function createToolWorkspace({document=globalThis.document,language,getCl
    const clipLines=button('',()=>{if(locked)return;v.clipLinesToCircles=!v.clipLinesToCircles;syncSparseView();const field='view.clipLinesToCircles',policy=parameterPreviewPolicy(id,field,settings[id]),event={reason:'toggle',kind:'click',continuous:false,usedPreview:false};interactiveEvent('begin',field,policy,event);interactiveEvent('commit',field,policy,event);});clipLines.id='sparse-view-clipLinesToCircles';clipLines.dataset.sparseView='clipLinesToCircles';clipLines.dataset.sparseLabel='clipLinesToCircles';clipLines.setAttribute('aria-pressed',String(v.clipLinesToCircles));group.append(circleSize,clipLines);
    const displayActions=node('div',null,{className:'sparse-filter-actions'});displayActions.append(stop,reset);group.append(displayActions);sparseFilters.append(group);syncSparseView();
   }
-  if(id==='comparison.image')inputFile('Image de référence','reference',{accept:'image/*'});
-  if(id==='noise.prnu'){inputFile('Base PRNU (.h5)','database',{accept:'.h5,.hdf5'});inputFile('Ou images d’apprentissage du même capteur','training',{multiple:true,accept:'image/*'});const c=node('input',null,{placeholder:'Nom du capteur',value:extras.camera||'Camera'});c.onchange=()=>{extras.camera=c.value;onSettings();};attachments.append(c);attachments.append(node('p','L’image examinée ne doit pas appartenir aux images d’apprentissage.'));}
+  if(id==='comparison.image')inputFile('Image de référence','reference',{accept:imageMedia.imageAccept});
+  if(id==='noise.prnu'){inputFile('Base PRNU (.h5)','database',{accept:'.h5,.hdf5'});inputFile('Ou images d’apprentissage du même capteur','training',{multiple:true,accept:'.jpg,.jpeg'});const c=node('input',null,{placeholder:'Nom du capteur',value:extras.camera||'Camera'});c.onchange=()=>{extras.camera=c.value;onSettings();};attachments.append(c);attachments.append(node('p','L’image examinée ne doit pas appartenir aux images d’apprentissage.'));}
   if(id==='various.median'||id==='jpeg.quality'){
    const label=node('label','Modèle XGBoost local (facultatif si fourni)'),input=node('input',null,{type:'file',accept:'.json'});let request=0;
    input.onchange=async()=>{
@@ -467,7 +468,7 @@ export function createToolWorkspace({document=globalThis.document,language,getCl
     let loaded=false;try{await activity(async()=>{const client=await getClient();if(!current())return;await client.loadModel(owner==='various.median'?'median':'quality',file);loaded=current();});if(loaded&&current()){notify('Modèle chargé.');onSettings();}}catch(e){if(current())error(e);}
    };label.append(input);attachments.append(label);
   }
-  if(id==='tampering.copyMove.brisk'){const label=node('label','Détecteur'),input=node('select');for(const name of ['BRISK','AKAZE','ORB'])input.append(new Option(name,name.toLowerCase()));input.value=extras.detector||'brisk';bindParameter(input,'detector',{read:()=>({valid:true,value:input.value}),apply:value=>{extras.detector=value;}});label.append(input);attachments.append(label);inputFile('Masque facultatif','mask',{accept:'image/*'});}
+  if(id==='tampering.copyMove.brisk'){const label=node('label','Détecteur'),input=node('select');for(const name of ['BRISK','AKAZE','ORB'])input.append(new Option(name,name.toLowerCase()));input.value=extras.detector||'brisk';bindParameter(input,'detector',{read:()=>({valid:true,value:input.value}),apply:value=>{extras.detector=value;}});label.append(input);attachments.append(label);inputFile('Masque facultatif','mask',{accept:imageMedia.imageAccept});}
   if(id==='ai.clones.d2prl'){
    const fr=language()==='fr',label=node('label',fr?'Méthode':'Method'),input=node('select',null,{id:'tool-neural-method'});
    for(const [value,french,english] of NEURAL_METHODS){if(!localFeaturePolicy.isTaskAvailable({operation:neuralOperation(value),params:isForgeryscope(value)?{profile:value.slice('forgeryscope-'.length)}:{variant:value}}))continue;const option=new Option(fr?french:english??french,value);if(isRecentNeuralMethod(value))option.dataset.newFeature='yellow';input.append(option);}

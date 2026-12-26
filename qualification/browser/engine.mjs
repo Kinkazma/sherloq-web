@@ -1,6 +1,6 @@
 // Production batch importer, runner and exports. Executed inside an isolated
 // browser page. Only compact measurements and digests can leave the page.
-import {makeInputs,sha,hashFile} from './inputs.mjs';
+import {makeInputs,sha,hashFile,importAnalysis} from './inputs.mjs';
 import {profile} from './profile.mjs';
 import {qualify,observeRoute,batchSnapshot,noiseprintPlan} from './backend.mjs';
 import {createLifecycle,workReporter,followDependencies} from './lifecycle.mjs';
@@ -441,7 +441,10 @@ export async function runMode({progress,row,recipe,input,entry,timeout,compare,m
     await life.snapshot('before');
     if(collect)await progress({requested,phase:'import',backend});
     model=await client.createBatchImporter();
-    const imported=await model.import(input.files);
+    const imported=await importAnalysis(model,row,input,async options=>{
+      const {createOriginalSourceRegionsState}=await import(root+'original-source-regions.js?v=0.33.2');
+      return createOriginalSourceRegionsState(options);
+    },()=>import(root+'media-settings.js?v=0.33.2'));
     if (imported.errors.length || model.images.length!==input.files.length)
       throw Error(imported.errors[0]?.message??'Missing or merged images');
     for (const [i,image] of model.images.entries()) {
@@ -451,6 +454,7 @@ export async function runMode({progress,row,recipe,input,entry,timeout,compare,m
         throw Error('Unexpected image dimensions');
       if (input.regions) image.pairSelection=api.batchPairSelection(image,input.regions);
     }
+    if(collect&&imported.automaticOriginal)result.sourceImport='automatic-full-original';
     result.importMs=now()-begin;
     if(collect)await progress({requested,phase:'imported',backend,importMs:result.importMs,images:model.images.length});
     runner=client.createBatchRunner({scientificFiltering:false,onProgress:e=>{
