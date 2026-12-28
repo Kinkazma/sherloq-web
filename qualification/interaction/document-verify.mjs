@@ -1,12 +1,81 @@
 import {createHash} from 'node:crypto';
 import {fallbackFields} from './document-batch.mjs';
 
+const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function binding(files){
-  return createHash('sha256').update(JSON.stringify(files.map(f=>[f.key,f.sha256,f.size,f.ext]))).digest('hex');
+  // Old, unannotated orders keep their exact binding.
+  return hash(files.map(f=>[f.key,f.sha256,f.size,f.ext,...('zones' in f?[f.zones]:[])]));
 }
 const natural=n=>Number.isSafeInteger(n)&&n>=0;
 const positive=n=>natural(n)&&n>0;
 const digest=h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
+
+// Mirror port/documents.py at the browser and receiver boundaries. Pixel
+// identities are unique across the batch because the importer merges repeats.
+export function validZones(files,batch){
+  const seen=new Set();
+  for(const file of files){
+    if(!file||typeof file!=='object')return false;
+    if(!('zones' in file))continue;
+    const {zones,ext}=file;
+    if(!batch||!Array.isArray(zones)||!zones.length||zones.length>2000-seen.size||
+       (ext!=='pdf'&&zones.length!==1))return false;
+    for(const z of zones){
+      if(!Array.isArray(z)||z.length!==8)return false;
+      const [page,pixels,w,h,x0,y0,x1,y1]=z;
+      if(!digest(pixels)||seen.has(pixels)||![page,w,h,x0,y0,x1,y1].every(natural)||
+         (ext==='pdf'?page===0:page!==0)||x0>=x1||x1>w||y0>=y1||y1>h||
+         (x0===0&&y0===0&&x1===w&&y1===h))return false;
+      seen.add(pixels);
+    }
+  }
+  return true;
+}
+
+// Reconstruct the four disjoint bands independently of the browser. No
+// coordinates need to travel back in the receipt.
+export function rectangleDigest([,,w,h,x0,y0,x1,y1]){
+  const polygon=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d]];
+  const outside=[];
+  if(y0)outside.push(polygon(0,0,w,y0));
+  if(x0)outside.push(polygon(0,y0,x0,y1));
+  if(x1<w)outside.push(polygon(x1,y0,w,y1));
+  if(y1<h)outside.push(polygon(0,y1,w,h));
+  return hash([w,h,[polygon(x0,y0,x1,y1)],outside]);
+}
+
+function verifyZones(files,r){
+  const targets=new Map();
+  for(const [d,file] of files.entries())for(const [i,z] of (file.zones??[]).entries())
+    targets.set(z[1],{document:d+1,index:i+1,z});
+  const required=targets.size>0,summary=r.zones;
+  if(required){
+    if(!summary||summary.requested!==targets.size||summary.applied!==targets.size||
+       !Array.isArray(summary.unmatched)||summary.unmatched.length)return false;
+  }else if('zones' in r)return false;
+  let automatic=0;
+  for(const row of r.imported.records){
+    const target=targets.get(row.pixels);
+    if(required||'geometry' in row||'preparation' in row){
+      if(row.selected&&(!digest(row.geometry)||!digest(row.preparation)))return false;
+    }
+    if(!target){
+      if('zone' in row)return false;
+      if(row.selected)automatic++;
+      continue;
+    }
+    const {z,document,index}=target,prior=row.zone;
+    if(!row.selected||row.width!==z[2]||row.height!==z[3]||
+       !row.places.some(([d,p])=>d===document&&p===z[0])||
+       prior?.document!==document||prior.index!==index||prior.actor!=='qualification'||
+       !['ready','review','ambiguous','no-acquisition','text-review','text-incomplete','excluded'].includes(prior.previousState)||
+       !digest(prior.previousScope)||prior.previousScope===row.scope||
+       row.geometry!==rectangleDigest(z))return false;
+    if(prior.previousState==='ready')automatic++;
+    targets.delete(row.pixels);
+  }
+  return !targets.size&&(!required||summary.automatic===automatic);
+}
 
 function validFallbacks(run){
   if(!('fallbacks' in run))return true; // Earlier receipts have only the flag.
@@ -32,6 +101,7 @@ export function verifyReceipt(scenario,r,files,allowed){
      r?.schema!=='sherloq.original-files/1'||r.scenario!==scenario||r.status!=='finished'||
      !natural(r.elapsedMs)||r.intact!==true||r.count!==files.length||'reason' in r||'error' in r||'fault' in r)return false;
   const batch=scenario==='private-batch';
+  if(!validZones(files,batch))return false;
   const seen=new Set();
   let total=0;
   for(const [index,f] of files.entries()){
@@ -88,6 +158,7 @@ export function verifyReceipt(scenario,r,files,allowed){
      o.studies!==files.length||o.sift!==r.selected||o.orb!==r.selected||
      o.outputs!==r.selected*2||o.completed!==o.outputs||!Array.isArray(r.runs)||
      r.runs.length!==o.outputs||!Array.isArray(r.views)||r.views.length!==r.selected)return false;
+  if(!verifyZones(files,r))return false;
   const runs=new Set();
   let flags=0;
   for(const run of r.runs){
@@ -95,6 +166,11 @@ export function verifyReceipt(scenario,r,files,allowed){
        run.status!=='done'||'error' in run||typeof run.flagged!=='boolean'||!natural(run.ms)||
        !['cpu','webgpu','mixed','unknown'].includes(run.actual)||typeof run.fallback!=='boolean'||
        !validFallbacks(run))return false;
+    const row=i.records[run.image-1];
+    if(r.zones||'preparation' in row||'geometry' in row||'preparation' in run||'geometry' in run){
+      if(!digest(run.preparation)||!digest(run.geometry)||
+         run.preparation!==row.preparation||run.geometry!==row.geometry)return false;
+    }
     const s=run.signals;
     if(!s||typeof s!=='object'||Array.isArray(s))return false;
     const label=s.usefulWork?.actualBackend??s.actualBackend;

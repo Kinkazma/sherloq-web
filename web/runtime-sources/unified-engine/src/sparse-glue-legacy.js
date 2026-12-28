@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {nativeNeuralProvider} from './gpu-native-boundary.js';
 import {deserializeWorkerError} from './errors.js';
 import {scheduledWorkerCall,cancelScheduledWorkerCalls} from './scheduled-worker-call.js';
 import {SPARSE_GLUE_PAGED_MODELS} from './sparse-glue-paged-assets.js';
@@ -34,7 +35,7 @@ export class SparseGlueEngine{
      admit(points.length/7*16);const job=await sparseGlueCandidates(settings,zone,{signal,reserveMemory:admit});if(this.disposed)throw new EngineError('CANCELLED','Sparse Glue disposed.');if(!job)continue;const edges=job.edges.length/2,heads=kind==='xfeat'?1:4,dim=kind==='xfeat'?96:256;admit(edges*(paged?80:48)+(job.a.length+job.b.length)*(descriptorSize+4)*8);
      const inputs={...(!paged?{edges:{data:BigInt64Array.from(job.edges,BigInt),shape:[edges,2]}}:{}),imageSize:{data:Float32Array.from(imageSize),shape:[2]}};
      for(const [side,ids] of [[0,job.a],[1,job.b]]){const coords=new Float32Array(ids.length*2),desc=new Float32Array(ids.length*descriptorSize),so=new Float32Array(ids.length*2);for(let i=0;i<ids.length;i++){coords.set(points.subarray(ids[i]*7,ids[i]*7+2),i*2);desc.set(descriptors.subarray(ids[i]*descriptorSize,(ids[i]+1)*descriptorSize),i*descriptorSize);so.set([points[ids[i]*7+2],points[ids[i]*7+3]*(Math.PI/180)],i*2);}inputs['keypoints'+side]={data:coords,shape:[ids.length,2]};inputs['descriptors'+side]={data:desc,shape:[ids.length,descriptorSize]};inputs['scaleOri'+side]={data:so,shape:[ids.length,2]};}
-     let provider=backend==='cpu'?'wasm':backend==='webgpu'||typeof navigator.gpu!=='undefined'?'webgpu':'wasm',maximumHeapBytes=paged?512*MiB:Math.min(2048*MiB,Math.ceil((128*MiB+identity.bytes*4+edges*heads*64+Math.max(job.a.length,job.b.length)*heads*128*20+(job.a.length+job.b.length)*dim*64)/(64*MiB))*64*MiB),attempts=0;
+     let provider=await nativeNeuralProvider(backend,signal),maximumHeapBytes=paged?512*MiB:Math.min(2048*MiB,Math.ceil((128*MiB+identity.bytes*4+edges*heads*64+Math.max(job.a.length,job.b.length)*heads*128*20+(job.a.length+job.b.length)*dim*64)/(64*MiB))*64*MiB),attempts=0;
      for(;;){
       checkAbort(signal);if(this.disposed)throw new EngineError('CANCELLED','Sparse Glue disposed.');let freeWorker;const gpuBytes=paged?512*MiB:provider==='webgpu'?identity.bytes*3+edges*heads*64+Math.max(job.a.length,job.b.length)*heads*128*20:0;
       try{freeWorker=this.budget.reserve(maximumHeapBytes+gpuBytes+64*MiB);}catch(error){if(provider==='webgpu'&&backend==='auto'){failures.push({zone,provider,stage:'admission',code:error.code});provider='wasm';continue;}throw error;}

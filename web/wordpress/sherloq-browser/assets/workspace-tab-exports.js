@@ -1,6 +1,7 @@
 import {createBatchArtifactStore} from './batch-artifacts.js?v=0.33.2';
 import {diskBatchZip} from './batch-zip.js?v=0.33.2';
 import {resolveComputeProfile} from './resource-policy.js?v=0.33.2';
+import {memoryTabArchive,storageRefused} from './workspace-memory-archive.js?v=0.38.0';
 import {Budget} from './unified-engine/src/cache.js';
 
 export function tabExportView(record) {
@@ -20,12 +21,77 @@ function uniquePath(name, used) {
  return candidate;
 }
 
-export async function exportTabArchive(tabs, settings, {language, computeProfile, download, signal, onProgress}) {
+export async function exportTabArchive(tabs, settings, options) {
+ const {signal}=options;
+ signal.throwIfAborted();
+ const readyRecords=[];
+ const targets=tabs.map(({record})=>{
+  const view=tabExportView(record),controller=record.controller;
+  const guard=controller?.tabExportGuard?.();
+  if(view)readyRecords.push(record);
+  const image=!!(view?.hasResult||view?.hasRetainedHistogram);
+  const selectedPage=view?.pdf?view.selectedPage:undefined;
+  const diskView=()=>{
+   if(!view||record.controller!==controller||guard&&guard()!==true)return null;
+   const now=tabExportView(record);
+   if(!now||image!==!!(now.hasResult||now.hasRetainedHistogram)||
+      view.pdf&&now.selectedPage!==selectedPage)return null;
+   return now;
+  };
+  return {controller,image,diskView,current:()=>typeof guard==='function'&&!!diskView()};
+ });
+ options.onTargets?.(readyRecords);
+ // Targets and guards are captured before any optional preview retirement.
+ // Keep the hold across the entire disk attempt and a possible memory fallback.
+ const holds=[];
+ try{
+  for(const {image,controller} of targets){
+   const hold=image&&controller?.parkForArchive?.();
+   if(hold)holds.push(hold);
+  }
+  if(holds.length)await Promise.all(holds.map(hold=>hold.ready));
+  signal.throwIfAborted();
+  return await preparedArchive(tabs,settings,options,targets);
+ }finally{
+  for(const hold of holds)hold.resume();
+ }
+}
+
+async function preparedArchive(tabs,settings,options,targets){
+ const {signal}=options;
+ let artifacts;
+ try{artifacts=await createBatchArtifactStore();}
+ catch(error){
+  if(!storageRefused(error,true))throw error;
+  return memoryTabArchive(targets,settings,options,uniquePath);
+ }
+ const attempt={published:false,reserveIndexedArchive:options.reserveIndexedArchive};
+ try{
+  try{return await diskArchive(artifacts,tabs,settings,options,attempt,targets);}
+  finally{
+   try{await artifacts.dispose();}
+   catch(cleanup){attempt.retirementFailed=true;throw cleanup;}
+  }
+ }catch(error){
+  signal.throwIfAborted();
+  if(attempt.published||attempt.retirementFailed||!storageRefused(error))throw error;
+  // Only a second pass is a retry. A refusal when opening storage goes
+  // straight to memory and keeps its ordinary first-pass progress.
+  return memoryTabArchive(targets,settings,{
+   ...options,onProgress:value=>options.onProgress(value,true)
+  },uniquePath);
+ }
+}
+
+async function diskArchive(artifacts,tabs,settings,{language,computeProfile,download,signal,onProgress},attempt,targets){
  const french = language === 'fr';
- const artifacts = await createBatchArtifactStore();
  const used = new Set(), entries = [], skipped = [];
  const budget = new Budget(resolveComputeProfile(computeProfile).memoryBudgetBytes);
- const reserve = bytes => budget.reserve(bytes);
+ // Only the IndexedDB writer borrows here. Its own cleanup owns both
+ // releases. A stand-alone caller without a shelf keeps its local budget.
+ const reserve = bytes => attempt.reserveIndexedArchive
+  ? attempt.reserveIndexedArchive(bytes,budget.limit,language)
+  : budget.reserve(bytes);
  let exported = 0;
 
  async function store(path, blob) {
@@ -42,46 +108,45 @@ export async function exportTabArchive(tabs, settings, {language, computeProfile
   return {schema:'sherloq.download-lease/1', ownsTemporaryFile:true, id:path, state:'ready'};
  }
 
- try {
-  for (const [index, {record, title}] of tabs.entries()) {
-   signal.throwIfAborted();
-   onProgress(index / (tabs.length + 1));
-   const view = tabExportView(record), before = entries.length;
-   let failure;
-   if (view) {
-    try {
-     if (view.hasResult || view.hasRetainedHistogram) {
-      await record.controller.exportImage(settings, {write, resultOnly:true, groupSignal:signal});
-     }
-     if (entries.length === before && view.hasReport) {
-      const report = await record.controller.exportReport({write});
-      if (report?.ok === false) throw report.error;
-     }
-    } catch (error) {
-     signal.throwIfAborted();
-     failure = error?.message ?? String(error);
+ for (const [index, {title}] of tabs.entries()) {
+  signal.throwIfAborted();
+  const local=value=>onProgress(.84*(index+value)/tabs.length);local(0);
+  const {controller,diskView}=targets[index];
+  const view = diskView(), before = entries.length;
+  let failure;
+  if (view) {
+   try {
+    if (view.hasResult || view.hasRetainedHistogram) {
+     await controller.exportImage(settings, {write, resultOnly:true, groupSignal:signal,groupProgress:local});
     }
+    if (entries.length === before && !view.hasResult && !view.hasRetainedHistogram && view.hasReport) {
+     const report = await controller.exportReport({write,groupProgress:local});
+     if (report?.ok === false) throw report.error;
+    }
+   } catch (error) {
+    signal.throwIfAborted();
+    if(storageRefused(error)||error?.exportCleanupPending||error?.downloadCleanupErrors?.length) throw error;
+    failure = error?.message ?? String(error);
    }
-   if (entries.length > before) exported++;
-   if (failure || entries.length === before) {
-    const reason = failure || (french ? 'Aucun résultat disponible au moment de l’export.' : 'No result available at export time.');
-    skipped.push(`${title} — ${reason}`);
-   }
   }
-  if (!exported) throw Error(skipped.join('\n') || (french ? 'Aucun résultat à exporter.' : 'No results to export.'));
-  if (skipped.length) {
-   const path = uniquePath(french ? 'Onglets non exportés.txt' : 'Tabs not exported.txt', used);
-   await store(path, new Blob([skipped.join('\n') + '\n'], {type:'text/plain'}));
+  if (entries.length > before) exported++;
+  if (failure || entries.length === before) {
+   const reason = failure || (french ? 'Aucun résultat disponible au moment de l’export.' : 'No result available at export time.');
+   skipped.push(`${title} — ${reason}`);
   }
-  const output = await diskBatchZip(entries, {signal, reserve, onProgress:value=>onProgress((tabs.length + value) / (tabs.length + 1))});
-  try {
-   await download(output, french ? 'SHERLOQ-onglets.zip' : 'SHERLOQ-tabs.zip', {signal, autoDispatch:false});
-  } catch (error) {
-   if (!error?.downloadOwnershipTransferred) await output.cleanup?.();
-   throw error;
-  }
-  return {exported, skipped:skipped.length};
- } finally {
-  await artifacts.dispose();
  }
+ if (!exported) throw Error(skipped.join('\n') || (french ? 'Aucun résultat à exporter.' : 'No results to export.'));
+ if (skipped.length) {
+  const path = uniquePath(french ? 'Onglets non exportés.txt' : 'Tabs not exported.txt', used);
+  await store(path, new Blob([skipped.join('\n') + '\n'], {type:'text/plain'}));
+ }
+ const output = await diskBatchZip(entries, {signal, reserve, onProgress:value=>onProgress(.84+.16*value)});
+ attempt.published=true;
+ try {
+  await download(output, french ? 'SHERLOQ-onglets.zip' : 'SHERLOQ-tabs.zip', {signal, autoDispatch:false});
+ } catch (error) {
+  if (!error?.downloadOwnershipTransferred) await output.cleanup?.();
+  throw error;
+ }
+ return {exported, skipped:skipped.length};
 }

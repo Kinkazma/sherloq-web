@@ -1,3 +1,4 @@
+import {withImportedFiles} from './batch-restore-commit.js';
 import {remapBatchEvidence,remapBatchFilePointers} from './batch-archive-layout.js?v=0.33.2';
 const flatPath=path=>typeof path==='string'&&/^resultats\/(?:images|donnees)\/[^/\\]+\.(?:png|jpe?g|webp|avif|tiff?|heic|json|npz)$/i.test(path)&&!path.split('/').some(p=>p==='.'||p==='..'||p.startsWith('.'));
 const displayRecords=attempt=>[...(attempt.finalDisplay?[attempt.finalDisplay]:[]),...(attempt.resultDisplay?[attempt.resultDisplay]:[])];
@@ -28,8 +29,15 @@ export function restoredArtifactPaths(image,manifest,owners,exists,{prefix='resu
 }
 export async function restoreBatchArtifacts(image,manifest,zip,artifacts,owners){
  const paths=restoredArtifactPaths(image,manifest,owners,path=>!!zip.file(path));if(!paths)return null;
- for(const [path,internal]of paths)if(!artifacts.has(internal))await artifacts.set(internal,await remapBatchEvidence(await zip.file(path).async('blob'),path,paths));
- return image.runs.map(run=>remapBatchFilePointers(run,paths));
+ if([...paths.values()].some(internal=>artifacts.has(internal))){
+  const prefix='resultats/'+image.id+'/restored-'+crypto.randomUUID()+'-';
+  for(const [i,path]of [...paths.keys()].entries())paths.set(path,prefix+i+path.slice(path.lastIndexOf('.')));
+ }
+ return withImportedFiles(artifacts,undefined,async write=>{
+  for(const [path,internal]of paths)await write(path,internal,async()=>artifacts.set(internal,
+   await remapBatchEvidence(await zip.file(path).async('blob'),path,paths)));
+  return image.runs.map(run=>remapBatchFilePointers(run,paths));
+ });
 }
 /** Copy one completed attempt transactionally before its current artifact keys
  * are replaced. Shared biome/run files are copied once, and external JSON

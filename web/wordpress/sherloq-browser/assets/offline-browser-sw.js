@@ -3,7 +3,34 @@
 const CHUNK_LIMIT=100_000_000; // 100 MB, below GitHub's 100 MiB Git-file limit.
 const digestPattern=/^[a-f0-9]{64}$/;
 async function sha256(bytes){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');}
+// Only a fresh JSON tree may acquire an index. Ordinary objects (even
+// shallow-frozen ones) continue through full validation on every use.
+const dependencySnapshots=new WeakMap();
+function parseDependencySnapshot(text){
+ const m=validateManifest(JSON.parse(text));
+ // Retain full validation for noncanonical JSON admitted by legacy coercions.
+ const files=Object.values(m.files);
+ if(files.some(f=>typeof f.sha256!=='string'||f.chunks.some(h=>typeof h!=='string'))||
+    m.localFiles?.some(p=>typeof p!=='string'))return m;
+ for(const f of files){Object.freeze(f.chunks);Object.freeze(f);}
+ Object.freeze(m.files);Object.freeze(m.chunks);Object.freeze(m.slots);
+ if(m.localFiles)Object.freeze(m.localFiles);
+ Object.freeze(m);
+ dependencySnapshots.set(m,null);
+ return m;
+}
+// Keep the mutable Map private. Its iterator yields fresh pairs of primitives.
+function snapshotChunkIndex(m){
+ let view=dependencySnapshots.get(m);
+ if(view===null){
+  const index=new Map(requiredDependencyChunks(m));
+  view=Object.freeze({has:h=>index.has(h),get:h=>index.get(h),entries:()=>index.entries()});
+  dependencySnapshots.set(m,view);
+ }
+ return view;
+}
 function validateManifest(m){
+ if(dependencySnapshots.has(m))return m;
  if(m?.schema!=='sherloq.dependencies/1'||!m.files||!m.chunks||!Array.isArray(m.slots))throw Error('Invalid dependency manifest');
  const pathOK=p=>typeof p==='string'&&p.length<500&&p.split('/').every(v=>v&&v!=='.'&&v!=='..')&&!/[\\?#%\x00-\x20]/.test(p);
  if(m.slots.some(s=>!pathOK(s)))throw Error('Invalid dependency slot');
@@ -96,6 +123,7 @@ async function localOnlyDependencyResponse(file,manifest,load,request,{path,iden
 const EXTENSION_CHUNK_CACHE='sherloq-dependency-chunks-v1';
 const EXTENSION_READ_LIMIT=1024*1024;
 const hashPattern=/^[a-f0-9]{64}$/,failure=(code,message)=>Object.assign(Error(message),{code});
+function relayChunkIndex(manifest){return snapshotChunkIndex(manifest)??publicExtensionChunks(manifest);}
 function publicExtensionChunks(manifest){validateManifest(manifest);return new Map(requiredDependencyChunks(manifest));}
 
 /** Cache entries are untrusted too. Never collect a body beyond its pinned size. */
@@ -109,9 +137,33 @@ async function readPinnedDependencyResponse(response,hash,expected){
  }catch(error){void reader.cancel().catch(()=>{});throw error;}finally{reader.releaseLock();}
 }
 
+// Prefer a verified direct hit, both in the supplying window and after
+// its receipt reaches the worker. Only enumerate aliases on a miss.
+async function readExtensionCache(cache,scope,hash,expected){
+ const key=new URL('./__dependency_chunks__/'+hash,scope);
+ const check=async request=>{
+  let response;
+  try{response=await cache.match(request);}catch{return null;}
+  if(!response)return null;
+  try{return await readPinnedDependencyResponse(response,hash,expected);}
+  catch{await cache.delete(request).catch(()=>{});return null;}
+ };
+ const direct=await check(key.href);
+ if(direct||typeof cache.keys!=='function')return direct;
+ for(const entry of await cache.keys().catch(()=>[])){
+  const url=entry.url??entry;
+  try{
+   if(url===key.href||new URL(url).origin!==key.origin||!url.endsWith('/__dependency_chunks__/'+hash))continue;
+  }catch{continue;}
+  const bytes=await check(entry);
+  if(bytes)return bytes;
+ }
+ return null;
+}
+
 /** Window-only, public content-addressed reads. No file/image inputs and no downloads. */
 function createExtensionResourceClient({window=globalThis.window,manifest,scope,cacheStorage=globalThis.caches,probeTimeoutMs=150,readTimeoutMs=5000,setTimer=setTimeout,clearTimer=clearTimeout}={}){
- const allowed=publicExtensionChunks(manifest),origin=window?.location?.origin;
+ const allowed=relayChunkIndex(manifest),origin=window?.location?.origin;
  if(!window?.postMessage||!window.addEventListener||!origin||!['http:','https:'].includes(new URL(origin).protocol))throw failure('EXTENSION_BRIDGE_CONTEXT','An HTTP(S) application window is required.');
  const scopeURL=new URL(scope??'./',window.location.href);if(scopeURL.origin!==origin)throw failure('EXTENSION_BRIDGE_CONTEXT','The resource cache must belong to the application origin.');
  const pending=new Map(),active=new Map();let disposed=false,availability='unknown';
@@ -122,17 +174,56 @@ function createExtensionResourceClient({window=globalThis.window,manifest,scope,
  window.addEventListener('message',listen);
  function request(action,hash,options={},signal){check(signal);return new Promise((resolve,reject)=>{const id='sherloq-web-resource-'+crypto.randomUUID();let timer,ended=false;const abort=()=>finish(signal.reason??new DOMException('Aborted','AbortError')),finish=(error,value)=>{if(ended)return;ended=true;pending.delete(id);clearTimer(timer);signal?.removeEventListener('abort',abort);error?reject(error):resolve(value);};pending.set(id,{finish});signal?.addEventListener('abort',abort,{once:true});timer=setTimer(()=>finish(failure('EXTENSION_RESOURCE_TIMEOUT','The extension resource bridge did not answer.')),action==='probe'?probeTimeoutMs:readTimeoutMs);try{window.postMessage({type:'sherloq-extension-resource',id,action,hash,...options},origin);}catch(error){finish(error);}});}
  async function probe(hash,{signal}={}){const expected=sizes(hash);check(signal);if(availability==='unavailable')return false;try{const value=await request('probe',hash,{},signal);if(!value||typeof value.present!=='boolean'||value.present&&value.bytes!==expected)throw failure('EXTENSION_RESOURCE_SIZE','The extension chunk length differs from the public manifest.');availability='available';return value.present;}catch(error){if(signal?.aborted||disposed)throw error;if(error.code==='EXTENSION_RESOURCE_TIMEOUT')availability='unavailable';throw error;}}
- async function cached(hash,expected){let cache;try{cache=await cacheStorage?.open(EXTENSION_CHUNK_CACHE);}catch{}if(!cache)return null;const candidates=[key(hash),...(typeof cache.keys==='function'?(await cache.keys().catch(()=>[])).map(value=>typeof value==='string'?value:value.url).filter(url=>{try{return url!==key(hash)&&new URL(url).origin===origin&&url.endsWith('/__dependency_chunks__/'+hash);}catch{return false;}}):[])];for(const url of candidates){const response=await cache.match(url).catch(()=>null);if(!response)continue;try{return await readPinnedDependencyResponse(response,hash,expected);}catch{await cache.delete(url).catch(()=>{});}}return null;}
- async function readChunk(hash,{signal,cacheWrites=true,readCache=true}={}){const expected=sizes(hash);check(signal);if(readCache){const prior=await cached(hash,expected);if(prior)return prior;}if(!await probe(hash,{signal}))return null;check(signal);const bytes=new Uint8Array(expected);for(let offset=0;offset<expected;offset+=EXTENSION_READ_LIMIT){check(signal);const count=Math.min(EXTENSION_READ_LIMIT,expected-offset),value=await request('read',hash,{offset,count},signal);if(!(value?.bytes instanceof ArrayBuffer)||value.bytes.byteLength!==count)throw failure('EXTENSION_RESOURCE_SIZE','The extension returned an invalid dependency fragment.');bytes.set(new Uint8Array(value.bytes),offset);}check(signal);if(await sha256(bytes)!==hash)throw failure('EXTENSION_RESOURCE_INTEGRITY','The extension dependency SHA-256 differs from the public manifest.');check(signal);if(cacheWrites){let cache;try{cache=await cacheStorage?.open(EXTENSION_CHUNK_CACHE);await cache?.put(key(hash),new Response(bytes));}catch{/* Full or unavailable storage must not invalidate verified bytes. */}}return bytes;}
- return{probe,readChunk,async ensureCached(hash,options={}){if(active.has(hash))return active.get(hash);const task=readChunk(hash,options).then(bytes=>bytes?{present:true,bytes:bytes.length,sha256:hash}: {present:false}).finally(()=>active.delete(hash));active.set(hash,task);return task;},get availability(){return availability;},dispose(){if(disposed)return;disposed=true;window.removeEventListener('message',listen);for(const request of [...pending.values()])request.finish(failure('EXTENSION_BRIDGE_DISPOSED','The extension resource bridge is closed.'));}};
+ async function cached(hash,expected){
+  let cache;
+  try{cache=await cacheStorage?.open(EXTENSION_CHUNK_CACHE);}catch{return null;}
+  return cache?readExtensionCache(cache,scopeURL,hash,expected):null;
+ }
+ async function pull(hash,{signal,cacheWrites=true,readCache=true}={},probed=false){const expected=sizes(hash);check(signal);if(readCache){const prior=await cached(hash,expected);if(prior)return prior;}if(!probed&&!await probe(hash,{signal}))return null;check(signal);const bytes=new Uint8Array(expected);for(let offset=0;offset<expected;offset+=EXTENSION_READ_LIMIT){check(signal);const count=Math.min(EXTENSION_READ_LIMIT,expected-offset),value=await request('read',hash,{offset,count},signal);if(!(value?.bytes instanceof ArrayBuffer)||value.bytes.byteLength!==count)throw failure('EXTENSION_RESOURCE_SIZE','The extension returned an invalid dependency fragment.');bytes.set(new Uint8Array(value.bytes),offset);}check(signal);if(await sha256(bytes)!==hash)throw failure('EXTENSION_RESOURCE_INTEGRITY','The extension dependency SHA-256 differs from the public manifest.');check(signal);if(cacheWrites){let cache;try{cache=await cacheStorage?.open(EXTENSION_CHUNK_CACHE);await cache?.put(key(hash),new Response(bytes));}catch{/* Full or unavailable storage must not invalidate verified bytes. */}}return bytes;}
+ async function ensure(hash,options,probed){
+  if(active.has(hash))return active.get(hash);
+  const task=pull(hash,options,probed)
+   .then(bytes=>bytes?{present:true,bytes:bytes.length,sha256:hash}:{present:false})
+   .finally(()=>active.delete(hash));
+  active.set(hash,task);
+  return task;
+ }
+ return{probe,readChunk:(hash,options)=>pull(hash,options,false),
+  ensureCached:(hash,options)=>ensure(hash,options,false),
+  async relay(hash,notify){
+   const present=await probe(hash);
+   if(!notify(present)||!present)return null;
+   // The window has just confirmed this exact public chunk. Still
+   // validate each returned fragment, its combined length and digest.
+   return ensure(hash,{},true);
+  },
+  get availability(){return availability;},dispose(){if(disposed)return;disposed=true;window.removeEventListener('message',listen);for(const request of [...pending.values()])request.finish(failure('EXTENSION_BRIDGE_DISPOSED','The extension resource bridge is closed.'));}};
 }
 
 const TYPE='sherloq-dependency-extension-chunk',installedRelays=new WeakMap();
+// Match the old signature exactly, including order, only on reinstall.
+function sameRelayChunks(left,right){
+ if(left===right)return true;
+ const previous=left.entries();
+ for(const [hash,size] of right.entries()){
+  const entry=previous.next();
+  if(entry.done||entry.value[0]!==hash||entry.value[1]!==size)return false;
+ }
+ return previous.next().done;
+}
 /** Installed before resource workers connect; an early extension ready event is not required. */
 function installExtensionResourceRelay({window=globalThis.window,serviceWorker=globalThis.navigator?.serviceWorker,manifest,scope,cacheStorage=globalThis.caches,clientFactory=createExtensionResourceClient}={}){
- const scopeURL=new URL(scope,window.location.href),allowed=publicExtensionChunks(manifest),signature=scopeURL.href+'|'+[...allowed].map(([hash,size])=>hash+':'+size).join(','),previous=installedRelays.get(window);if(previous?.signature===signature)return previous.api;previous?.api.dispose();const client=clientFactory({window,manifest,scope:scopeURL,cacheStorage});let disposed=false;
- const listener=event=>{const data=event.data,port=event.ports?.[0];if(disposed||data?.type!==TYPE||!port||!allowed.has(data.hash)||data.bytes!==allowed.get(data.hash))return;let workerURL;try{workerURL=new URL(event.source?.scriptURL);}catch{return;}if(workerURL.origin!==window.location.origin||!['dependency-sw.js','offline-browser-sw.js'].includes(workerURL.pathname.split('/').at(-1)))return;void(async()=>{try{const present=await client.probe(data.hash);if(disposed)return;port.postMessage({phase:'probe',present});if(!present)return;const value=await client.ensureCached(data.hash);if(!disposed)port.postMessage({phase:'ready',...value});}catch{if(!disposed)port.postMessage({phase:'ready',present:false});}finally{port.close();}})();};
- serviceWorker?.addEventListener('message',listener);const api={client,dispose(){if(disposed)return;disposed=true;serviceWorker?.removeEventListener('message',listener);client.dispose();if(installedRelays.get(window)?.api===api)installedRelays.delete(window);}};installedRelays.set(window,{signature,api});return api;
+ const scopeURL=new URL(scope,window.location.href),allowed=relayChunkIndex(manifest),previous=installedRelays.get(window);
+ if(previous?.scope===scopeURL.href&&sameRelayChunks(previous.allowed,allowed))return previous.api;
+ previous?.api.dispose();
+ const scopeHref=scopeURL.href,client=clientFactory({window,manifest,scope:scopeURL,cacheStorage});let disposed=false;
+ const listener=event=>{const data=event.data,port=event.ports?.[0];if(disposed||data?.type!==TYPE||!port||!allowed.has(data.hash)||data.bytes!==allowed.get(data.hash))return;let workerURL;try{workerURL=new URL(event.source?.scriptURL);}catch{return;}if(workerURL.origin!==window.location.origin||!['dependency-sw.js','offline-browser-sw.js'].includes(workerURL.pathname.split('/').at(-1)))return;void(async()=>{try{const value=await client.relay(data.hash,present=>{
+   if(disposed)return false;
+   port.postMessage({phase:'probe',present});
+   return true;
+  });
+  if(value&&!disposed)port.postMessage({phase:'ready',...value});}catch{if(!disposed)port.postMessage({phase:'ready',present:false});}finally{port.close();}})();};
+ serviceWorker?.addEventListener('message',listener);const api={client,dispose(){if(disposed)return;disposed=true;serviceWorker?.removeEventListener('message',listener);client.dispose();if(installedRelays.get(window)?.api===api)installedRelays.delete(window);}};installedRelays.set(window,{scope:scopeHref,allowed,api});return api;
 }
 
 /** Service workers ask a same-origin application window to fill its standard
@@ -141,15 +232,79 @@ function createExtensionResourceResolver(manifest,{scope,window=globalThis.windo
  if(!window?.postMessage&&!clients?.matchAll)return async()=>null;const allowed=publicExtensionChunks(manifest),origin=new URL(scope).origin;let client;
  return async hash=>{if(!allowed.has(hash))return null;if(window?.postMessage){client??=createExtensionResourceClient({window,manifest,scope,cacheStorage});return client.readChunk(hash,{readCache:false,cacheWrites});}if(!clients?.matchAll||!MessageChannel||!cacheWrites)return null;
   const windows=(await clients.matchAll({type:'window',includeUncontrolled:true})).filter(value=>{try{return new URL(value.url).origin===origin;}catch{return false;}}).slice(0,8);
-  for(const target of windows){const receipt=await new Promise(resolve=>{const channel=new MessageChannel();let done=false;let timer;const finish=value=>{if(done)return;done=true;clearTimeout(timer);channel.port1.close();resolve(value);};timer=setTimeout(()=>finish(null),relayTimeoutMs);channel.port1.onmessage=event=>{if(event.data?.phase==='probe'&&event.data.present===true){clearTimeout(timer);timer=setTimeout(()=>finish(null),readTimeoutMs);return;}finish(event.data);};try{target.postMessage({type:TYPE,hash,bytes:allowed.get(hash)},[channel.port2]);}catch{finish(null);}});if(receipt?.present!==true||receipt.bytes!==allowed.get(hash)||receipt.sha256!==hash)continue;const cache=await cacheStorage?.open(EXTENSION_CHUNK_CACHE).catch(()=>null);if(!cache)continue;const entries=typeof cache.keys==='function'?await cache.keys():[new URL('./__dependency_chunks__/'+hash,scope).href];for(const request of entries){const url=typeof request==='string'?request:request.url;if(new URL(url).origin!==origin||!url.endsWith('/__dependency_chunks__/'+hash))continue;const response=await cache.match(request);if(!response)continue;try{return await readPinnedDependencyResponse(response,hash,allowed.get(hash));}catch{await cache.delete(request).catch(()=>{});}}}
+  for(const target of windows){const receipt=await new Promise(resolve=>{const channel=new MessageChannel();let done=false;let timer;const finish=value=>{if(done)return;done=true;clearTimeout(timer);channel.port1.close();resolve(value);};timer=setTimeout(()=>finish(null),relayTimeoutMs);channel.port1.onmessage=event=>{if(event.data?.phase==='probe'&&event.data.present===true){clearTimeout(timer);timer=setTimeout(()=>finish(null),readTimeoutMs);return;}finish(event.data);};try{target.postMessage({type:TYPE,hash,bytes:allowed.get(hash)},[channel.port2]);}catch{finish(null);}});if(receipt?.present!==true||receipt.bytes!==allowed.get(hash)||receipt.sha256!==hash)continue;const cache=await cacheStorage?.open(EXTENSION_CHUNK_CACHE).catch(()=>null);if(!cache)continue;const bytes=await readExtensionCache(cache,scope,hash,allowed.get(hash));
+   if(bytes)return bytes;
+  }
   return null;
  };
 }
 
 const DB='sherloq-dependency-library-v1';
+function openLibrary(){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open(DB,1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('settings');
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+ });
+}
+function libraryTransaction(db,key,write=false,value){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('settings',write?'readwrite':'readonly'),store=tx.objectStore('settings');
+  const request=write?store.put(value,key):store.get(key);
+  let result;request.onsuccess=()=>{result=request.result;};
+  tx.oncomplete=()=>resolve(result);tx.onabort=tx.onerror=()=>reject(tx.error||request.error);
+ });
+}
 async function libraryValue(key,value){
- const db=await new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('settings');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
- try{return await new Promise((resolve,reject)=>{const tx=db.transaction('settings',arguments.length>1?'readwrite':'readonly'),s=tx.objectStore('settings'),r=arguments.length>1?s.put(value,key):s.get(key);let result;r.onsuccess=()=>{result=r.result;};tx.oncomplete=()=>resolve(result);tx.onabort=tx.onerror=()=>reject(tx.error||r.error);});}finally{db.close();}
+ const db=await openLibrary();
+ try{return await libraryTransaction(db,key,arguments.length>1,value);}
+ finally{db.close();}
+}
+// One speculative network attempt per decoder identity, even when two
+// windows start together or the browser quits during the transfer. Only a
+// boolean is stored. Normal reads never consult this marker.
+async function claimDecoderTransfer(hash){
+ let db;
+ try{
+  db=await openLibrary();
+  return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('settings','readwrite'),store=tx.objectStore('settings');
+   const key='image-start/'+hash,request=store.get(key);
+   let first=false;
+   request.onsuccess=()=>{
+    if(request.result===undefined){
+     store.put(true,key);
+     first=true;
+    }
+   };
+   tx.oncomplete=()=>resolve(first);
+   tx.onabort=tx.onerror=()=>reject(tx.error);
+  });
+ }catch{return false;}
+ finally{db?.close();}
+}
+// A worker reads hundreds of modules on startup. Reuse its settings
+// connection, never the folder choice. Every read gets a new transaction.
+function serviceLibraryFolder(){
+ let opening;
+ function connect(){
+  const pending=openLibrary().then(db=>{
+   const retire=()=>{if(opening===pending)opening=undefined;};
+   db.onversionchange=()=>{retire();db.close();};
+   db.onclose=retire;
+   return db;
+  },error=>{if(opening===pending)opening=undefined;throw error;});
+  return pending;
+ }
+ return async()=>{
+  const current=opening??=connect(),db=await current;
+  try{return await libraryTransaction(db,'folder');}
+  catch(error){
+   if(error.name!=='InvalidStateError')throw error;
+   if(opening===current)opening=undefined;
+   db.close();return libraryValue('folder');
+  }
+ };
 }
 async function libraryFile(folder,path,create=false){
  const names=path.split('/');if(names.some(n=>!n||n==='.'||n==='..'))throw Error('Invalid library file path');
@@ -160,33 +315,233 @@ async function saveLibraryFile(folder,path,file,load,{signal}={}){
  const handle=await libraryFile(folder,path,true),writer=await handle.createWritable();
  try{for(const hash of file.chunks){signal?.throwIfAborted();await writer.write(await load(hash));}await writer.close();}catch(e){await writer.abort().catch(()=>{});throw e;}
 }
-function createChunkLoader(manifest,{base,scope,fetcher=fetch,folder=()=>libraryValue('folder'),archive,cacheStorage=globalThis.caches,concurrency=2,cacheWrites=true,extensionResource}={}){
- const extension=extensionResource??createExtensionResourceResolver(manifest,{scope,cacheStorage,cacheWrites});
+// Both service workers accept only these immutable, single-chunk files.
+// Visible windows can ask for a hint, never supply a decoder URL or hash.
+const imageStarts=new WeakMap();
+function primeImageDecoders(manifest,load,{onlyLocal=true,selected,notify}={}){
+ if(imageStarts.has(load))return imageStarts.get(load);
+ const task=Promise.all(['libjpeg/jpeg-simd.wasm','media/magick/x86/magick.wasm','media/magick/index.js'].map(async name=>{
+  const path='unified-engine/vendor/'+name,file=manifest.files[path];
+  if(!file||(selected&&!selected.has(path))||file.localOnly||file.chunks.length!==1||file.chunks[0]!==file.sha256)return;
+  let state,kind;
+  // Only the two binaries may use the network on an eligible first visit.
+  // Never fetch their JS bridge merely because a window opened.
+  const localOnly=onlyLocal||name.endsWith('.js');
+  try{state=await load.prepare(file.sha256,entry=>{if(!kind||entry.kind!=='dependency.verified')kind=entry.kind;},{retain:true,localOnly});}
+  catch(error){state='unavailable';kind=error.code||error.name;}
+  notify?.({file:path,state,detail:kind,expectedBytes:file.size});
+ })).finally(()=>imageStarts.delete(load));
+ imageStarts.set(load,task);return task;
+}
+
+// Build an ordered index once per restore or update. A key, including an
+// alias left by another installation, never proves its bytes are intact.
+function indexLibraryChunks(entries,manifest){
+ const byHash=new Map();
+ for(const entry of entries){
+  const url=typeof entry==='string'?entry:entry.url;
+  const h=/\/__dependency_chunks__\/([a-f0-9]{64})$/.exec(url)?.[1];
+  if(!h||!Object.hasOwn(manifest.chunks,h))continue;
+  if(!byHash.has(h))byHash.set(h,[]);
+  byHash.get(h).push(entry);
+ }
+ return byHash;
+}
+
+// The importer has already verified the incoming chunk against the
+// manifest. Compare the previous body in pieces, without keeping a second
+// full model or trusting its cache key, length or response headers.
+async function sameLibraryBytes(response,bytes,signal){
+ if(!response)return false;
+ const reader=response.body?.getReader?.();
+ if(!reader){
+  const prior=new Uint8Array(await response.arrayBuffer());
+  return prior.length===bytes.length&&prior.every((b,i)=>b===bytes[i]);
+ }
+ let at=0,done=false;
+ try{
+  for(;;){
+   signal?.throwIfAborted();
+   const part=await reader.read();
+   if(part.done){done=true;return at===bytes.length;}
+   const b=part.value;
+   if(at+b.length>bytes.length)return false;
+   for(let i=0;i<b.length;i++)if(b[i]!==bytes[at+i])return false;
+   at+=b.length;
+  }
+ }finally{
+  if(!done)void reader.cancel().catch(()=>{});
+  reader.releaseLock();
+ }
+}
+
+// Serial, one import only. An existing alias is a reusable copy, never
+// a new object owned by the importing window. Report only newly added
+// keys, after the write succeeds.
+function libraryChunkWriter(cache,scope,manifest,signal){
+ const complete=new Set();
+ let known;
+ return async(hash,bytes)=>{
+  signal?.throwIfAborted();
+  if(complete.has(hash))return false;
+  const target=new URL('./__dependency_chunks__/'+hash,scope).href;
+  const previous=await cache.match?.(target);
+  let reused=await sameLibraryBytes(previous,bytes,signal);
+  if(!reused&&!known)known=indexLibraryChunks(await cache.keys?.()??[],manifest);
+  if(!reused)for(const key of known.get(hash)||[]){
+   const source=key.url??key;
+   if(source!==target&&await sameLibraryBytes(await cache.match(source),bytes,signal)){
+    reused=true;break;
+   }
+  }
+  signal?.throwIfAborted();
+  if(!reused)await cache.put(target,new Response(bytes));
+  complete.add(hash);
+  return !reused&&!previous;
+ };
+}
+
+function createChunkLoader(manifest,{base,scope,fetcher=fetch,folder,archive,cacheStorage=globalThis.caches,concurrency=2,cacheWrites=true,extensionResource,relayClients,destination,bulk=false}={}){
+ if(folder===undefined)folder=relayClients?serviceLibraryFolder():()=>libraryValue('folder');
+ const extension=extensionResource??createExtensionResourceResolver(manifest,{scope,cacheStorage,cacheWrites,clients:relayClients});
  const active=new Map(),waiters=[];let running=0,reserved=0,cachePromise,cacheKeysPromise;
+ const localFiles=new Set(manifest.localFiles??[]);
  const locations=new Map();for(const [path,file] of Object.entries(manifest.files)){let offset=0;for(const h of file.chunks){if(!locations.has(h))locations.set(h,[]);locations.get(h).push({path,offset});offset+=manifest.chunks[h];}}
  const byteBudget=128*1024*1024;
- function pump(){for(let i=0;i<waiters.length&&running<concurrency;){const w=waiters[i];if(reserved+w.bytes>byteBudget){i++;continue;}waiters.splice(i,1);running++;reserved+=w.bytes;w.resolve();}}
- const cache=()=>cachePromise??=cacheStorage?.open('sherloq-dependency-chunks-v1').catch(()=>null);
+ // One slow dependency should not serialize the tiny modules that ship with it.
+ // Only single-chunk bundled reads can use the additional lanes. All reads
+ // share the same reservation limit. Exclusive borrowers keep their slots.
+ const sideLimit=relayClients&&concurrency===2?4:0;
+ let nearby=0;
+ // Only explicit decoder hints can occupy this space. There is one pool per
+ // active delivery, shared across its windows. First use hands the bytes over.
+ // The life of a calculation never depends on the idle expiry.
+ const idle=new Map(),warming=new Set(),localReads=new Set();
+ const idleLimit=16*1024*1024;
+ let idleBytes=0;
+ function forget(h){
+  const item=idle.get(h);
+  if(!item)return;
+  idle.delete(h);clearTimeout(item.timer);
+  idleBytes-=item.data.byteLength;reserved-=item.data.byteLength;
+  return item.data;
+ }
+ function keep(h,data){
+  if(!data||!warming.delete(h)||data.byteLength!==data.buffer?.byteLength||
+     data.byteLength+idleBytes>idleLimit||data.byteLength+reserved>byteBudget||
+     waiters.some(w=>reserved+data.byteLength+w.bytes>byteBudget))return;
+  const timer=setTimeout(()=>{forget(h);pump();},30000);
+  timer.unref?.();
+  idle.set(h,{data,timer});
+  idleBytes+=data.byteLength;reserved+=data.byteLength;
+ }
+ function pump(){
+  // Give active requests precedence even if a large read arrives before
+  // the user has chosen the first image.
+  if(idle.size&&waiters.some(w=>reserved+w.bytes>byteBudget))
+   for(const h of idle.keys())forget(h);
+  for(let i=0;i<waiters.length&&running<concurrency+sideLimit;){
+   const w=waiters[i],extra=!!w.small&&nearby<sideLimit;
+   if((!extra&&running-nearby>=concurrency)||reserved+w.bytes>byteBudget){i++;continue;}
+   waiters.splice(i,1);running++;if(extra)nearby++;reserved+=w.bytes;w.resolve(extra);
+  }
+ }
+ const cacheName='sherloq-dependency-chunks-v1';
+ function cache(){
+  if(!cacheStorage)return null;
+  if(!cachePromise){
+   const opening=Promise.resolve().then(()=>cacheStorage.open(cacheName)).catch(()=>{
+    if(cachePromise===opening)cachePromise=undefined;
+    return null;
+   });
+   cachePromise=opening;
+  }
+  return cachePromise;
+ }
  const key=h=>new URL('./__dependency_chunks__/'+h,scope).href;
+ // Index the same snapshot as before, preserving alias order for a hash.
+ // The current scope always gets a fresh direct match ahead of this index.
+ async function aliases(c){
+  const entries=typeof c.keys==='function'?await c.keys().catch(()=>null):[];
+  if(!entries)return null;
+  return indexLibraryChunks(entries,manifest);
+ }
  const verify=async(h,b)=>{if(b.byteLength!==manifest.chunks[h]||await sha256(b)!==h)throw Error('Dependency integrity failure: '+h);return b;};
- async function read(h,observe=()=>{}){
+ async function read(h,observe=()=>{},optimistic=false,promote,stream){
   const report=value=>{try{observe({chunk:h,expectedBytes:manifest.chunks[h],...value});}catch{}};
   if(!Object.hasOwn(manifest.chunks,h))throw Error('Unknown dependency chunk');
-  const c=await cache(),url=key(h);let cached=await c?.match(url).catch(()=>null),localCause;const localFailures=[];
+  const inherited=cacheKeysPromise,url=key(h);
+  let c=await cache(),localCause;const localFailures=[];
   const localFailure=(source,error)=>{localCause=error;localFailures.push({source,name:error.name,code:error.code,message:error.message});};
-
-  if(cached){try{const bytes=await readPinnedDependencyResponse(cached,h,manifest.chunks[h]);report({level:'info',kind:'dependency.cache-hit'});return bytes;}catch(error){localFailure('cache',error);report({level:'warning',kind:'dependency.cache-invalid',error:{message:error.message}});await c.delete(url).catch(()=>{});}}
-  if(c){cacheKeysPromise??=typeof c.keys==='function'?c.keys().catch(()=>[]):Promise.resolve([]);for(const other of await cacheKeysPromise)if(other.url.endsWith('/__dependency_chunks__/'+h)){const found=await c.match(other).catch(()=>null);if(found)try{const data=await readPinnedDependencyResponse(found,h,manifest.chunks[h]);report({level:'info',kind:'dependency.cache-hit',reusedScope:true});return data;}catch(error){localFailure('cache',error);await c.delete(other).catch(()=>{});}}}
-  let bytes,localSource=false;if(archive)try{const value=await archive(h);if(value){bytes=await verify(h,value);localSource=true;report({level:'info',kind:'dependency.archive-hit'});}}catch(error){localFailure('archive',error);report({level:'warning',kind:'dependency.archive-invalid',error:{message:error.message}});}
+  async function stored(target,reusedScope=false){
+   const response=await c?.match(target).catch(error=>{localFailure('cache-read',error);return null;});
+   if(!response)return null;
+   try{
+    const bytes=await readPinnedDependencyResponse(response,h,manifest.chunks[h]);
+    report({level:'info',kind:'dependency.cache-hit',...(reusedScope?{reusedScope}:{})});
+    return bytes;
+   }catch(error){
+    localFailure('cache',error);
+    report({level:'warning',kind:'dependency.cache-invalid',error:{message:error.message}});
+    await c.delete(target).catch(()=>{});return null;
+   }
+  }
+  async function lookup(){
+   if(!c)return null;
+   const hit=await stored(url);
+   if(hit)return hit;
+   const snapshot=cacheKeysPromise??=aliases(c),index=await snapshot;
+   if(!index){
+    if(cacheKeysPromise===snapshot)cacheKeysPromise=undefined;
+    localFailure('cache-index',Error('Local library index unavailable'));
+    return null;
+   }
+   for(const other of index.get(h)||[]){
+    if((other.url??other)===url)continue;
+    const value=await stored(other,true);
+    if(value)return value;
+   }
+   return null;
+  }
+  const cached=await lookup();if(cached)return cached;
+  let bytes,localSource=false;if(archive)try{const value=await archive(h,locations.get(h));if(value){bytes=await verify(h,value);localSource=true;report({level:'info',kind:'dependency.archive-hit'});}}catch(error){localFailure('archive',error);report({level:'warning',kind:'dependency.archive-invalid',error:{message:error.message}});}
   const local=bytes?null:await folder().catch(error=>{localFailure('folder-access',error);return null;});
-  if(local)for(const {path,offset} of locations.get(h)||[])try{const file=await(await libraryFile(local,path)).getFile();if(file.size!==manifest.files[path].size)throw Error('Local library file length differs: '+path);bytes=await verify(h,new Uint8Array(await file.slice(offset,offset+manifest.chunks[h]).arrayBuffer()));localSource=true;report({level:'info',kind:'dependency.folder-hit',file:path});break;}catch(error){localFailure('folder',error);report({level:'warning',kind:'dependency.folder-invalid',file:path,error:{message:error.message}});}
+  // A resumed directory can read a finished file from its destination.
+  // Keep the connected source available if that file is missing or incomplete.
+  for(const directory of [destination,local])if(directory&&!bytes)
+  for(const {path,offset} of locations.get(h)||[])try{const file=await(await libraryFile(directory,path)).getFile();if(file.size!==manifest.files[path].size)throw Error('Local library file length differs: '+path);bytes=await verify(h,new Uint8Array(await file.slice(offset,offset+manifest.chunks[h]).arrayBuffer()));localSource=true;report({level:'info',kind:'dependency.folder-hit',file:path});break;}catch(error){localFailure('folder',error);report({level:'warning',kind:'dependency.folder-invalid',file:path,error:{message:error.message}});}
+  // An inaccessible folder is not proof that the user lacks this decoder.
+  // Only an actual request may decide to fall back after a failed local read.
+  if(!bytes&&optimistic&&localFailures.length)return null;
   // Small modules physically bundled in WordPress also belong to the complete
   // standard library export. Do not fetch a second copy from GitHub for them.
-  if(!bytes)for(const {path,offset} of locations.get(h)||[])if(manifest.localFiles?.includes(path))try{
+  if(!bytes&&optimistic!=='local')for(const {path,offset} of locations.get(h)||[])if(localFiles.has(path))try{
    const response=await fetcher(new URL(path,scope),{credentials:'omit',referrerPolicy:'no-referrer'});
    if(response.ok){const data=new Uint8Array(await response.arrayBuffer());bytes=await verify(h,data.subarray(offset,offset+manifest.chunks[h]));report({level:'info',kind:'dependency.bundled-hit',file:path});break;}
   }catch(error){localFailure('bundled',error);}
+  // The earlier index may predate a restore in a different scope or the
+  // replacement of the cache itself. Share a fresh index across concurrent
+  // misses, before asking for anything outside the application.
+  // A bulk has a private alias snapshot for the duration of one job.
+  // Re-enumerating the entire library for every missing entry is quadratic.
+  if(!bytes&&cacheStorage&&(!c||inherited&&!stream)){
+   if(!c||inherited===cacheKeysPromise){
+    cachePromise=undefined;cacheKeysPromise=undefined;
+   }
+   c=await cache();
+   const late=await lookup();if(late)return late;
+  }
+  if(!bytes&&optimistic&&(optimistic==='local'||localFailures.length||!c))return null;
+  // A failed tiny bundled read must relinquish its extra local slot
+  // before competing for an extension or a remote transfer.
+  if(!bytes&&promote)await promote();
   if(!bytes&&extension)try{const value=await extension(h);if(value){bytes=await verify(h,value);localSource=true;report({level:'info',kind:'dependency.extension-hit'});}}catch(error){localFailure('extension',error);report({level:'warning',kind:'dependency.extension-unavailable',error:{message:error.message,code:error.code}});}
+  // A foreground restore may have completed while the relay was consulted.
+  if(!bytes&&c){
+   const restored=await stored(url);
+   if(restored)return restored;
+  }
+  if(!bytes&&optimistic&&localFailures.some(f=>f.source==='cache-read'))return null;
   if(!bytes){
    const files=(locations.get(h)||[]).map(({path})=>path);
    if(files.length&&files.every(path=>manifest.files[path].localOnly===true)){
@@ -194,26 +549,98 @@ function createChunkLoader(manifest,{base,scope,fetcher=fetch,folder=()=>library
     report({level:'error',kind:'dependency.local-required',error:{code:error.code,message:error.message,details:error.details,cause:localCause&&{message:localCause.message}}});throw error;
    }
    if(!base)throw Error('DEPENDENCY_OFFLINE_MISSING: '+h);
-   const requestedURL=new URL('chunks/'+h+'.bin',base).href;let response;try{response=await fetcher(requestedURL,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer'});}catch(cause){const error=Object.assign(new Error('Dependency network request failed.',{cause}),{code:'DEPENDENCY_NETWORK',details:{requestedURL,expectedSha256:h}});report({level:'warning',kind:'dependency.remote-failed',error:{code:error.code,message:error.message,details:error.details,cause:{message:cause.message}}});throw error;}
+   if(optimistic&&relayClients&&!await claimDecoderTransfer(h)){
+    report({level:'info',kind:'dependency.prefetch-deferred'});
+    return null;
+   }
+   const requestedURL=new URL('chunks/'+h+'.bin',base).href;let response;try{response=await fetcher(requestedURL,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',...(optimistic?{priority:'low'}:{})});}catch(cause){const error=Object.assign(new Error('Dependency network request failed.',{cause}),{code:'DEPENDENCY_NETWORK',details:{requestedURL,expectedSha256:h}});report({level:'warning',kind:'dependency.remote-failed',error:{code:error.code,message:error.message,details:error.details,cause:{message:cause.message}}});throw error;}
    report({level:'info',kind:'dependency.remote-response',requestedURL,finalURL:response.url,status:response.status,contentType:response.headers.get('content-type')});
    if(!response.ok||response.type==='opaque')throw Object.assign(Error('DEPENDENCY_DOWNLOAD_FAILED: '+response.status+' '+h),{code:'DEPENDENCY_HTTP',details:{requestedURL,finalURL:response.url,status:response.status,contentType:response.headers.get('content-type'),expectedSha256:h}});
    // Reject oversized responses before collecting the body. Even a bad server
    // cannot turn a bounded request into a multi-GiB allocation.
    const reader=response.body.getReader();bytes=new Uint8Array(manifest.chunks[h]);let size=0;
-   try{for(;;){const {done,value}=await reader.read();if(done)break;if(size+value.byteLength>bytes.length)throw Error('Dependency chunk too large');bytes.set(value,size);size+=value.byteLength;}if(size!==bytes.length)throw Error('Dependency chunk truncated');}catch(cause){await reader.cancel().catch(()=>{});throw Object.assign(new Error('Dependency body could not complete.',{cause}),{code:'DEPENDENCY_BODY',details:{requestedURL,finalURL:response.url,status:response.status,expectedSha256:h,expectedBytes:bytes.length,receivedBytes:size}});}
+   // A rejected read interrupts a transfer. A fulfilled but short or
+   // oversized stream is a different condition and must fail its size check.
+   let interrupted=false;
+   try{
+    for(;;){
+     let part;
+     try{part=await reader.read();}catch(cause){interrupted=true;throw cause;}
+     if(part.done)break;
+     if(size+part.value.byteLength>bytes.length)throw Error('Dependency chunk too large');
+     bytes.set(part.value,size);size+=part.value.byteLength;
+    }
+    if(size!==bytes.length)throw Error('Dependency chunk truncated');
+   }catch(cause){
+    await reader.cancel().catch(()=>{});
+    throw Object.assign(new Error('Dependency body could not complete.',{cause}),{
+     code:'DEPENDENCY_BODY',details:{requestedURL,finalURL:response.url,status:response.status,
+      expectedSha256:h,expectedBytes:bytes.length,receivedBytes:size,...(interrupted?{interrupted:true}:{})}
+    });
+   }finally{reader.releaseLock?.();}
    try{await verify(h,bytes);}catch(cause){throw Object.assign(new Error('Dependency integrity verification failed.',{cause}),{code:'DEPENDENCY_INTEGRITY',details:{requestedURL,finalURL:response.url,status:response.status,expectedSha256:h,expectedBytes:bytes.length,receivedBytes:size}});}
   }
   // A full disk must not prevent an otherwise valid online calculation.
-  if(c&&!localSource&&cacheWrites)await c.put(url,new Response(bytes)).catch(()=>{});
+  if(c&&!localSource&&cacheWrites&&!destination)await c.put(url,new Response(bytes)).catch(()=>{});
   report({level:'info',kind:'dependency.verified',receivedBytes:bytes.length,receivedSha256:h});return bytes;
  }
- function load(h,observe){
-  if(active.has(h))return active.get(h);
+ function load(h,observe,optimistic=false,stream=bulk){
+  if(!optimistic){
+   warming.delete(h);
+   const idleData=forget(h);
+   if(idleData){
+    pump();
+    try{observe?.({chunk:h,level:'info',kind:'dependency.decoder-reuse',expectedBytes:idleData.byteLength});}catch{}
+    return Promise.resolve(idleData);
+   }
+  }
+  if(active.has(h)){
+   const pending=active.get(h);
+   if(!optimistic&&localReads.has(h))return pending.then(value=>value??load(h,observe,false,stream));
+   return pending;
+  }
   if(!Object.hasOwn(manifest.chunks,h))return Promise.reject(Error('Unknown dependency chunk'));
-  const job=(async()=>{const bytes=manifest.chunks[h];await new Promise(resolve=>{waiters.push({bytes,resolve});pump();});
-   try{return await read(h,observe);}finally{running--;reserved-=bytes;pump();}
-  })().finally(()=>active.delete(h));active.set(h,job);return job;
+  if(optimistic)localReads.add(h);
+  const job=(async()=>{const bytes=manifest.chunks[h];
+   const small=sideLimit>0&&bytes<=128*1024&&locations.get(h)?.some(({path})=>localFiles.has(path)&&manifest.files[path].chunks.length===1);
+   let extra=await new Promise(resolve=>{waiters.push({bytes,resolve,small});pump();});
+   const promote=extra?()=>new Promise(resolve=>{
+    // Keep the existing memory credit, only change which slot owns it.
+    nearby--;running--;extra=false;
+    waiters.unshift({bytes:0,resolve});pump();
+   }):null;
+   try{return await read(h,observe,optimistic,promote,stream);}finally{running--;if(extra)nearby--;reserved-=bytes;pump();}
+  })().finally(()=>{localReads.delete(h);active.delete(h);});active.set(h,job);return job;
  }
+ // A cache hint is never evidence of integrity. Read through the normal
+ // verifier and retain only an unclaimed, single-use result. Cache-only
+ // probes cannot turn an ordinary foreground request into a false miss.
+ load.prepare=async(h,observe,{retain=false,localOnly=false}={})=>{
+  if(!cacheWrites||!Object.hasOwn(manifest.chunks,h)||active.has(h))return 'skipped';
+  if(idle.has(h))return 'held';
+  // A local handoff checks the actual bytes below. It needs no separate
+  // presence query and can use a directory even if CacheStorage is down.
+  let stored=false;
+  if(!localOnly||!retain){
+   const c=await cache();
+   if(!c||typeof c.keys!=='function')return 'unavailable';
+   stored=(await c.keys(key(h))).length>0;
+   if(stored&&!retain)return 'stored';
+   if(active.has(h)||idle.has(h))return 'joined';
+  }
+  if(retain)warming.add(h);
+  try{
+   const data=await load(h,observe,localOnly||stored?'local':true);
+   if(retain)keep(h,data);
+   return !data?'absent':idle.has(h)?'prepared':'read';
+  }finally{warming.delete(h);}
+ };
+ // Inspect other scopes just once for a multi-file export. Normal reads
+ // still refresh on misses and can share work with this stream.
+ load.beginArchive=()=>{
+  cachePromise=undefined;cacheKeysPromise=undefined;
+  return h=>load(h,undefined,false,true);
+ };
  // A pre-response chunk has a real borrower, unlike legacy load() results.
  // Shared bytes and each response's metadata stay inside the same128MiB cap.
  const preloads=new Map(),cancelled=()=>new DOMException('Dependency preload cancelled','AbortError');
@@ -502,7 +929,7 @@ async function prepareOfflineBrowser(plan,{archive,storage=caches,fetcher=fetch,
  const policyMember=index?.files.get('feature-policy.json'),catalogMember=index?.files.get('feature-catalog.json');if(policyMember||catalogMember){if(!plan.shell.catalog||!catalogMember||catalogMember.size>8_000_000||!policyMember||policyMember.size>65536)throw Error('Selective archive catalogue/policy metadata missing or incompatible');const catalogBytes=new Uint8Array(await index.blob.slice(catalogMember.offset,catalogMember.offset+catalogMember.size).arrayBuffer());if(await sha256(catalogBytes)!==plan.shell.catalog)throw Error('Selective archive catalogue integrity failure');plan={...plan,catalog:validateFeatureCatalog(JSON.parse(new TextDecoder().decode(catalogBytes)),plan.manifest),catalogBytes,featurePolicy:plan.policyEstablished?normalizeFeatureState(plan.featurePolicy):normalizeFeatureState(JSON.parse(await index.blob.slice(policyMember.offset,policyMember.offset+policyMember.size).text()))};}
  const cache=await saveOfflineShell(plan,{storage,fetcher,signal,progress,archiveIndex:index}),chunks=await storage.open(OFFLINE_CHUNKS);
  const network=plan.local?async()=>{throw Error('Offline resource missing. Select your archive.');}:fetcher;
- const load=createChunkLoader(plan.manifest,{base:plan.local?null:remoteBase(plan.manifest.remoteBase,{allowLocal:['127.0.0.1','localhost'].includes(plan.sourceBase.hostname)}),scope:plan.sourceBase,cacheStorage:storage,fetcher:network,archive:index&&archiveChunkReader(index,plan.manifest),...(folder?{folder}:{})});
+ const load=createChunkLoader(plan.manifest,{base:plan.local?null:remoteBase(plan.manifest.remoteBase,{allowLocal:['127.0.0.1','localhost'].includes(plan.sourceBase.hostname)}),scope:plan.sourceBase,cacheStorage:storage,cacheWrites:false,bulk:true,fetcher:network,archive:index&&archiveChunkReader(index,plan.manifest),...(folder?{folder}:{})});
  let completed=0,bytes=0;const required=plan.catalog?[...requiredFeatureChunks(plan.catalog,plan.manifest,plan.featurePolicy||{})]:requiredDependencyChunks(plan.manifest),total=required.length;
  for(const [hash,size]of required){
   signal?.throwIfAborted();let reusedCache=false;
@@ -515,12 +942,14 @@ async function prepareOfflineBrowser(plan,{archive,storage=caches,fetcher=fetch,
  // A public-only archive is complete without restricted models. When the user
  // explicitly supplies those ordinary files, preserve them for offline use as
  // well; an invalid supplied model never becomes a successful import.
- const importedLocalOnlyFiles=[],optional=Object.entries(plan.manifest.files).filter(([path,file])=>file.localOnly===true&&(!plan.catalog||selectActiveFiles(plan.catalog,plan.featurePolicy||{}).has(path))),directory=folder?await folder():await libraryValue('folder').catch(()=>null);
+ const selected=plan.catalog?selectActiveFiles(plan.catalog,plan.featurePolicy||{}):null;
+ const importedLocalOnlyFiles=[],optional=Object.entries(plan.manifest.files).filter(([path,file])=>file.localOnly===true&&(!selected||selected.has(path))),directory=folder?await folder():await libraryValue('folder').catch(()=>null);
+ const save=libraryChunkWriter(chunks,plan.sourceBase,plan.manifest,signal);
  for(const [path,file]of optional){
   signal?.throwIfAborted();const member=index?.files.get(path);let blob=member&&index.blob.slice(member.offset,member.offset+member.size);
   if(!blob&&directory)try{blob=await(await libraryFile(directory,path)).getFile();}catch(error){if(error.name!=='NotFoundError')throw error;}
   if(!blob)continue;
-  await importLibraryFile(blob,file,plan.manifest,(hash,data)=>chunks.put(offlineChunkURL(plan.sourceBase,hash),new Response(data)),signal);
+  await importLibraryFile(blob,file,plan.manifest,save,signal);
   importedLocalOnlyFiles.push(path);progress({phase:'local-models',completed:importedLocalOnlyFiles.length,total:optional.length});
  }
  signal?.throwIfAborted();if((await offlineMissing(plan,{storage})).length)throw Error('Offline resources were removed during installation');
@@ -534,8 +963,11 @@ async function readOfflineInstallation(appBase,identity,{storage=caches}={}){
  const shell=validateOfflineShell(JSON.parse(new TextDecoder().decode(shellBytes)));
  const manifestBytes=new Uint8Array(await(await read('__manifest.json')).arrayBuffer());if(await sha256(manifestBytes)!==shell.manifest)throw Error('Offline manifest identity differs');
  const manifest=validateManifest(JSON.parse(new TextDecoder().decode(manifestBytes))),receiptResponse=await cache.match(new URL('__installation.json',appBase)),receipt=receiptResponse&&await receiptResponse.json();
- const catalogResponse=await cache.match(new URL('__features.json',appBase)),catalog=catalogResponse?validateFeatureCatalog(await catalogResponse.clone().json(),manifest):null,policyResponse=await cache.match(new URL('__feature-policy.json',appBase)),featurePolicy=policyResponse?await policyResponse.json():null;
- if(shell.catalog&&(!catalogResponse||await sha256(new Uint8Array(await catalogResponse.arrayBuffer()))!==shell.catalog))throw Error('Offline feature catalogue identity differs');
+ const catalogResponse=await cache.match(new URL('__features.json',appBase));
+ const catalogBytes=catalogResponse&&new Uint8Array(await catalogResponse.arrayBuffer());
+ if(shell.catalog&&(!catalogBytes||await sha256(catalogBytes)!==shell.catalog))throw Error('Offline feature catalogue identity differs');
+ const catalog=catalogBytes?validateFeatureCatalog(JSON.parse(new TextDecoder().decode(catalogBytes)),manifest):null;
+ const policyResponse=await cache.match(new URL('__feature-policy.json',appBase)),featurePolicy=policyResponse?await policyResponse.json():null;
  return {cache,shell,manifest,receipt,catalog,featurePolicy};
 }
 
@@ -563,7 +995,83 @@ const notify=async type=>{for(const c of await scopedClients())c.postMessage({ty
 async function syncFeaturePolicy(client,policy){return new Promise(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false);},7000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.ready===true);};client.postMessage({type:'local-feature-policy',policy},[channel.port2]);});}
 async function probeClient(client){return new Promise(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false);},7000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.ready===true);};client.postMessage({type:'local-update-probe'},[channel.port2]);});}
 async function helperFetchPinned(event){const state=await updates.read().catch(()=>null),id=event.request.mode==='navigate'?(state?.active?.identity||identity):(clientVersions.get(event.clientId)||state?.clientVersions?.[event.clientId]||state?.active?.identity||identity),headers=new Headers(event.request.headers);headers.set('X-Sherloq-Release',id);const response=await fetch(new Request(event.request.url,{method:event.request.method,headers,credentials:'omit',referrerPolicy:'no-referrer',mode:'same-origin',cache:'no-store'}));if(response.ok&&response.headers.get('X-Sherloq-Release')!==id)return new Response('The local helper does not contain this exact SHERLOQ release. Restore the matching updated archive and launcher; your saved preferences remain local.',{status:409,headers:offlineHeaders('text/plain')});return response;}
-async function installationFor(event){const state=await updates.read().catch(()=>null),id=event.request.mode==='navigate'?(state?.active?.identity||identity):(clientVersions.get(event.clientId)||state?.clientVersions?.[event.clientId]||state?.active?.identity||identity);if(event.clientId&&!clientVersions.has(event.clientId))clientVersions.set(event.clientId,id);if(event.resultingClientId){clientVersions.set(event.resultingClientId,id);if(state?.clientVersions)void updates.change(s=>({...s,clientVersions:{...s.clientVersions,[event.resultingClientId]:id}}));}if(!installations.has(id))installations.set(id,readOfflineInstallation(offlineBase,id));return {id,...await installations.get(id)};}
+// The read/write update transaction is still required for a navigation,
+// a new client or a restored service worker. Never use an in-memory
+// release pin to answer questions about current local server permissions.
+async function installationFor(event){
+ let id, state;
+ if(event.request.mode!=='navigate'&&event.clientId&&!event.resultingClientId)
+  id=clientVersions.get(event.clientId);
+ if(!id){
+  state=await updates.read().catch(()=>null);
+  id=event.request.mode==='navigate'?(state?.active?.identity||identity):
+   (clientVersions.get(event.clientId)||state?.clientVersions?.[event.clientId]||state?.active?.identity||identity);
+ }
+ if(event.clientId&&!clientVersions.has(event.clientId))clientVersions.set(event.clientId,id);
+ if(event.resultingClientId){
+  clientVersions.set(event.resultingClientId,id);
+  if(state?.clientVersions)void updates.change(s=>({...s,clientVersions:{...s.clientVersions,[event.resultingClientId]:id}}));
+ }
+ let pending=installations.get(id);
+ if(!pending){
+  pending=readOfflineInstallation(offlineBase,id);
+  installations.set(id,pending);
+ }
+ try{return {id,...await pending};}
+ catch(error){
+  // A transient read cannot invalidate the next attempt, or discard a
+  // newer snapshot installed while the old request was still pending.
+  if(installations.get(id)===pending)installations.delete(id);
+  throw error;
+ }
+}
+
+// Both objects belong to an immutable installation snapshot, not merely
+// a manifest hash. A policy change replaces the snapshot, even at the
+// same release. An older pinned window can keep its own selection.
+const offlineSelections=new WeakMap();
+function activeOfflineFiles({catalog,featurePolicy}){
+ if(!catalog)return null;
+ let entry=offlineSelections.get(catalog);
+ if(!entry||entry.policy!==featurePolicy){
+  entry={policy:featurePolicy,paths:selectActiveFiles(catalog,featurePolicy||{})};
+  offlineSelections.set(catalog,entry);
+ }
+ return entry.paths;
+}
+
+// The loader already indexes each hash by path and offset. A directory
+// archive need not rescan all model files for every script it serves.
+function offlineLoader({id,receipt,manifest}){
+ if(loads.has(id))return loads.get(id);
+ const scope=new URL(receipt?.sourceBase||sourceBase);
+ const archive=receipt?.transport==='local-server'?async(hash,locations)=>{
+  const size=manifest.chunks[hash];
+  try{
+   const response=await fetch(new URL('__managed/chunks/'+hash,offlineBase));
+   if(response.ok&&response.headers.get('content-length')===String(size)){
+    const bytes=new Uint8Array(size),reader=response.body.getReader();
+    let at=0;
+    for(;;){
+     const {done,value}=await reader.read();
+     if(done)break;
+     if(at+value.length>size){await reader.cancel();throw Error('Local dependency chunk too large');}
+     bytes.set(value,at);at+=value.length;
+    }
+    if(at===size)return bytes;
+   }
+  }catch{}
+  for(const {path,offset} of locations||[]){
+   const response=await fetch(new URL(path,offlineBase),{headers:{Range:'bytes='+offset+'-'+(offset+size-1)}});
+   if(response.status===206&&response.headers.get('content-length')===String(size))
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  return null;
+ }:null;
+ const load=createChunkLoader(manifest,{base:null,scope,fetcher:noNetwork,folder:async()=>null,archive});
+ loads.set(id,load);
+ return load;
+}
 self.addEventListener('message',event=>{if(!(event.source?.url?.startsWith(offlineBase.href)||(fromInstaller(event.source)||fromArchiveBridge(event.source))&&event.data?.type==='local-install-adopt')||!event.data?.type?.startsWith('local-update-')&&!event.data?.type?.startsWith('local-feature-')&&event.data?.type!=='local-install-adopt')return;event.waitUntil((async()=>{const data=event.data;
  if(data.type==='local-install-adopt'){if(activationLock)throw Error('Another local change is being activated');const state=await updates.read(),candidate=state.bootstrapCandidate;if(!candidate||candidate.identity!==data.identity||candidate.status!=='ready')throw Error('Prepared installation reference missing');const current=await readOfflineInstallation(offlineBase,candidate.identity),policy=installationPolicy(state);if(current.catalog)await current.cache.put(new URL('__feature-policy.json',offlineBase),new Response(JSON.stringify(policy),{headers:offlineHeaders('application/json')}));if(!current.receipt?.complete||current.receipt.transport!=='local-server'&&(await offlineMissing({manifest:current.manifest,sourceBase:new URL(current.receipt.sourceBase),catalog:current.catalog,featurePolicy:policy})).length)throw Error('Prepared installation resources missing; choices changed, prepare again');const windows=await installationClients(event.source);activationLock={kind:'install',identity:candidate.identity,owner:event.source.id,clients:windows.map(c=>c.id)};clearTimeout(lockTimer);lockTimer=setTimeout(()=>{activationLock=null;void notify('local-update-cancel');},30000);try{if(state.active&&!(await Promise.all(windows.map(probeClient))).every(Boolean))throw Error('Close older local windows after their calculations before activating this installation');const now=await installationClients(event.source);if(now.some(client=>!activationLock?.clients.includes(client.id)))throw Error('A new local window opened; activate this installation again');await updates.change(s=>{if(s.active?.identity!==candidate.expectedActive||s.bootstrapCandidate?.identity!==candidate.identity||JSON.stringify(installationPolicy(s))!==JSON.stringify(policy))throw Error('Another local version or feature choice changed; prepare again');return {...s,previous:s.active?.identity===candidate.identity?s.previous:s.active,active:{...(s.active?.identity===candidate.identity?s.active:{}),...candidate,status:'active',policy},bootstrapCandidate:null,journal:journal(s,'installation-activated',{identity:candidate.identity})};});installations.clear();loads.delete(candidate.identity);activationLock=null;clearTimeout(lockTimer);await notify('local-update-activated');return {ok:true};}catch(error){activationLock=null;clearTimeout(lockTimer);await notify('local-update-cancel');throw error;}}
  if(data.type==='local-update-network-open'){networkSessions.set(event.source.id,Date.now()+30*60*1000);return {ok:true};}
@@ -585,6 +1093,25 @@ self.addEventListener('message',event=>{
 });
 const noNetwork=async()=>{throw Error('Offline dependency missing. Restore your archive.');};
 
+// Only a visible, already-bound client can prepare installed components.
+// This path is independent of the optional public update session.
+self.addEventListener('message',event=>{
+ const {data,source}=event;
+ if(data?.type!=='dependency-image-open'||data.localOnly!==true||
+    source?.type!=='window'||source.visibilityState!=='visible'||
+    !source.url?.startsWith(offlineBase.href)||!source.id||activationLock)return;
+ const id=clientVersions.get(source.id),snapshot=id&&installations.get(id);
+ if(!snapshot)return;
+ event.waitUntil((async()=>{
+  const entry=await snapshot;
+  if(!entry.receipt?.complete||entry.shell.manifest!==data.manifest||
+     activationLock||installations.get(id)!==snapshot||clientVersions.get(source.id)!==id)return;
+  await primeImageDecoders(entry.manifest,offlineLoader({id,...entry}),{
+   onlyLocal:true,selected:activeOfflineFiles(entry)
+  });
+ })().catch(()=>{}));
+});
+
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
  let finishArchive=()=>{};
@@ -599,22 +1126,21 @@ self.addEventListener('fetch',event=>{
   if(name==='dependency-config.json')return new Response(JSON.stringify({schema:'sherloq.dependency-config/1',enabled:false,offline:true,offlineMode:receipt?.transport==='local-server'?'archive':'browser',workerType:shell.workerType||'module',manifest:shell.manifest,version:shell.version,sourceBase:chunkScope.href,managedStorage:receipt?.managedStorage===true,updaterChannel:'https://raw.githubusercontent.com/Kinkazma/sherloq-web/main/releases/stable.json'}),{headers:offlineHeaders('application/json')});
   if(name==='__offline-status.json'){const missing=await offlineMissing(plan);return new Response(JSON.stringify({complete:!!receipt?.complete&&(!missing.length||receipt.transport==='local-server'),missing:missing.length,storage:receipt?.transport==='local-server'?'archive':'browser',version:shell.version}),{headers:offlineHeaders('application/json')});}
   if(name.startsWith('__managed/')&&(receipt?.managedStorage===true||receipt?.transport==='local-server'&&(name.startsWith('__managed/chunks/')||name==='__managed/inventory')))return fetch(event.request);
-  if(!loads.has(id)){const archive=receipt?.transport==='local-server'?async hash=>{const size=manifest.chunks[hash];try{const response=await fetch(new URL('__managed/chunks/'+hash,offlineBase));if(response.ok&&response.headers.get('content-length')===String(size)){const bytes=new Uint8Array(size),reader=response.body.getReader();let at=0;for(;;){const {done,value}=await reader.read();if(done)break;if(at+value.length>size){await reader.cancel();throw Error('Local dependency chunk too large');}bytes.set(value,at);at+=value.length;}if(at===size)return bytes;}}catch{}for(const [path,file]of Object.entries(manifest.files)){let offset=0;for(const h of file.chunks){if(h===hash){const size=manifest.chunks[h],response=await fetch(new URL(path,offlineBase),{headers:{Range:'bytes='+offset+'-'+(offset+size-1)}});if(response.status===206&&response.headers.get('content-length')===String(size))return new Uint8Array(await response.arrayBuffer());}offset+=manifest.chunks[h];}}return null;}:null;loads.set(id,createChunkLoader(manifest,{base:null,scope:chunkScope,fetcher:noNetwork,folder:async()=>null,archive}));}const offlineLoad=loads.get(id);
+  const offlineLoad=offlineLoader(installation);
   if(name==='__dependency_download__/kit.tar'){
    const headers={...offlineHeaders('application/x-tar'),'Content-Disposition':'attachment; filename="SHERLOQ-complet.tar"'};
    if(event.request.method==='HEAD')return new Response(null,{headers});
    const id=url.searchParams.get('id'),requested=localExports.get(id);localExports.delete(id);if(!requested)throw Error('Start archive creation from the offline setup');
    let archiveReader;if(requested.archive){const index=await indexResourceTar(requested.archive),member=index.files.get('manifest.json');let previousManifest=manifest;if(member&&member.size<=8_000_000)previousManifest=validateManifest(JSON.parse(await index.blob.slice(member.offset,member.offset+member.size).text()));archiveReader=archiveChunkReader(index,previousManifest);}const publicBase=requested.allowPublicNetwork?remoteBase(manifest.remoteBase):null;if(publicBase&&!publicBase.startsWith('https://raw.githubusercontent.com/Kinkazma/sherloq-web/'))throw Error('Unexpected public archive source');const exportLoad=requested.allowPublicNetwork||archiveReader?createChunkLoader(manifest,{base:publicBase,scope:chunkScope,fetcher:requested.allowPublicNetwork?fetch:noNetwork,archive:archiveReader}):offlineLoad;
-   const selectedPaths=catalog?selectActiveFiles(catalog,featurePolicy||{}):undefined;
+   const selectedPaths=activeOfflineFiles(installation)??undefined;
    const extras=(async function*(){for(const [route,path]of [['__features.json','feature-catalog.json'],['__feature-policy.json','feature-policy.json'],['__release.json','local-release.json']]){const r=await cache.match(new URL(route,offlineBase));if(r)yield [path,new Uint8Array(await r.arrayBuffer())];}const metadata=await cache.match(new URL('__shell.json',offlineBase));yield ['offline-kit.json',new Uint8Array(await metadata.arrayBuffer())];for(const [path,meta]of Object.entries(shell.files)){const r=await cache.match(new URL(path,offlineBase));if(!r)throw Error('Offline application file missing');const bytes=new Uint8Array(await r.arrayBuffer());if(bytes.length!==meta.size||await sha256(bytes)!==meta.sha256)throw Error('Offline application integrity failure');yield ['app/'+path,bytes];}})();
    const notify=data=>self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>clients.filter(c=>c.url.startsWith(offlineBase.href)||fromInstaller(c)).forEach(c=>c.postMessage({type:'dependency-download-progress',id,...data})));
    const stream=resourceTarStream(manifest,exportLoad,{extras,selectedPaths,manifestBytes:new Uint8Array(await(await cache.match(new URL('__manifest.json',offlineBase))).arrayBuffer()),progress:value=>void notify({value,total:publicDependencyEntries(manifest).filter(([path])=>!selectedPaths||selectedPaths.has(path)).length}),finished:error=>{void notify({done:true,error:error?.message}).finally(finishArchive);}});
    return new Response(stream,{headers});
   }
-  if(manifest.files[name]){if(catalog&&!selectActiveFiles(catalog,featurePolicy||{}).has(name))return new Response('FEATURE_UNINSTALLED: This local function was voluntarily removed',{status:410,headers:offlineHeaders('text/plain')});return dependencyResponse(manifest.files[name],manifest,offlineLoad,event.request);}
+  if(manifest.files[name]){if(catalog&&!activeOfflineFiles(installation).has(name))return new Response('FEATURE_UNINSTALLED: This local function was voluntarily removed',{status:410,headers:offlineHeaders('text/plain')});return dependencyResponse(manifest.files[name],manifest,offlineLoad,event.request);}
   if(name==='app.html'){
-   const missing=await offlineMissing(plan);
-   if(!receipt?.complete||(missing.length&&receipt.transport!=='local-server'))return Response.redirect(new URL('offline-setup.html',offlineBase),302);
+   if(!receipt?.complete||(receipt.transport!=='local-server'&&(await offlineMissing(plan)).length))return Response.redirect(new URL('offline-setup.html',offlineBase),302);
   }
   const cachePath=name==='__shell-file/dependency-config.json'?'dependency-config.json':name;
   const response=await cache.match(new URL(cachePath,offlineBase));

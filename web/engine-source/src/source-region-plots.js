@@ -1,3 +1,4 @@
+import {linkResultStores} from './result-residency.js';
 import {EngineError,requireValue,checkAbort,controlCheckpoint} from './errors.js';
 import {plotsParams} from './plots.js';
 import {plotsStreamMath,plotsStreamHeapBytes} from './plots-stream-math.js';
@@ -5,7 +6,7 @@ import {createSegmentedBytes} from './segmented-bytes.js';
 
 const columns=['Red','Green','Blue','Hue','Saturation','Value'],weights=[1,4,6,4,1];
 function reflected(value,size){if(size===1)return 0;while(value<0||value>=size)value=value<0?-value:2*size-value-2;return value;}
-const retained=store=>{let refs=1;return{store,retain(){requireValue(refs>0,'Scoped plot values disposed.');refs++;},async release(){if(--refs===0)await store.dispose();}};};
+import {retainPlotValues,plotValueCache} from './plots-cache-owner.js';
 
 /** A missing sample is a membership bit, never an observed black pixel. */
 function storedMembership(rgb,mask,width,height,budget){let closed=false;return{width,height,
@@ -34,11 +35,11 @@ export async function sourceRegionPyrDown(source,{budget,signal,storage={},block
  }finally{if(!committed)await Promise.all([rgb?.dispose(),mask?.dispose()]);}
 }
 
-function valuesTable(shared,{count,width,height,scale},budget){shared.retain();let closed=false;
+function valuesTable(shared,{count,width,height,scale},budget){const lease=shared.retain();let closed=false;
  const descriptor=Object.freeze({id:crypto.randomUUID(),revision:1,format:'float32-table',rowCount:count,columns:Object.freeze([...columns]),order:'observed-native-pyrDown-row,column',coordinates:'native-pyrDown-level',scale,gridWidth:width,gridHeight:height,storage:shared.store.storage,membership:'positive observed Gaussian support; excluded observations absent, weights renormalized'});
  const table={descriptor,async readRows({offset=0,length=4096}={},{signal}={}){requireValue(!closed&&Number.isSafeInteger(offset)&&offset>=0&&offset<=count&&Number.isSafeInteger(length)&&length>0,'Invalid scoped plot page.');length=Math.min(length,count-offset);const release=budget.reserve(length*24);try{checkAbort(signal);const data=new Float32Array(length*6);await shared.store.readInto(new Uint8Array(data.buffer),offset*24);checkAbort(signal);return{tableId:descriptor.id,revision:1,offset,length,totalRows:count,columns:[...columns],data,done:offset+length===count,release};}catch(e){release();throw e;}},
   async readCsv(request,hooks={}){let page,release;try{page=await table.readRows(request,hooks);release=budget.reserve(page.length*1024+1024);let text=page.offset===0?columns.join(',')+'\r\n':'';for(let i=0;i<page.data.length;i+=6){if(i%12288===0)await controlCheckpoint(hooks.signal);text+=Array.from(page.data.subarray(i,i+6)).join(',')+'\r\n';}return{tableId:descriptor.id,revision:1,offset:page.offset,length:page.length,nextOffset:page.offset+page.length,totalRows:count,done:page.done,mime:'text/csv',bytes:new TextEncoder().encode(text),release};}catch(e){release?.();throw e;}finally{page?.release();}},
-  async dispose(){if(closed)return;closed=true;await shared.release();}};return table;
+  async dispose(){closed=true;await lease.dispose();}};return linkResultStores(table,shared.store);
 }
 
 export async function sourceRegionPlots({task,original,derived,view,domain,budget,signal,onProgress,publishTable,releaseResult,cpuKernel}){
@@ -57,8 +58,8 @@ export async function sourceRegionPlots({task,original,derived,view,domain,budge
      for(let x=0;x<width;){if(!part.pixels.membership[x]){x++;continue;}const start=x,isPrefix=x<prefix;while(x<width&&part.pixels.membership[x]&&(x<prefix)===isPrefix&&x-start<16384)x++;const length=x-start,padded=isPrefix?Math.ceil(length/4)*4:length,free=budget.reserve(padded*64);
       try{const data=new Uint8Array(padded*3);data.set(part.pixels.data.subarray(start*3,x*3));for(let at=length;at<padded;at++)data.set(data.subarray(0,3),at*3);const result=math.run({op:'values',rgb:data,width:padded,rows:1,original:cpuKernel==='reference'});await values.write(new Uint8Array(result.values.buffer,0,length*24),written*24);written+=length;}finally{free();}
      }}finally{part.release();}onProgress?.({phase:'source-region-plots-values',completed:y+1,total:height,fraction:(scale+(y+1)/height)/(scale+1)});
-   }requireValue(written===count,'Scoped plot population differs from its native membership.');await values.flush();checkAbort(signal);const shared=retained(values);values=null;const raster=owned;owned=null;
-   newCache=cache={sourceRegionPlots:true,boundaryPolicy:'observed-gaussian-v2',scale,width,height,count,shared,raster,disposed:false,async dispose(){if(this.disposed)return;this.disposed=true;await Promise.all([shared.release(),raster?.dispose()]);}};
+   }requireValue(written===count,'Scoped plot population differs from its native membership.');await values.flush();checkAbort(signal);const shared=retainPlotValues(values);values=null;const raster=owned;owned=null;
+   newCache=cache=plotValueCache({sourceRegionPlots:true,boundaryPolicy:'observed-gaussian-v2',scale,width,height,count,shared,raster,rgb:raster});
   }
   table=valuesTable(cache.shared,cache,budget);checkAbort(signal);descriptor=publishTable(task.imageId,{surface:table});if(previous!==cache)await previous?.dispose();checkAbort(signal);derived.plotsCache=cache;published=true;
   return{id:task.id,imageId:task.imageId,operation:task.operation,status:'ok',layout:'table',tables:{values:descriptor},data:{scale,count:cache.count,columns:[...columns],style:p},layers:[],semantics:'Native RGB/HSV row order and5x5 pyrDown weights. Incomplete sampling support omits excluded observations and normalizes over positive observed Gaussian mass. Complete support preserves native bytes; no selected boundary band is discarded.',metrics:{valuesCached:hit,samplingScale:scale,sourcePixels:domain.width*domain.height,admittedSourcePixels:domain.countIncluded,admittedSamples:cache.count,storedValueBytes:cache.count*24},provenance:{params:p,sourceRegionDomain:domain.descriptor,excludedParticipation:'omitted before native pyrDown and HSV',nativeSupport:'reflected5x5 positive observed mass at every requested level',incompleteSupport:'sum(admittedRGB*integerGaussian)/sum(admittedGaussian)',originalEncodedBytesPreserved:true}};

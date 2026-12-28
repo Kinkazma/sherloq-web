@@ -1,7 +1,7 @@
 let sessionFolder;
 // Prefer disk-backed browser storage. Adopt the owner before storage can create
 // a file; failed opening cleanup fences that owner until its explicit retry.
-export async function createExportSink({memoryBudgetBytes,signal,mime,onOwner}={}){
+export async function createExportSink({memoryBudgetBytes,signal,mime,onOwner,memoryOnly=false}={}){
  let root,name,handle,writer,parts=[],size=0,closed=false,removed=false,retiring=false,cleanupTask,openingFailure,resolveOpening;
  const openingDone=new Promise(resolve=>resolveOpening=resolve),operations=new Set();
  const cancelled=()=>Object.assign(Error('Export cancelled'),{code:'CANCELLED'});
@@ -13,7 +13,7 @@ export async function createExportSink({memoryBudgetBytes,signal,mime,onOwner}={
   finish:()=>operation(async()=>{ready();if(writer){await writer.close();closed=true;return{blob:await handle.getFile(),storage:'opfs',cleanup};}const blob=new Blob(parts,{type:mime});closed=true;parts=[];return{blob,storage:'memory',cleanup};}),abort:cleanup};
  try{
   onOwner?.(owner);
-  try{if(navigator.storage?.getDirectory){const storage=await navigator.storage.getDirectory();const parent=await storage.getDirectoryHandle('sherloq-exports',{create:true});
+  try{if(!memoryOnly&&navigator.storage?.getDirectory){const storage=await navigator.storage.getDirectory();const parent=await storage.getDirectoryHandle('sherloq-exports',{create:true});
    if(!sessionFolder){sessionFolder='session-'+crypto.randomUUID();if(navigator.locks){for await(const [old] of parent.entries()){if(old.startsWith('session-'))await navigator.locks.request('sherloq-export-'+old,{ifAvailable:true},async lock=>{if(lock)await parent.removeEntry(old,{recursive:true}).catch(()=>{});});}void navigator.locks.request('sherloq-export-'+sessionFolder,()=>new Promise(()=>{}));}}
    root=await parent.getDirectoryHandle(sessionFolder,{create:true});name='export-'+crypto.randomUUID();handle=await root.getFileHandle(name,{create:true});writer=await handle.createWritable();}}
   catch(primary){

@@ -4,6 +4,7 @@ import {parseHTML} from 'linkedom';
 import {mountLoupeEffectControls} from '../sherloq-browser/assets/loupe-effects-controls.js';
 import {mountMediaControls} from '../sherloq-browser/assets/media-controls.js';
 import {equalizationMethods,readEqualization} from '../sherloq-browser/assets/equalization-menu.js';
+import {INTERFACE_TEXT_SIZES} from '../sherloq-browser/assets/interface-text-size.js';
 import {validateMediaPreferences} from '../sherloq-browser/assets/media-settings.js';
 
 function dom(){
@@ -44,10 +45,21 @@ test('the active Enhanced magnifier checkbox can disable and restore its saved m
 
 test('the media-dialog enhancement-context fallback forwards enabled-only changes',()=>{
  const d=dom();let preferences=validateMediaPreferences({loupe:{enabled:true}}),context=validateMediaPreferences({loupe:{effects:{enhance:{enabled:true,mode:'equalize'}}}}).loupe.effects.enhance,ui;const calls=[];
- ui=mountMediaControls(d.document,{getPreferences:()=>preferences,setPreferences:value=>{preferences=validateMediaPreferences(value);ui?.sync();},language:()=> 'fr',getEnhancementContext:()=>context,setEnhancementContext:value=>{calls.push(structuredClone(value));context=value;}});
+ // Linkedom does not expose the browser's Option constructor on the Node global.
+ const prior=Object.getOwnPropertyDescriptor(globalThis,'Option');
  try{
+  Object.defineProperty(globalThis,'Option',{configurable:true,value:function Option(text,value){
+   const option=d.document.createElement('option');option.textContent=text;option.value=value;return option;
+  }});
+  ui=mountMediaControls(d.document,{getPreferences:()=>preferences,setPreferences:value=>{preferences=validateMediaPreferences(value);ui?.sync();},language:()=> 'fr',getEnhancementContext:()=>context,setEnhancementContext:value=>{calls.push(structuredClone(value));context=value;}});
+  const size=d.document.getElementById('interface-text-size');
+  assert.deepEqual([...size.options].map(o=>o.value),INTERFACE_TEXT_SIZES.map(String));
+  assert.equal(size.value,String(preferences.textSize));
   const host=d.document.getElementById('loupe-dialog'),box=group(host).querySelector('[data-effect="enhance.enabled"]');assert.equal(box.checked,true);assert.equal(box.disabled,false);
   box.checked=false;box.dispatchEvent(new d.window.Event('change',{bubbles:true}));assert.equal(calls.length,1);assert.equal(context.enabled,false);assert.equal(context.mode,'equalize');assert.equal(preferences.loupe.effects.enhance.enabled,false,'the active-tool context does not overwrite global loupe effect preferences');
   box.checked=true;box.dispatchEvent(new d.window.Event('change',{bubbles:true}));assert.equal(calls.length,2);assert.equal(context.enabled,true);assert.equal(context.mode,'equalize');
- }finally{ui.dispose();d.close();}
+ }finally{
+  if(prior)Object.defineProperty(globalThis,'Option',prior);else delete globalThis.Option;
+  try{ui?.dispose();}finally{d.close();}
+ }
 });

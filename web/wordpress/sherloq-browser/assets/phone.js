@@ -20,7 +20,7 @@ function button(name,image,fn){
  if(name)b.append(el('span','',name))
  b.onclick=fn;return b
 }
-import {searchKey as normalize,searchTerms} from './tool-organization.js?v=0.37.2'
+import {searchKey as normalize,searchTerms} from './tool-organization.js?v=0.38.0'
 export function mountPhone(api){
  const {state}=api,app=$('#workspace-app'),head=app.querySelector('.app-toolbar')
  const drawer=el('div','ph-drawer'),nav=el('nav','ph-nav'),title=el('div','ph-title'),tools=$('#tool-tree')
@@ -176,6 +176,7 @@ export function mountPhone(api){
      entries.sort((a,b)=>sort?a.open.textContent.localeCompare(b.open.textContent,state.language):rank(a.id)-rank(b.id))
      for(const {open,name,id} of entries){
        const row=el('div','ph-doc'),b=button(open.textContent,null,()=>{filter='';open.click();show(id==='inspection.histogram'?'':'settings')})
+       if(open.dataset.newFeature)b.dataset.newFeature=open.dataset.newFeature
        b.dataset.pick=id;b.firstChild.append(el('small','',name))
        const orig=open.nextElementSibling,star=button(orig.textContent,null,()=>orig.click())
        star.setAttribute('aria-label',orig.title);star.setAttribute('aria-pressed',orig.getAttribute('aria-pressed'))
@@ -192,7 +193,7 @@ export function mountPhone(api){
    r.ready.then(()=>{
      const host=r.panel,root=host.shadowRoot
      if(!root||r.closed)return
-     const css=el('link','');css.rel='stylesheet';css.href=new URL('./panel-phone.css?v=0.37.2',import.meta.url).href
+     const css=el('link','');css.rel='stylesheet';css.href=new URL('./panel-phone.css?v=0.38.0',import.meta.url).href
      css.onload=()=>{r.controller?.fit?.();r.course?.frame?.()}
      root.append(css)
      host.toggleAttribute('data-sheet',mode==='settings')

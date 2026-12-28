@@ -20,6 +20,8 @@ export async function createAutomaticClient({computeProfile = 'maximum', extensi
   if (extensionId) try { hints = await readExtensionMemoryHints(extensionId); } catch { /* Optional bridge. */ }
   const engine = engineFactory({computeProfile, resourceHints: hints ?? undefined, ...(memoryBudgetBytes ? {memoryBudgetBytes} : {}), ...(extensionId ? {memoryExtensionId: extensionId} : {})});
   let analysisPolicy,queue = Promise.resolve(), disposed = false, models = new Set(), abort, analysis, retained, source, rendered, renderingLayer, disposePromise,regionPresentation;
+  let queued = 0, reusable = false;
+  const exportLoans = new Set();
   const pendingOriginals = new Set(),pendingArchives = new Set(),pendingD2Previews=new Set(),d2Adaptive=createAdaptivePreview();let previewAbort;
   const unavailable=message=>Object.assign(new Error(message),{code:'PREVIEW_UNAVAILABLE'});
   const acknowledged=value=>{if(value===false||value===0)throw unavailable('Temporary preview retirement was not acknowledged.');};
@@ -28,7 +30,48 @@ export async function createAutomaticClient({computeProfile = 'maximum', extensi
     const pending=(async()=>{const failures=[];for(const[id,release]of [...record.surfaces].map(id=>[id,()=>engine.releaseSurface(id)]))try{acknowledged(await release());record.surfaces.delete(id);}catch(error){failures.push(error);}for(const id of [...record.credits])try{acknowledged(await engine.releaseExternalMemory(id));record.credits.delete(id);}catch(error){failures.push(error);}if(!record.surfaces.size&&!record.credits.size)pendingD2Previews.delete(record);if(failures.length)throw failures[0];})();record.pending=pending;void pending.finally(()=>{if(record.pending===pending)record.pending=null;}).catch(()=>{});return pending;
   }
   async function drainD2Previews(){for(const record of [...pendingD2Previews])await retireD2Preview(record);}
-  function enqueue(fn) { const task = queue.then(async() => { if (disposed) throw cancelled();await drainD2Previews();return fn(); }); queue = task.catch(() => {}); return task; }
+  function enqueue(fn) {
+    queued++;
+    const task = queue.then(async () => {
+      try {
+        if (disposed) throw cancelled();
+        await drainD2Previews();
+        return await fn();
+      } finally { queued--; }
+    });
+    queue = task.catch(() => {});
+    return task;
+  }
+  function canReuseForSource(profile) {
+    return !!(source && reusable && !disposed && computeProfile === profile && !queued && !abort &&
+      !previewAbort && !checkpoint() && !pendingOriginals.size && !pendingD2Previews.size &&
+      !pendingArchives.size && !exportLoans.size &&
+      (!analysisPolicy || analysisPolicy === JSON.stringify(localFeaturePolicy.snapshot())));
+  }
+  function retired(ack, kind) {
+    if (ack === false || ack === 0)
+      throw Object.assign(new Error(kind + ' retirement was not acknowledged.'), {code:'STORAGE_IO'});
+  }
+  async function drainArchives() {
+    for (const id of pendingArchives) {
+      retired(await engine.releaseExport(id), 'Archive');
+      pendingArchives.delete(id);
+    }
+  }
+  function reserveExport(bytes) {
+    return enqueue(async () => {
+      const lease = await engine.reserveExternalMemory({bytes});
+      let releasing;
+      exportLoans.add(lease);
+      return () => {
+        if (!exportLoans.has(lease)) return;
+        return releasing ??= Promise.resolve().then(async () => {
+          retired(await engine.releaseExternalMemory(lease.id), 'Export loan');
+          exportLoans.delete(lease);
+        }).finally(() => { releasing = null; });
+      };
+    });
+  }
   function hooks() { return {signal: abort?.signal, onProgress}; }
   function checkCurrentAbort(){if(abort?.signal.aborted)throw cancelled();}
   async function configure(excludedFeatures=[],{needsOCR=true}={}) {
@@ -52,13 +95,13 @@ export async function createAutomaticClient({computeProfile = 'maximum', extensi
     models.add('ocr');
     }
   }
-  async function releaseRendering() { if (rendered) { const previous = rendered; await engine.releaseSurface(previous.id); if(rendered===previous){rendered = null; renderingLayer = null;} } }
+  async function releaseRendering() { if (rendered) { const previous = rendered; retired(await engine.releaseSurface(previous.id),'Rendering'); if(rendered===previous){rendered = null; renderingLayer = null;} } }
   function checkpoint() { return retained ?? (analysis?.data?.state?.resumable?.length ? {analysisId: analysis.analysisId, state: analysis.data.state, completed: analysis.data.state.completed} : null); }
-  async function releaseRegionPresentation(){if(!regionPresentation)return;const old=regionPresentation;await engine.releaseSurface(old.surface.id);if(regionPresentation===old)regionPresentation=null;}
+  async function releaseRegionPresentation(){if(!regionPresentation)return;const old=regionPresentation;retired(await engine.releaseSurface(old.surface.id),'Presentation');if(regionPresentation===old)regionPresentation=null;}
   async function normalizeRegionPresentation(value){const surface=value?.sourceRegionSourceSurface;if(!surface||surface.id===source?.surface.id)return value;const fingerprint=value.sourceRegionDomain?.fingerprint;if(regionPresentation?.fingerprint===fingerprint){if(surface.id!==regionPresentation.surface.id)await engine.releaseSurface(surface.id);return{...value,sourceRegionSourceSurface:regionPresentation.surface};}await releaseRegionPresentation();regionPresentation={surface,fingerprint};return value;}
   async function releaseAnalysis() {
     const id = analysis?.analysisId ?? retained?.analysisId;
-    if (id) await engine.releaseAutomatic();
+    if (id) retired(await engine.releaseAutomatic(), 'Analysis');
     analysis = retained = null;await releaseRegionPresentation();
   }
   // Pixels stay owned by the worker. Presentation and NPZ read those originals;
@@ -129,11 +172,44 @@ export async function createAutomaticClient({computeProfile = 'maximum', extensi
   return {
     deployment,
     previewD2Minimum,previewOpacity,
+    coolResults({targetBytes,current}={}){
+      const expected=rendered;
+      return enqueue(()=>{
+        if(current?.()===false||disposed||abort||previewAbort||!expected||expected!==rendered||pendingArchives.size)return null;
+        return engine.coolResults({handles:[{id:expected.id,revision:expected.revision}],targetBytes});
+      });
+    },
     get result() { return analysis; }, get checkpoint() { return checkpoint(); }, get source() { return source; },
     capabilities: () => engine.capabilities(),
-    reserveExport:async bytes=>{const lease=await enqueue(()=>engine.reserveExternalMemory({bytes}));return()=>engine.releaseExternalMemory(lease.id);},
+    canReuseForSource, reserveExport,
     pause() { abort?.abort(); return queue; },
-    load(input) { return enqueue(() => execute(async () => { await releaseRendering(); await releaseAnalysis(); const previous = source; source = null; if (previous) pendingOriginals.add(previous.id); for(const id of pendingOriginals){await engine.unload(id);pendingOriginals.delete(id);} source = await engine.loadBlob({...input, layout: 'segmented'}, hooks()); return null; })).then(() => source); },
+    load(input) {
+      return enqueue(async () => {
+        if (exportLoans.size) throw Object.assign(new Error('Export still owns the source.'), {code:'BUSY'});
+        reusable = false;
+        // Only model/configuration state survives. Refused retirements keep
+        // their exact owner and prevent a new source from reaching the worker.
+        await execute(async () => {
+          await drainArchives();
+          await releaseRendering();
+          await releaseAnalysis();
+          const previous = source;
+          source = null;
+          if (previous) pendingOriginals.add(previous.id);
+          for (const id of pendingOriginals) {
+            retired(await engine.unload(id), 'Original');
+            pendingOriginals.delete(id);
+          }
+          analysisPolicy = null;
+          d2Adaptive.reset?.();
+          checkCurrentAbort();
+          source = await engine.loadBlob({...input, layout:'segmented'}, hooks());
+          return null;
+        });
+        reusable = true;
+        return source;
+      });
+    },
     run(task) { return enqueue(() => execute(async () => { localFeaturePolicy.assertTaskAvailable(task);if(task.sourceRegionDomain){const domain=await compileOriginalSourceRegions(task.sourceRegionDomain);checkCurrentAbort();if(domain.sourceSha256!==source.sha256||domain.sourceWidth!==source.width||domain.sourceHeight!==source.height)throw Object.assign(Error('Original-source automatic domain belongs to another source.'),{code:'SOURCE_REGIONS_INVALID'});const regionCapabilities=(await engine.capabilities()).sourceRegions;checkCurrentAbort();assertSourceRegionOperation(task.operation,{shape:sourceRegionDomainShape(domain),params:task.params,task,capabilities:regionCapabilities});task={...task,sourceRegionDomain:domain.descriptor};}analysisPolicy=JSON.stringify(localFeaturePolicy.snapshot());const excludedFeatures=localFeaturePolicy.automaticExcludedFeatures();task={...task,params:{...task.params,...(excludedFeatures.length?{excludedFeatures}:{})}};await releaseRendering();checkCurrentAbort();const scope=task.params?.scientificScope,nativeAcquisitionsOnly=scope?.version==='original-source-regions-batch-1'&&(scope.text?.skipped===true||scope.text?.disabled===true);await configure(excludedFeatures,{needsOCR:!(task.operation==='analysis.clones'&&scope?.text?.status==='complete'&&!nativeAcquisitionsOnly)});checkCurrentAbort();await releaseAnalysis();checkCurrentAbort();return engine.run(task,hooks()); })); },
     resume() { return enqueue(() => execute(async () => { if(analysisPolicy!==JSON.stringify(localFeaturePolicy.snapshot()))throw Object.assign(Error('Les fonctions locales ont changé ; relancez l’analyse avec les méthodes disponibles.'),{code:'FEATURE_POLICY_CHANGED'});const point = checkpoint(); if (!point) throw new Error('No retained analysis to resume.'); return engine.resumeAutomatic({analysisId: point.analysisId}, hooks()); })); },
     update(view = [], filters) { return enqueue(() => execute(async () => { if (!analysis) throw new Error('No analysis result.'); await releaseRendering(); return engine.updateAutomatic({analysisId: analysis.analysisId, view, ...(filters ? {filters} : {})}, hooks()); })); },
@@ -147,17 +223,18 @@ export async function createAutomaticClient({computeProfile = 'maximum', extensi
       abort = new AbortController();
       let archive,failed=false,primary;
       try {
-        for(const id of pendingArchives){await engine.releaseExport(id);pendingArchives.delete(id);}
+        await drainArchives();
         const id = analysis?.analysisId ?? retained?.analysisId; if (!id) throw new Error('No retained analysis.');
-        archive = await engine.exportAutomatic({analysisId: id, storage: 'temporary'}, hooks());pendingArchives.add(archive.id);
+        archive = await engine.exportAutomatic({analysisId: id, storage: 'temporary', ...(sink.batchFile?{batchFile:sink.batchFile}:{})}, hooks());pendingArchives.add(archive.id);
+        if(sink.acceptArchive?.(archive)){checkCurrentAbort();return analysis;}
         for (let offset = 0; offset < archive.byteLength; offset += 1024 * 1024) {
           if (abort.signal.aborted) throw cancelled();
           const {bytes} = await engine.readExport({exportId: archive.id, revision: archive.revision, offset, length: Math.min(1024 * 1024, archive.byteLength - offset)}, hooks());
           await sink.write(bytes); onProgress({phase: 'export-download', completed: offset + bytes.length, total: archive.byteLength});
         }
         return analysis;
-      } catch(error){failed=true;primary=error;throw error;} finally {try{if(archive)try{await engine.releaseExport(archive.id);pendingArchives.delete(archive.id);}catch(error){if(failed){if(primary&&typeof primary==='object'&&Object.isExtensible(primary))try{primary.cleanupError??=error;}catch{}}else throw error;}}finally{abort=null;}}
+      } catch(error){failed=true;primary=error;throw error;} finally {try{if(archive)try{const ack=await engine.releaseExport(archive.id);if(ack===false||ack===0)throw Object.assign(Error('Export release refused.'),{code:'STORAGE_IO'});pendingArchives.delete(archive.id);}catch(error){if(failed){if(primary&&typeof primary==='object'&&Object.isExtensible(primary))try{primary.cleanupError??=error;}catch{}}else throw error;}}finally{abort=null;}}
     }); },
-    dispose() { if (disposePromise) return disposePromise; disposed = true; abort?.abort();previewAbort?.abort(); disposePromise = queue.then(async () => {await drainD2Previews();await engine.dispose(); source = analysis = retained = rendered = regionPresentation = null; pendingOriginals.clear();pendingArchives.clear(); }).catch(error=>{disposePromise=null;throw error;}); return disposePromise; }
+    dispose() { if (disposePromise) return disposePromise; disposed = true; abort?.abort();previewAbort?.abort(); disposePromise = queue.then(async () => {await drainD2Previews();retired(await engine.dispose(),'Worker'); exportLoans.clear(); source = analysis = retained = rendered = regionPresentation = null; pendingOriginals.clear();pendingArchives.clear(); }).catch(error=>{disposePromise=null;throw error;}); return disposePromise; }
   };
 }

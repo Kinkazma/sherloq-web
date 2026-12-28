@@ -44,7 +44,19 @@ export function withM2NativeSourceTransport(client,{channelFactory=()=>new Messa
    throw error;
   }finally{detach();}
  }
+ function checkNativeLoans(){
+  if(closing||disposed||failedCfaSources.size||[...sources].some(s=>s.retiring||s.cleanupFailure||s.hostAcknowledged||s.resultId===undefined))
+   throw new EngineError('BUSY','An M2 source is being transferred or retired.');
+ }
  return{...client,analyzeNativeRectangle,retirePendingNativeSources,
+  ...(typeof client.coolResults==='function'?{async coolResults(options){checkNativeLoans();return client.coolResults(options);}}:{}),
+  ...(typeof client.setIdleLimit==='function'?{async setIdleLimit(...args){checkNativeLoans();return client.setIdleLimit(...args);}}:{}),
+  ...(typeof client.prepareReuse==='function'?{async prepareReuse(){
+   if(closing||disposed||sources.size||results.size||failedCfaSources.size)return {reusable:false,reason:'native-source'};
+   const receipt=await client.prepareReuse();
+   if(receipt?.reusable&&(sources.size||closing||disposed||failedCfaSources.size))return {reusable:false,reason:'native-source'};
+   return receipt;
+  }}:{}),
   analyzeNativeContexts(method,reader,params={},options={}){const expected={cfa:'native-cfa-contexts-only',trufor:'native-trufor-contexts-only','trufor-mini':'native-trufor-mini-contexts-only',rita:'native-rita-contexts-only'}[method];if(!expected||reader.purpose!=='analysis-native-contexts'||reader.analysisContext!==expected||reader.preparationContext!==undefined)throw new EngineError('SOURCE_SCOPE_UNSUPPORTED','This explicit scientific context does not match a qualified M2 consumer.');return analyzeNativeRectangle(method,reader,params,options);},
   async release(id){const owner=results.get(id);await client.release(id);if(owner){owner.hostAcknowledged=true;await owner.provider.whenClosed;await retireReader(owner);}},
   dispose(){if(disposed)return Promise.resolve();if(disposal)return disposal;closing=true;

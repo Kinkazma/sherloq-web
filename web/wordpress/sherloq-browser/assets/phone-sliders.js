@@ -1,4 +1,4 @@
-import {installHoverSliders as nativeControls,numericSliderWindow} from './hover-sliders.js?v=0.37.2'
+import {installHoverSliders as nativeControls,numericSliderWindow} from './hover-sliders.js?v=0.38.0'
 
 // Keep established range editors. Only the mouse popup is replaced.
 export function installHoverSliders(options){
@@ -17,7 +17,10 @@ export function installHoverSliders(options){
      queued=false
      if(closed)return
      for(const [input,record] of records){
-       if(!enabled||input.getRootNode()!==root||input.type!=='number'||input.hidden||input.readOnly||!record.host.isConnected||record.host.parentNode!==input.parentNode)remove(input,record)
+       // A panel can be detached while its asynchronous resources retire.
+       // Its controls still belong to this root, even if none are connected.
+       if(!enabled||!root.contains(input)||input.type!=='number'||input.hidden||input.readOnly||
+          input.hasAttribute('data-no-hover-slider')||record.host.parentNode!==input.parentNode)remove(input,record)
      }
      if(!enabled)return
      for(const input of root.querySelectorAll('input[type=number]:not([hidden],[readonly],[data-no-hover-slider])')){
@@ -39,7 +42,7 @@ export function installHoverSliders(options){
      if(!queued&&!closed&&enabled){queued=true;queueMicrotask(refresh)}
    }
    const observer=new MutationObserver(schedule)
-   observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['min','max','step','hidden','disabled','readonly','type','value','data-hover-slider-automatic']})
+   observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['min','max','step','hidden','disabled','readonly','type','value','data-hover-slider-automatic','data-no-hover-slider']})
    root.addEventListener('input',schedule,true)
    root.addEventListener('change',schedule,true)
    function dispose(){
@@ -72,7 +75,7 @@ function makeSlider(input){
  host.className='ph-slider'
  const shadow=host.attachShadow({mode:'open'})
  const css=document.createElement('link')
- css.rel='stylesheet';css.href=new URL('./phone-range.css?v=0.37.2',import.meta.url).href
+ css.rel='stylesheet';css.href=new URL('./phone-range.css?v=0.38.0',import.meta.url).href
  const range=document.createElement('input'),auto=document.createElement('button')
  range.type='range';auto.type='button';auto.textContent='Auto'
  shadow.append(css,range,auto)

@@ -1,16 +1,26 @@
 import {positionViewportPopup} from './viewport-popup.js?v=0.33.2';
-import {equalizationMethods,equalizationState as normalizeEqualizationState,equalizationOperations} from './unified-engine/src/equalization-settings.js';
-export {equalizationMethods,equalizationOperations};
-// Shared equalization controls always request Fast/Auto. The standalone
-// SHERLOQ panel and the pure engine keep their independent mode contracts.
+import {equalizationMethods,equalizationState as normalizeEqualizationState,equalizationOperations,sherloqModes,defaultSherloqMode,defaultSherloqSize} from './unified-engine/src/equalization-settings.js';
+export {equalizationMethods,equalizationOperations,sherloqModes,defaultSherloqMode,defaultSherloqSize};
+// Keep inactive sizes in this page only. Drafts are cloned on every
+// edit, so the owner must outlive the draft (tool settings, recipe or host).
+const sherloqSizes=new WeakMap();
+export function setSherloqMode(settings,mode=settings.computationMode??defaultSherloqMode,owner=settings){
+ const previous=settings.computationMode;
+ if(previous!=null&&previous!==mode){
+  let sizes=sherloqSizes.get(owner);
+  if(!sizes){sizes=new Map();sherloqSizes.set(owner,sizes);}
+  if(settings.maxSide!=null)sizes.set(previous,settings.maxSide);
+  settings.maxSide=sizes.get(mode)??defaultSherloqSize(mode);
+ }else settings.maxSide??=defaultSherloqSize(mode);
+ settings.computationMode=mode;
+}
+const modeLabels={precision:['Précision','Precision'],fast:['Rapide','Fast'],mini:['Mini','Mini']};
+export function sherloqModeLabel(mode,language='fr'){return modeLabels[mode][language==='fr'?0:1];}
 export function equalizationState(input,legacy=0,operation='inspection.adjust'){
  const state=normalizeEqualizationState(input,legacy,operation);
  const index=equalizationMethods.findIndex(method=>method.id==='sherloq7c');
  if(input?.values?.[index]===undefined)state.values[index]=100;
  if(input?.sherloq7c?.micro===undefined)state.sherloq7c.micro=100;
- state.sherloq7c.backend='auto';
- state.sherloq7c.computationMode='fast';
- state.sherloq7c.precision='1e-2';
  return state;
 }
 export function readEqualization(parameters,operation){return equalizationState(parameters.equalization,parameters[equalizationOperations[operation]],operation);}
@@ -22,7 +32,7 @@ export function writeEqualization(parameters,state,operation){
  else if(key)parameters[key]=active;
 }
 // Only this panel is mounted: no viewer, navigation handlers or image state.
-export function mountEqualizationMenu(host,{getState,onChange,language=()=> 'fr',noneLabel,disabled=()=>false,experimentalTools=()=>false,sourceDimensions=()=>null,resultMetrics=()=>null}={}){
+export function mountEqualizationMenu(host,{sizeOwner=host,getState,onChange,language=()=> 'fr',noneLabel,disabled=()=>false,experimentalTools=()=>false,sourceDimensions=()=>null,resultMetrics=()=>null}={}){
  const doc=host.ownerDocument,node=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;},style=node('link'),menu=node('details'),summary=node('summary'),popover=node('div'),parameter=node('div'),heading=node('div'),label=node('label'),output=node('output'),slider=node('input'),list=node('div'),buttons=new Map();
  style.rel='stylesheet';style.href=new URL('./equalization-menu.css',import.meta.url).href;
  menu.className='eq-menu';menu.dataset.equalization='';popover.className='eq-popover';popover.setAttribute('popover','manual');parameter.className='eq-parameter';heading.className='eq-heading';list.className='eq-methods';list.setAttribute('role','menu');slider.type='range';slider.dataset.equalizationParameter='';slider.id='eq-value-'+Math.random().toString(36).slice(2);label.htmlFor=slider.id;heading.append(label,output);parameter.append(heading,slider);popover.append(parameter,list);menu.append(summary,popover);host.append(style,menu);
@@ -31,9 +41,12 @@ export function mountEqualizationMenu(host,{getState,onChange,language=()=> 'fr'
  // Retain the returned control handles for integrations, without mounting
  // unavailable choices or transient computation notices in the popover.
  choices.className='eq-parameter eq-sherloq-size';precision.type='hidden';precision.value='1e-2';
- for(const [select,value]of [[computationMode,'fast'],[backend,'auto']]){const option=node('option',value);option.value=value;select.append(option);select.value=value;select.hidden=select.disabled=true;}
+ for(const value of sherloqModes){const option=node('option',sherloqModeLabel(value,language()));option.value=value;computationMode.append(option);}
+ computationMode.dataset.sherloqMode='';
+ for(const value of ['auto','cpu','webgpu']){const option=node('option',value);option.value=value;backend.append(option);}
+ backend.hidden=backend.disabled=true;
  modeNotice.hidden=effectiveNotice.hidden=true;
- const maxSide=node('select'),sizeNotice=node('output');maxSide.id=slider.id+'-max-side';maxSide.dataset.sherloqMaxSide='';for(const value of ['256','512','1024','2048','native']){const option=node('option',value==='native'?'Taille réelle':value+' px');option.value=value;maxSide.append(option);}sizeNotice.hidden=true;choices.append(maxSide);
+ const maxSide=node('select'),sizeNotice=node('output');maxSide.id=slider.id+'-max-side';maxSide.dataset.sherloqMaxSide='';for(const value of ['256','512','1024','2048','native']){const option=node('option',value==='native'?'Taille réelle':value+' px');option.value=value;maxSide.append(option);}sizeNotice.hidden=true;choices.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,8em),1fr))';choices.style.columnGap='4px';choices.append(computationMode,maxSide);
  const retainedNotice=node('p');retainedNotice.className='eq-retained-notice';retainedNotice.setAttribute('role','status');retainedNotice.hidden=true;
  popover.insertBefore(microParameter,list);popover.insertBefore(choices,list);popover.insertBefore(retainedNotice,list);
  let draft=null,last='histogram',disposed=false,portaled=false,experimental=experimentalTools()===true;
@@ -52,8 +65,14 @@ export function mountEqualizationMenu(host,{getState,onChange,language=()=> 'fr'
   summary.setAttribute('aria-label',summary.textContent);slider.min=shown.min;slider.max=shown.max;slider.step=shown.continuous?'any':shown.step;slider.value=v;slider.disabled=locked||!m||retained;slider.setAttribute('aria-label',shown.parameter+' · '+(shown.id==='sherloq7c'?'SHERLOQ':shown.name));label.textContent=fr?shown.parameter:({Intensité:'Strength',Profondeur:'Depth','Limite de contraste':'Contrast limit','Tuiles par axe':'Tiles per axis','Poids des effectifs':'Count weight','Lissage de l’histogramme · σ':'Histogram smoothing · σ','Exposant de pondération':'Weighting exponent','Facteur d’écrêtage':'Clip factor',Voisinage:'Neighborhood','Pondération · α':'Weighting · α'}[shown.parameter]??shown.parameter);output.textContent=v.toLocaleString(fr?'fr-FR':'en-US',{maximumFractionDigits:4})+(shown.unit?' '+shown.unit:'');
   if(shown.id==='sherloq7c')label.textContent=fr?'Révélation':'Revelation';
   for(const control of [slider,microSlider]){if(p.method==='sherloq7c'){control.dataset.hoverSliderIncrement='1';control.dataset.hoverSliderSnap='true';}else{delete control.dataset.hoverSliderIncrement;delete control.dataset.hoverSliderSnap;}}
-  const spatial=p.method==='sherloq7c',sherloq=p.sherloq7c;microParameter.hidden=choices.hidden=!spatial;microSlider.disabled=locked||!spatial||retained;precision.value='1e-2';computationMode.value='fast';backend.value='auto';microSlider.value=sherloq.micro;microLabel.textContent=fr?'Microcontrastes':'Microcontrast';microSlider.setAttribute('aria-label',microLabel.textContent+' · SHERLOQ');microOutput.textContent=Number(sherloq.micro).toLocaleString(fr?'fr-FR':'en-US',{maximumFractionDigits:4})+' %';
-  maxSide.value=String(sherloq.maxSide??512);maxSide.disabled=locked||!spatial||retained;maxSide.setAttribute('aria-label',fr?'Taille de sortie':'Output size');maxSide.title=fr?'Taille de sortie':'Output size';maxSide.options[4].textContent=fr?'Taille réelle':'Native size';
+  const spatial=p.method==='sherloq7c',sherloq=p.sherloq7c;microParameter.hidden=choices.hidden=!spatial;microSlider.disabled=locked||!spatial||retained;precision.value=sherloq.precision;
+  computationMode.disabled=locked||!spatial||retained;
+  for(const option of computationMode.options){const name=sherloqModeLabel(option.value,language());if(option.textContent!==name)option.textContent=name;}
+  computationMode.setAttribute('aria-label',fr?'Mode de calcul':'Computation mode');
+  computationMode.title=fr?'Mode de calcul':'Computation mode';
+  computationMode.value=sherloq.computationMode;backend.value=sherloq.backend;
+  microSlider.value=sherloq.micro;microLabel.textContent=fr?'Microcontrastes':'Microcontrast';microSlider.setAttribute('aria-label',microLabel.textContent+' · SHERLOQ');microOutput.textContent=Number(sherloq.micro).toLocaleString(fr?'fr-FR':'en-US',{maximumFractionDigits:4})+' %';
+  maxSide.value=String(sherloq.maxSide);maxSide.disabled=locked||!spatial||retained;maxSide.setAttribute('aria-label',fr?'Taille de sortie':'Output size');maxSide.title=fr?'Taille de sortie':'Output size';maxSide.options[4].textContent=fr?'Taille réelle':'Native size';
   retainedNotice.hidden=!retained;retainedNotice.textContent=fr?'SHERLOQ est actif avec les réglages enregistrés. Activez les outils expérimentaux pour les modifier.':'SHERLOQ is active with the saved settings. Enable experimental tools to edit them.';
   const focusId=retained?'none':p.method;
   for(const [id,b]of buttons){b.hidden=id==='sherloq7c'&&!experimental;b.disabled=locked;b.setAttribute('aria-checked',String(p.method===id));b.tabIndex=!b.hidden&&focusId===id?0:-1;if(id==='none')b.textContent=noneLabel?.()??(fr?'Sans égalisation':'No equalization');else if(id==='histogram')b.textContent=fr?'Histogramme':'Histogram';else if(id==='sherloq7c')b.textContent='SHERLOQ';}
@@ -66,6 +85,12 @@ export function mountEqualizationMenu(host,{getState,onChange,language=()=> 'fr'
  slider.addEventListener('change',()=>{if(!canEdit())return;onChange?.(snapshot(),'change');draft=null;sync();});
  microSlider.addEventListener('input',()=>{if(!canEdit())return;const p=snapshot();p.sherloq7c={...p.sherloq7c,micro:Number(microSlider.value)};draft=p;sync();onChange?.(snapshot(),'input');});
  microSlider.addEventListener('change',()=>{if(!canEdit())return;onChange?.(snapshot(),'change');draft=null;sync();});
+ computationMode.addEventListener('change',()=>{
+  if(!canEdit()||computationMode.disabled)return;
+  const owner=typeof sizeOwner==='function'?sizeOwner()??host:sizeOwner;
+  draft=snapshot();setSherloqMode(draft.sherloq7c,computationMode.value,owner);
+  sync();onChange?.(snapshot(),'change');draft=null;sync();
+ });
  maxSide.addEventListener('change',()=>{if(!canEdit())return;const p=snapshot();p.sherloq7c={...p.sherloq7c,maxSide:maxSide.value==='native'?'native':Number(maxSide.value)};draft=p;sync();onChange?.(snapshot(),'change');draft=null;sync();});
  list.addEventListener('keydown',event=>{const ids=[...buttons.keys()].filter(id=>!buttons.get(id).hidden),i=ids.indexOf(event.target.dataset.method);let k;if(i<0)return;if(event.key==='ArrowDown')k=(i+1)%ids.length;else if(event.key==='ArrowUp')k=(i+ids.length-1)%ids.length;else if(event.key==='Home')k=0;else if(event.key==='End')k=ids.length-1;else return;event.preventDefault();event.stopPropagation();buttons.get(ids[k]).focus();});
  menu.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();menu.open=false;summary.focus();event.stopPropagation();}else if(event.key==='Enter'||event.key===' ')event.stopPropagation();});
@@ -76,8 +101,8 @@ export function mountEqualizationMenu(host,{getState,onChange,language=()=> 'fr'
 // Mode belongs to the displayed result, not to an unfinished slider request.
 export function sherloqComputationNotice(metrics,language='fr'){
  const m=metrics?.equalization?.sherloq7c??metrics,fr=language==='fr';
- if(!m||!['fast','precision'].includes(m.effectiveComputationMode))return null;
- const name=m.effectiveComputationMode==='fast'?(fr?'Rapide':'Fast'):(fr?'Précision':'Precision');
+ if(!m||!sherloqModes.includes(m.effectiveComputationMode))return null;
+ const name=sherloqModeLabel(m.effectiveComputationMode,language);
  return (fr?'Résultat affiché : ':'Displayed result: ')+name+(m.fallbackReason?(fr?' · repli sans GPU':' · fallback without GPU'):'');
 }
 

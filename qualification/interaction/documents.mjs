@@ -4,7 +4,7 @@ import {lstat,realpath} from 'node:fs/promises';
 import {join,isAbsolute} from 'node:path';
 import {imageExtension} from '../port/album.mjs';
 import {inspectResults} from './document-batch.mjs';
-import {binding,verifyReceipt} from './document-verify.mjs';
+import {binding,validZones,verifyReceipt} from './document-verify.mjs';
 import {interactionWait,startOperation,chooseOperation} from './open-ui.mjs';
 
 const schema='sherloq.original-files/1';
@@ -17,7 +17,7 @@ export function documentScenario(s){
 
 export async function pathsFor(scenario,files,root=process.env.SHERLOQ_ORIGINAL_ROOT){
   if(!documentScenario(scenario)||!Array.isArray(files)||!files.length||files.length>512||
-     (scenario!==batch&&files.length!==1)||!root||!isAbsolute(root)||await realpath(root)!==root)
+     (scenario!==batch&&files.length!==1)||!validZones(files,scenario===batch)||!root||!isAbsolute(root)||await realpath(root)!==root)
     throw Error('Missing private input');
   let total=0;
   const paths=[],seen=new Set();
@@ -183,12 +183,29 @@ export async function runBatch(page,files,paths,report,wait,progress){
     report.reason??='incomplete-import';
     return;
   }
-  // The product preselects only admissible acquisitions. Never click "all"
-  // or an ambiguous checkbox: both paths would credit a human reviewer.
-  const selected=records.flatMap((r,i)=>r.selected?[i+1]:[]);
+  // Check the original automatic proposal before applying any test rectangle.
+  // Never click an ambiguous checkbox: that would credit a human reviewer.
+  if(records.some(r=>r.selected!==(r.state==='ready'))||
+     records.filter(r=>r.selected).length!==ui.selected){
+    report.reason??='selection-mismatch';return;
+  }
+  let current=ui;
+  if(files.some(f=>f.zones)){
+    report.step='zones';
+    report.zones=await page.evaluate(files=>globalThis.labDocuments.applyZones(files),files);
+    if(report.zones.unmatched.length)report.reason??='zone-unmatched';
+    report.imported=await inventory();
+    current=await dialog.evaluate(readBatch);
+    if(report.imported.records.length!==records.length||report.imported.records.some((r,i)=>
+      r.zone?r.zone.previousScope!==records[i].scope||r.zone.previousState!==records[i].state||
+        r.pixels!==records[i].pixels:JSON.stringify(r)!==JSON.stringify(records[i]))){
+      report.reason??='selection-changed';return;
+    }
+  }
+  const selected=report.imported.records.flatMap((r,i)=>r.selected?[i+1]:[]);
   report.selected=selected.length;
-  if(!report.selected||selected.length!==ui.selected||
-     records.some(r=>r.selected!==(r.state==='ready'))){
+  if(!report.selected||selected.length!==current.selected||
+     report.imported.records.some(r=>r.selected!==(r.state==='ready'))){
     report.reason??=selected.length?'selection-mismatch':'no-eligible-image';
     return;
   }
@@ -204,6 +221,10 @@ export async function runBatch(page,files,paths,report,wait,progress){
   const result=await settled('compute',s=>s.studies>0&&s.outputs>0);
   report.runs=await page.evaluate(()=>globalThis.labDocuments.outputs());
   report.unchanged=JSON.stringify(report.imported)===JSON.stringify(await inventory());
+  if(report.runs.some(run=>{
+    const row=report.imported.records[run.image-1];
+    return run.status==='done'&&(!row||run.preparation!==row.preparation||run.geometry!==row.geometry);
+  }))report.reason??='preparation-mismatch';
   const {outputs,completed,studies,flagged,sift,orb}=result;
   report.results={outputs,completed,studies,flagged,sift,orb,errors:result.errors};
   if(result.errors||report.runs.length!==selected.length*2||

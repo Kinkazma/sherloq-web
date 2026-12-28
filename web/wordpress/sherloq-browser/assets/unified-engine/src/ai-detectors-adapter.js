@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {resolveNativeGpuBackend} from './gpu-native-boundary.js';
 import {createCfResidentPool,cfResidentAdmission,batchDetectorPlan,batchDetectorPool} from './ai-detectors-resident-pool.js';
 import {createExternalMemoryCache} from './external-memory-cache.js';
 import {prepareAiTensor,aiPreparationPlan,AI_METHODS,AI_PREPARATION_VERSION} from './ai-detectors-prepare.js';
@@ -139,7 +140,8 @@ export function createAiDetectorsAdapter({budget,scheduler,batchModelReuse=false
    if(method!=='community-forensics'&&!batchModelReuse)await closeCfPool();
    const loaded=await loadAiManifest(config,method,{signal:controller.signal});check(controller.signal);
    const plan=aiPreparationPlan(method,descriptor.width,descriptor.height);
-   let chosenBackend=backend!=='cpu'&&gpuQualified&&globalThis.navigator?.gpu?'webgpu':'cpu',backendFallback=null,admission,gpuInputBackupBytes=0,executionPerformance;
+   const planned=gpuQualified?await resolveNativeGpuBackend(backend,controller.signal):'cpu';
+   let chosenBackend=planned==='cpu'?'cpu':'webgpu',backendFallback=gpuQualified&&backend==='auto'&&planned==='cpu'?{from:'webgpu',to:'cpu',reason:'GPU_UNAVAILABLE'}:null,admission,gpuInputBackupBytes=0,executionPerformance;
    if(backend==='webgpu'&&chosenBackend!=='webgpu')throw failure('GPU_UNAVAILABLE','WebGPU unavailable; select CPU or automatic.');
    // The provider funds its own returned windows; exclude that allowance here
    // to avoid counting the same backing in both provider and consumer.

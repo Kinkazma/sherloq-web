@@ -1,5 +1,6 @@
+import {retireM2Inputs} from './m2-runtime-retirement.js';
 import {Budget} from './cache.js';import {resolveComputeProfile} from './profiles.js';import {NeuralGraphPool} from './neural-graph-pool.js';
-import {EngineError,requireValue,checkAbort} from './errors.js';import {cfaPostprocess} from './cfa-postprocess.js';import {renderResearch} from './research-render.js';import {cfaNpz} from './npz.js';
+import {EngineError,requireValue,checkAbort} from './errors.js';import {cfaPostprocess} from './cfa-postprocess.js';import {renderResearch,sampleCfaWindow} from './research-render.js';import {cfaNpz} from './npz.js';
 const hash=async data=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const bytes=data=>Object.values(data).reduce((n,v)=>n+(ArrayBuffer.isView(v)?v.byteLength:0),8192);
 /** Complete published CFA graph. Qualification is reported separately from execution. */
@@ -62,11 +63,13 @@ export function createCfaAnalyzer({assets,runtimes,budget,computeProfile='aggres
    if(image.surface)return this.renderWindow(image,result,mode,{x:0,y:0,width:result.data.width,height:result.data.height},options);
    return renderResearch(image,result.data,mode,{...options,budget});
   },
+  sampleWindow(image,result,mode,tile,options){return sampleCfaWindow(image,result,mode,tile,{...options,budget});},
   async renderWindow(image,result,mode,rect,options={}){
    requireValue(image.surface?.readWindow,'Full-resolution source surface required.');const window=await image.surface.readWindow(rect,options);
    try{return {...await renderResearch(window.pixels,result.data,mode,{...options,budget,origin:window.origin}),origin:window.origin};}finally{window.release();}
   },
   exportNpz(result){const bound=bytes(result.data)+65536,release=budget.reserve(bound);try{return {...cfaNpz(result,bound),release};}catch(e){release();throw e;}},
+  retireResultsForReuse(){for(const key of keys)budget.remove(key);keys.clear();retireM2Inputs(pool);},
   clearCache(){for(const key of keys)budget.remove(key);keys.clear();pool.clear();},
   dispose(){if(disposed)return;disposed=true;active?.abort();this.clearCache();pool.dispose();},memory(){return budget.snapshot();}
  };

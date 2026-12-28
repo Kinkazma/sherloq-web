@@ -89,10 +89,21 @@ export async function decodeAvifNative(bytes,{inspectOnly=false,onHeader,onWorks
   const topology={depth:h.depth,yuvFormat:m._hdr_avif_format(),alpha:h.alpha,gainMap:h.gainMap,gainWidth:m._hdr_avif_gain_width(),gainHeight:m._hdr_avif_gain_height(),gainDepth:m._hdr_avif_gain_depth(),gainFormat:m._hdr_avif_gain_format(),colorWorkspaceBytes,codecCount:m._hdr_avif_codec_count(),codecWorkPixels:m._hdr_avif_codec_work_pixels(),codecTileBudget:m._hdr_avif_codec_tile_budget()},makePlan=t=>avifNativeMemoryPlan(h.sourceWidth,h.sourceHeight,bytes.length,{...topology,threads:t});
   // The pool is a finite CPU resource, independently of the image format.
   // A many-context container stays loadable with the same decoder at T=1.
-  workerCount=mt?Math.max(1,Math.min(workerCount,Math.floor(64/topology.codecCount))):1;let plan=makePlan(workerCount);const minimum=makePlan(1),deferred=typeof onWorkspaceReady==='function',admission=await onHeader({...h,codecMemoryBytes:plan.codecMemoryBytes,minimumCodecMemoryBytes:minimum.minimumCodecMemoryBytes,deferBanks:deferred});
+  // ST has parsed the complete header. Limit the short path by both the full
+  // grid and aggregate padded codec work: grid items may share one decoder.
+  const minimum=makePlan(1);
+  const small=minimum.alignedPixels<=512*512&&minimum.codecWorkPixels<=2*512*512&&
+   minimum.decoderCount<=3&&minimum.heapMaximumBytes<=liveHeapCeiling;
+  workerCount=mt&&!small?Math.max(1,Math.min(workerCount,Math.floor(64/topology.codecCount))):1;
+  let plan=workerCount===1?minimum:makePlan(workerCount);const deferred=typeof onWorkspaceReady==='function',admission=await onHeader({...h,codecMemoryBytes:plan.codecMemoryBytes,minimumCodecMemoryBytes:minimum.minimumCodecMemoryBytes,deferBanks:deferred});
   requireValue(admission?.nativeBytes>=minimum.minimumCodecMemoryBytes,'The AVIF decoder workspace has not been admitted.');while(workerCount>1&&plan.estimatedHeapPeakBytes+plan.colorWorkspaceBytes>admission.nativeBytes){workerCount--;plan=makePlan(workerCount);}mt=mt&&workerCount>1;
   if(onCpuPhase){const grant=await onCpuPhase({phase:'av1',maximumCpu:workerCount,topology:{decoderCount:plan.decoderCount,multithreaded:mt}});requireValue(Number.isSafeInteger(grant?.cpu)&&grant.cpu>=1&&grant.cpu<=workerCount,'The AV1 phase has no captured CPU grant.');workerCount=grant.cpu;mt=mt&&workerCount>1;plan=makePlan(workerCount);}
-  await close();await open(Math.min(plan.heapMaximumBytes,admission.nativeBytes-plan.colorWorkspaceBytes),false,plan.decoderCount);await controlCheckpoint(signal);
+  const maximum=Math.min(plan.heapMaximumBytes,admission.nativeBytes-plan.colorWorkspaceBytes);
+  // Continue the same parsed ST decoder only when its imported memory covers
+  // the grant. The existing growth guard also applies before AV1 decoding.
+  if(!mt&&memory.buffer.byteLength<=maximum&&maximum<=liveHeapCeiling)liveHeapCeiling=maximum;
+  else{await close();await open(maximum,false,plan.decoderCount);}
+  await controlCheckpoint(signal);
   onProgress?.({phase:'decode-av1',fraction:0});const t=performance.now();check(m._hdr_avif_decode());const av1Ms=performance.now()-t;await controlCheckpoint(signal);
   if(onCpuPhase){const grant=await onCpuPhase({phase:'conversion',maximumCpu:1});requireValue(grant?.cpu===1,'The AVIF conversion has no captured CPU grant.');}
   if(deferred){

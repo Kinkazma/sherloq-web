@@ -490,7 +490,7 @@ TruFor combines colour and noise clues to localize edits.
 
 **TruFor V3** is optimized for WebGPU. Its maps reach **99.9990% overlap (IoU)** with full TruFor in the same engine on 300 images with identical RGB inputs, at a threshold of 0.50.
 
-**TruFor Mini 2P** is intended for preliminary batch screening. It matches **96.46% of original TruFor’s decisions** across 6,246 observations at a threshold of 0.50. In the WebGPU test on M1 Max, the same 300-image panel took **14.06× less cumulative file-to-result time** than full TruFor.
+**TruFor Mini 2P** is intended for preliminary batch screening. It matches **96.46% of original TruFor’s decisions** across 6,246 observations at a threshold of 0.50. In the WebGPU test on M1 Max, the same 300-image panel took **14.06× less cumulative file-to-result time** than full TruFor. You can also view Mini 2P’s channel 333 response without running the model again.
 
 **TruFor (Original)** and **Mini (V1)** are deprecated and remain available through **Settings → Deprecated tools**. [Original / Mini study](examples/studies/trufor-mini/TRUFOR-MINI-STUDY-EN.pdf) · [Documentation and code](examples/studies/trufor-mini/README.md)
 
@@ -694,30 +694,32 @@ Other methods: **Histogram**, **BBHE**, **DSIHE**, **MMBEBHE**, **RMSHE**, **RSI
 <details>
 <summary>Original, CLAHE, CLAHE + gamma, AHE and SHERLOQ — example</summary>
 
-| Original | CLAHE | CLAHE + gamma | AHE | SHERLOQ |
+| Original | CLAHE | CLAHE + gamma | AHE | SHERLOQ Mini |
 | --- | --- | --- | --- | --- |
-| ![Original microscopy crop](examples/equalization/images/original.webp) | ![CLAHE with contrast limit 40](examples/equalization/images/clahe.webp) | ![CLAHE with contrast limit 40 and gamma 5](examples/equalization/images/clahe-gamma.webp) | ![AHE with 8 tiles per axis](examples/equalization/images/ahe.webp) | ![SHERLOQ with revelation 100% and microcontrast 100%](examples/equalization/images/sherloq.webp) |
+| ![Original microscopy crop](examples/equalization/images/original.webp) | ![CLAHE with contrast limit 40](examples/equalization/images/clahe.webp) | ![CLAHE with contrast limit 40 and gamma 5](examples/equalization/images/clahe-gamma.webp) | ![AHE with 8 tiles per axis](examples/equalization/images/ahe.webp) | ![SHERLOQ Mini with revelation and microcontrast at 100%](examples/equalization/images/sherloq-mini.png) |
 
 > If you’re wondering where this little smiling fellow comes from: he already appeared in [this study published in *Scientific Reports*, a Nature Portfolio journal](https://pmc.ncbi.nlm.nih.gov/articles/PMC6026137/pdf/41598_2018_Article_28183.pdf#page=6), page 6, Figure 4, panel A, third image in the top row ([archived PDF](examples/equalization/sources/reinehr-2018-s100b/s41598-018-28183-6.pdf#page=6)). He certainly looks as though he was drawn with a paintbrush. I’m not sure, though, that the author noticed the little fellow they were drawing.
 
 If the article is retracted or becomes unavailable, an [archived copy of the PDF](examples/equalization/sources/reinehr-2018-s100b/s41598-018-28183-6.pdf#page=6) is available in this repository.
 
-The same microscopy crop in each view. CLAHE and CLAHE + gamma use the maximum contrast limit of 40. The combined view also uses gamma 5 (50 in the global-adjustment field). SHERLOQ uses revelation 100% and microcontrast 100%. These adjustments change the display, not the source image or detector inputs.
+The same microscopy crop in each view. CLAHE and CLAHE + gamma use the maximum contrast limit of 40. The combined view also uses gamma 5 (50 in the global-adjustment field). SHERLOQ Mini uses 100% revelation and 100% microcontrast. These adjustments change the display, not the source image or detector inputs.
 
 </details>
 
 <details>
 <summary>SHERLOQ — method and source code</summary>
 
-[Original Python implementation](examples/equalization/sherloq-python/sherloq7c.py) · [Python modules and dependencies](examples/equalization/sherloq-python/README.md) · [Current engine implementation](https://github.com/Kinkazma/sherloq-web/tree/main/web/engine-source/vendor/frozen-sherloq7c183).
+<table>
+<tr><th width="33%">Precision</th><th width="33%">Fast</th><th width="33%">Mini</th></tr>
+<tr><td align="center" width="33%"><img alt="SHERLOQ Precision" src="examples/equalization/images/sherloq-precision.png"></td><td align="center" width="33%"><img alt="SHERLOQ Fast" src="examples/equalization/images/sherloq-rapide.png"></td><td align="center" width="33%"><img alt="SHERLOQ Mini" src="examples/equalization/images/sherloq-mini.png"></td></tr>
+<tr><td align="center">600 ms</td><td align="center">516 ms · ×1.16</td><td align="center">48 ms · ×12.4</td></tr>
+</table>
 
-SHERLOQ works on the normalized intensity `x = max(R, G, B)`. Connected pixels with equal intensity are grouped into components, which are linked through an eight-neighbour grid. Each link carries a positive contrast `d`, directed from the darker level to the lighter one. Its normalized weight `w` is proportional to `m sqrt(d/(d+q))`, where `m` is the geometric multiplicity and `q` is the weighted median of the contrasts. The weighted first percentile `q_0.01` provides a scale for weak variations.
+[Original Python implementation](examples/equalization/sherloq-python/sherloq7c.py) · [Python modules and dependencies](examples/equalization/sherloq-python/README.md) · [Mini](web/engine-source/src/sherloq-mini.js) · [Precision and Fast](https://github.com/Kinkazma/sherloq-web/tree/main/web/engine-source/vendor/frozen-sherloq7c183).
 
-The target `T_b` is obtained by strictly convex optimization. Its objective combines logarithmic barriers on the contrast reserves `T_h - T_l - 0.1d` and on the margins `T_i(1-T_i)`, the latter weighted by component area and a coefficient of **0.1**. A quadratic term `0.5 λ_b (T_h - T_l - c_b)²` favours the contrast target `c_b = g_b d / (1 + (g_b - 1)d)`, with `g_b = max(4 × 16^b, (0.5 + 7.5b)/(255q_0.01))`. Its weight is `λ_b = 20w / (c_b² × (1 + (d/(8q_0.01))⁴))`. The microcontrast parameter `b`, from 0 to 1, controls this target gain. The constraints preserve neighbouring intensity order and retain at least 10% of each original nonzero contrast.
+**SHERLOQ Mini** takes the highest of the red, green and blue values as the intensity of each pixel. It compares that intensity with those of the eight neighbouring pixels and builds a histogram of the differences. This distribution tells Mini what counts as a small contrast in that particular image.
 
-A base `M_b` is also constructed from the global stretch of the observed extrema, with the difference `T_b - T_0` added. A quadratic projection brings this base into the admissible domain, with extrema anchored at 0 and 1 and the same contrast constraints. The scalar output is then `Y = (1-s)M_b + sT_b`, where `s` controls revelation. Microcontrast therefore remains active independently of this control; a constant image remains unchanged.
-
-Colour is reconstructed as `RGB_out = RGB_in × Y/x` when `x > 0`; black pixels remain black. This common gain preserves channel proportions wherever the output is nonzero. Constraints and numerical errors are checked before quantization. The method can reveal textures, noise and subtle variations already present in the image; it computes neither a recompression residual nor an ELA error measure.
+**Microcontrast** amplifies small differences while keeping uniform areas uniform and preserving the relative order of neighbouring intensities. For each microcontrast setting, Mini computes two views, one at 0% **revelation** and one at 100%. Moving the slider blends the two without repeating the equalization.
 
 </details>
 

@@ -1,12 +1,13 @@
 // All views read the same native-resolution arrays, including tiled PNG/WebP exports.
-// Draw the outline inside the detected region using source neighbours across tile edges.
-export function paintDino({width:stride,rgb,probability,mask},view,{width,height,x,y,step}) {
-  const data = new Uint8Array(3*width*height);
-  const sourceHeight = mask.length / stride;
-  const thickness = Math.min(8, Math.max(1, Math.round(Math.max(stride, sourceHeight) / 580)));
-  let k = 0;
+// A paged window includes the native mask halo and retains global coordinates.
+export const dinoThickness=(width,height)=>Math.min(8,Math.max(1,Math.round(Math.max(width,height)/580)));
+export function paintDino({width:stride,rgb,probability,mask,sourceWidth=stride,sourceHeight=mask.length/stride,
+    left=0,top=0},view,{width,height,x,y,step},data=new Uint8Array(3*width*height),offset=0,pitch=width) {
+  const thickness = dinoThickness(sourceWidth,sourceHeight);
+  let k = offset;
   for(let j=0;j<height;j++) for(let i=0;i<width;i++){
-    const u=x+i*step, n=(y+j*step)*stride+u, s=3*n;
+    if(i===0)k=offset+3*j*pitch;
+    const u=x+i*step, n=(y+j*step-top)*stride+u-left, s=3*n;
     if(view==='paper'){
       data[k++]=mask[n]?127:0;
       data[k++]=0;
@@ -19,7 +20,7 @@ export function paintDino({width:stride,rgb,probability,mask},view,{width,height
       // A single outline for adjoining positive pixels, never for individual windows.
       // Consult the full mask, not the current export strip. No second bitmap is needed.
       const v=y+j*step;
-      let edge=u<thickness||u>=stride-thickness||v<thickness||v>=sourceHeight-thickness;
+      let edge=u<thickness||u>=sourceWidth-thickness||v<thickness||v>=sourceHeight-thickness;
       for(let d=1;d<=thickness&&!edge;d++){
         edge=!mask[n-d]||!mask[n+d]||!mask[n-stride*d]||!mask[n+stride*d];
       }

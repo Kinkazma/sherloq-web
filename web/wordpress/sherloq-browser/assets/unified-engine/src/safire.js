@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {nativeNeuralProvider} from './gpu-native-boundary.js';
 import {createSafireParameterPreview} from './safire-parameter-preview.js';
 import {previewUnavailable} from './cached-parameter-preview.js';
 import {deserializeWorkerError} from './errors.js';
@@ -26,9 +27,10 @@ export class SafireEngine{
    if(!proposals&&hooks.requireCached)previewUnavailable('The native SAFIRE proposal grid is not retained.');
    if(proposals){if(hooks.proposalsOnly)this.budget.take(cacheKey);try{proposalReservation=admit(bytesOf(proposals));}catch(error){if(hooks.proposalsOnly)this.budget.put(cacheKey,hit);throw error;}}else{
     if(this.image.readRows)prepared=await prepareResearchRows(this.image,{method:'safire',budget:this.budget,signal,onProgress:e=>onProgress?.({...e,fraction:0})});
+    const plannedProvider=await nativeNeuralProvider(backend,signal);
     const compact=this.profile.workingSet?.form==='phone'&&this.profile.workingSet.narrow===true&&
      !this.profile.batchGraphPrefix&&Object.values(model.graphs).every(g=>!g.data&&typeof g.url==='string')&&
-     backend!=='cpu'&&!!globalThis.navigator?.gpu;
+     plannedProvider==='webgpu';
     const runtimeModel={};
     // Open only the selected transport after its budget was actually granted.
     const originalBytes=Object.values(SAFIRE_MODEL.graphs).reduce((n,g)=>n+g.bytes*2,0);
@@ -49,7 +51,7 @@ export class SafireEngine{
      freeModels=admit(originalBytes);
      await plain();
     }
-    const count=params.side**2,prepareHeapBytes=prepared?0:Math.ceil((this.image.data.byteLength+32*MiB)/65536)*65536,postHeapBytes=32*MiB;let maximumHeapBytes=(compact?512:1536)*MiB,promptBatch=compact?4:16,provider=backend==='cpu'?'wasm':backend==='webgpu'||typeof navigator.gpu!=='undefined'?'webgpu':'wasm';const failures=[];let attempts=0;
+    const count=params.side**2,prepareHeapBytes=prepared?0:Math.ceil((this.image.data.byteLength+32*MiB)/65536)*65536,postHeapBytes=32*MiB;let maximumHeapBytes=(compact?512:1536)*MiB,promptBatch=compact?4:16,provider=plannedProvider;const failures=[];let attempts=0;
     for(;;){
      checkAbort(signal);
      const staged=compact&&provider==='webgpu';

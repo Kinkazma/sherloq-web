@@ -11,18 +11,27 @@ const poolOwners=new WeakMap();
 // Core callers opt in explicitly and must bracket their own serialized call.
 export const WAVELET_RETIREMENT_DIAGNOSTIC_BYTES=65536;
 const retirementDiagnostics=new WeakMap();
-export function createWaveletRetirementDiagnostics(budget){
+export function createWaveletRetirementDiagnostics(budget,{preview=false}={}){
  requireValue(!retirementDiagnostics.has(budget),'Transform diagnostics already owned.');
- const release=budget.reserve(WAVELET_RETIREMENT_DIAGNOSTIC_BYTES);let active=null,closing=false,retired=false,ordinal=0;
- const finish=()=>{if(retired)return;retired=true;retirementDiagnostics.delete(budget);release();};
+ // A preview may stop at the capabilities handshake. Fund diagnostics on
+ // the first actual command and keep that reservation until its last reply.
+ const claim=()=>budget.reserve(WAVELET_RETIREMENT_DIAGNOSTIC_BYTES);
+ let release=preview?null:claim(),active=null,closing=false,retired=false,ordinal=0,parking=false;
+ const drop=()=>{release?.();release=null;parking=false;};
+ const finish=()=>{if(retired)return;retired=true;retirementDiagnostics.delete(budget);drop();};
  const owner={
-  begin({sequence=null,method='direct'}={}){if(retired)return null;requireValue(!active&&!closing,'Transform diagnostic operation is already active.');active={ordinal:++ordinal,sequence,method,attempts:0,entries:[],omitted:0,closed:false};return active;},
+  parkIfAlone(){
+   if(!preview||closing||retired||budget.total()!==(release?.bytes??0))return false;
+   if(active)parking=true;else drop();
+   return true;
+  },
+  begin({sequence=null,method='direct'}={}){if(retired)return null;requireValue(!active&&!closing,'Transform diagnostic operation is already active.');release??=claim();active={ordinal:++ordinal,sequence,method,attempts:0,entries:[],omitted:0,closed:false};return active;},
   attempt(){const token=active;if(!token||token.closed)return;const attemptOrdinal=++token.attempts;let observed=0;
    const capture=(reason,{entryOrdinal=0,firstInSet=false,origin='cleanup-owner'}={})=>{if(active!==token||token.closed)return;observed++;if(token.entries.length>=32){token.omitted++;return;}try{token.entries.push(projectWaveletRetirementFailure(reason,{attemptOrdinal,entryOrdinal,firstInSet,origin}));}catch{token.omitted++;}};
    Object.defineProperty(capture,'observed',{get:()=>observed});return capture;
   },
   snapshot(token){if(!token||active!==token||token.closed)return [];const entries=token.entries.slice();if(token.omitted){const marker=waveletRetirementOmission(token.omitted+(entries.length===32?1:0));if(entries.length===32)entries[31]=marker;else entries.push(marker);}return entries;},
-  end(token){if(!token||active!==token)return;token.closed=true;token.entries.length=0;active=null;if(closing)finish();},
+  end(token){if(!token||active!==token)return;token.closed=true;token.entries.length=0;active=null;if(closing)finish();else if(parking)drop();},
   close(){closing=true;if(!active)finish();},
   get closed(){return retired;}
  };

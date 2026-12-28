@@ -1,7 +1,7 @@
 import "../../runtime-context.js?v=0.33.3";
 import {requireValue,checkAbort,createCooperator} from './errors.js';
 import {neuralQuantiles} from './neural-quantiles.js';
-import {TRUFOR_PALETTE} from './trufor-palette.js';
+import {paintTruforRows} from './trufor-segmented-render.js';
 
 /** Presentation only: retained native Mini map or its own pruned NPP field.
  * The map always uses the fixed TruFor palette. NPP display quantiles span
@@ -18,15 +18,8 @@ export async function renderTruforMini(result,view='map',rect,{budget,signal,onP
    const quantiles=result.displayQuantiles??await neuralQuantiles(tensor,[.01,.99],{budget,signal,onProgress});result.displayQuantiles=quantiles;
    low=Math.fround(quantiles[0]);den=Math.fround(Math.max(quantiles[1]-quantiles[0],1e-8));
   }
-  const pixels=new Uint8Array(width*height*3),row=new Float32Array(width),f=Math.fround,clip=value=>Math.max(0,Math.min(1,value));
-  for(let yy=0;yy<height;yy++){
-   if(yy%32===0)await cooperate();await tensor.readInto(row,(y+yy)*data.width+x,{signal});
-   for(let xx=0;xx<width;xx++){
-    const value=row[xx],at=(yy*width+xx)*3;requireValue(Number.isFinite(value),'Nonfinite TruFor Mini display value.');
-    if(view==='map'){const index=Math.min(255,Math.trunc(f(clip(value)*256)))*3;pixels.set(TRUFOR_PALETTE.subarray(index,index+3),at);}
-    else{const gray=Math.trunc(f(clip(f(f(value-low)/den))*255));pixels[at]=pixels[at+1]=pixels[at+2]=gray;}
-   }
-  }
+  const pixels=new Uint8Array(width*height*3);
+  await paintTruforRows(pixels,tensor,view,{x,y,width,height,sourceWidth:data.width,low,den,cooperate,signal,mini:true});
   checkAbort(signal);return {width,height,origin:[x,y],format:'rgb8',data:pixels,release};
  }catch(error){release();throw error;}
 }

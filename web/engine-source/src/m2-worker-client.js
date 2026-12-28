@@ -48,6 +48,11 @@ export async function createM2WorkerClient(config,{workerFactory=url=>new Worker
   disposing=task.then(value=>value,error=>{disposing=undefined;throw error;});return disposing;
  }
  return {
+  // Hold the original parent loan until setIdleLimit acknowledges a smaller
+  // ceiling. A larger ceiling requires the parent to fund it first.
+  coolResults({signal,targetBytes,cacheTargetBytes=0}={}){return request('coolResults',{targetBytes,cacheTargetBytes},{signal});},
+  setIdleLimit(bytes,{resume=false}={}){return request('setIdleLimit',{bytes,resume});},
+  prepareReuse(){return request('prepareReuse');},
   ready,disposeGracefully,exportChannelLost:()=>disposed&&protocol.failed,
   reserveExternalMemory:args=>request('reserveExternalMemory',args),
   releaseExternalMemory:id=>request('releaseExternalMemory',{id}),

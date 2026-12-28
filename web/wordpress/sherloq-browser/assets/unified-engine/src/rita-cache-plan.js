@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {nativeGpuAdmission} from './gpu-native-boundary.js';
 import {requireValue} from './errors.js';
 const MiB=1024**2,PAGE=16*MiB;
 /** Prefer useful feature banks to an incomplete cyclic model cache. This is a
@@ -7,7 +8,7 @@ const MiB=1024**2,PAGE=16*MiB;
  * Prior feedback/selected steps: 40 B/px; immutable first RGB projection:16 B/px;
  * source and global K/V:11 B/px. Graph workspaces/runtime retain a separate margin.
  */
-export function ritaSessionCachePlan(manifest,{width,height,budgetBytes,backend='auto',gpuAvailable=Boolean(globalThis.navigator?.gpu),cpuOnly=false}={}){
+export function ritaSessionCachePlan(manifest,{width,height,budgetBytes,backend='auto',gpuAvailable=nativeGpuAdmission().adapter===true,cpuOnly=false}={}){
  requireValue(Number.isSafeInteger(width)&&width>0&&Number.isSafeInteger(height)&&height>0&&Number.isSafeInteger(budgetBytes)&&budgetBytes>0,'Invalid RITA cache geometry or memory budget.');
  const assets=Object.values(manifest.assets??{}),seen=new Set();let weights=0;
  for(const asset of assets){requireValue(Number.isSafeInteger(asset.bytes)&&asset.bytes>0&&typeof asset.sha256==='string','Invalid RITA cache graph identity.');if(!seen.has(asset.sha256)){seen.add(asset.sha256);weights+=asset.bytes;}}

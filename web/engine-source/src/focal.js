@@ -1,3 +1,4 @@
+import {nativeNeuralProvider} from './gpu-native-boundary.js';
 import {installWorkerMessageProtocol,workerMessageFailure} from './worker-message-protocol.js';
 import {deserializeWorkerError} from './errors.js';
 import {prepareResearchRows} from './m3-research-rows.js';
@@ -57,7 +58,7 @@ export class FocalEngine{
    const key=this.prefix+backend,hit=this.budget.get(key);let output=hit?.value;
    if(!output){
     if(this.image.readRows)prepared=await prepareResearchRows(this.image,{method:'focal',budget:this.budget,signal,onProgress:e=>onProgress?.({...e,fraction:0})});
-    let provider=backend==='cpu'?'wasm':backend==='webgpu'||typeof navigator.gpu!=='undefined'?'webgpu':'wasm',maximumHeapBytes=512*MiB;const failures=[];let attempts=0;
+    let provider=await nativeNeuralProvider(backend,signal),maximumHeapBytes=512*MiB;const failures=[];let attempts=0;
     for(;;){
      const compact=provider==='webgpu'&&this.profile.workingSet?.form==='phone'&&this.profile.workingSet.narrow===true;
      const prepareHeapBytes=prepared?0:Math.ceil((this.image.data.byteLength+32*MiB)/65536)*65536,maxGraph=Math.max(...Object.values(FOCAL_MODEL.graphs).map(g=>g.bytes)),supplied=Object.values(model.graphs).reduce((n,g)=>n+(g.data?.byteLength??0),0),gpuBytes=provider==='webgpu'?768*MiB:0,admitted=maximumHeapBytes+prepareHeapBytes+(prepared?prepared.tensor.byteLength*2:this.image.data.byteLength*2)+maxGraph*3+supplied+gpuBytes+160*MiB+(compact?44*MiB:0);let freeWorker;

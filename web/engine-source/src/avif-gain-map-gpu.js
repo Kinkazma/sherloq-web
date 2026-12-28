@@ -1,5 +1,6 @@
 import {EngineError,requireValue,checkAbort} from './errors.js';
-import {nativeGpuAsync,nativeGpuSync} from './gpu-native-boundary.js';
+import {linearRgb8Shader} from './lcms-linear-wgsl.js';
+import {nativeGpuAsync,nativeGpuSync,requestNativeWebGpuAdapter} from './gpu-native-boundary.js';
 import {retireCompositeOwners} from './composite-owner-release.js';
 import {withRetirementOwner} from './owner-retirement-error.js';
 
@@ -54,20 +55,28 @@ export function gainMapShader({baseDepth,gainDepth,outputDepth=8,gamutMapping=fa
 const align=n=>(n+3)&~3;
 /** The decode-header lease funds this complete bounded GPU owner. The source
  * codec can prepare its next RGB band while a submitted band runs on GPU. */
-export async function createAvifGainMapGpu({model,baseDepth,gainDepth,maximumPixels,maximumMemoryBytes,outputDepth=8,gamutMapping=false,outputMode='encoded',signal,gpu=globalThis.navigator?.gpu}={}){
+export async function createAvifGainMapGpu({model,baseDepth,gainDepth,maximumPixels,maximumMemoryBytes,outputDepth=8,gamutMapping=false,outputMode='encoded',packedLinearRgb=false,signal,gpu=globalThis.navigator?.gpu}={}){
  checkAbort(signal);if(!gpu)return null;
  requireValue(model instanceof Float32Array&&model.length>65536&&Number.isSafeInteger(maximumPixels)&&maximumPixels>0&&Number.isSafeInteger(maximumMemoryBytes)&&maximumMemoryBytes>0,'Admitted gain-map tables, band grid and GPU budget required.');
- const inputBytes=align(maximumPixels*3*(baseDepth>8?2:1)),gainBytes=gainDepth?align(maximumPixels*3*(gainDepth>8?2:1)):4,outputBytes=maximumPixels*(outputMode==='linear-float32'?12:outputDepth===16?8:4),requiredBytes=inputBytes+gainBytes+2*outputBytes+align(model.byteLength)+16+(outputMode==='linear-float32'?outputBytes:0);
+ if(packedLinearRgb)requireValue(model[3]===0&&model[29]===32&&model[31]===model[29]+65536+6&&model.length===model[31]+65536&&baseDepth===16&&gainDepth===0&&outputDepth===8&&outputMode==='encoded'&&!gamutMapping,'Invalid packed linear RGB projection.');
+ const outputSize=n=>packedLinearRgb?align(3*n):n*(outputMode==='linear-float32'?12:outputDepth===16?8:4);
+ const inputBytes=align(maximumPixels*3*(baseDepth>8?2:1)),gainBytes=gainDepth?align(maximumPixels*3*(gainDepth>8?2:1)):4,outputBytes=outputSize(maximumPixels),requiredBytes=inputBytes+gainBytes+2*outputBytes+align(model.byteLength)+16+(packedLinearRgb?16:0)+(outputMode==='linear-float32'?outputBytes:0);
  if(requiredBytes>maximumMemoryBytes)throw new EngineError('MEMORY_LIMIT','The gain-map GPU bands exceed their admitted workspace.');
- const adapter=await nativeGpuAsync(()=>gpu.requestAdapter({powerPreference:'high-performance'}),{signal});checkAbort(signal);if(!adapter)return null;
+ // Use the shared hardware check for the LCMS path. The AVIF policy and
+ // explicit test adapters keep their own device-selection contract.
+ const adapter=packedLinearRgb&&gpu===globalThis.navigator?.gpu?
+  await requestNativeWebGpuAdapter({signal}):
+  await nativeGpuAsync(()=>gpu.requestAdapter({powerPreference:'high-performance'}),{signal});
+ checkAbort(signal);if(!adapter)return null;
  if(Math.max(inputBytes,gainBytes,outputBytes,model.byteLength)>adapter.limits.maxStorageBufferBindingSize||Math.max(inputBytes,gainBytes,outputBytes)>adapter.limits.maxBufferSize)return null;
  const device=await nativeGpuAsync(()=>adapter.requestDevice(),{signal}),buffers=[],retired=new Set();let disposed=false,retiring=false,disposing,deviceRetired=false,pending=Promise.resolve(),submissions=0,kernelMs=0,mapMs=0;
  const make=(size,usage)=>{const b=nativeGpuSync(()=>device.createBuffer({size:Math.max(4,align(size)),usage}),{signal});buffers.push(b);return b;};
  const finish=options=>retireCompositeOwners([...buffers.map(b=>()=>{if(!retired.has(b)){b.destroy();retired.add(b);}}),()=>{if(!deviceRetired){device.destroy();deviceRetired=true;}}],options);
  try{
-  device.pushErrorScope('validation');const module=device.createShaderModule({code:gainMapShader({baseDepth,gainDepth,outputDepth,gamutMapping,outputMode})}),pipeline=await nativeGpuAsync(()=>device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}}),{signal});
+  device.pushErrorScope('validation');const module=device.createShaderModule({code:packedLinearRgb?linearRgb8Shader:gainMapShader({baseDepth,gainDepth,outputDepth,gamutMapping,outputMode})}),pipeline=await nativeGpuAsync(()=>device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}}),{signal});
   const invalid=await device.popErrorScope();if(invalid)throw new EngineError('GPU_FAILED',invalid.message);checkAbort(signal);
-  const base=make(inputBytes,128|8),gain=make(gainBytes,128|8),tables=make(model.byteLength,128|8),output=make(outputBytes,128|4),readback=make(outputBytes,1|8),shape=make(16,64|8);
+  const base=make(inputBytes,128|8),gain=packedLinearRgb?null:make(gainBytes,128|8),tables=make(model.byteLength,128|8),output=make(outputBytes,128|4),readback=make(outputBytes,1|8),shape=make(16,64|8);
+  const tail=packedLinearRgb?new Uint8Array(4):null,extent=packedLinearRgb?new Uint32Array(4):null;
   device.pushErrorScope('validation');device.queue.writeBuffer(tables,0,model);
   // An automatic WGSL layout omits a statically unused gain binding when the
   // image has no gain map. Supplying it creates an invalid bind group without
@@ -81,16 +90,49 @@ export async function createAvifGainMapGpu({model,baseDepth,gainDepth,maximumPix
      checkAbort(currentSignal);if(disposed||retiring)throw new EngineError('DISPOSED','Gain-map GPU owner closed.');
      requireValue(Number.isSafeInteger(pixels)&&pixels>0&&pixels<=maximumPixels&&baseBytes instanceof Uint8Array&&baseBytes.length===pixels*3*(baseDepth>8?2:1)&&(!gainDepth||gainBytes instanceof Uint8Array&&gainBytes.length===pixels*3*(gainDepth>8?2:1)),'Invalid native gain-map GPU band.');
      const padded=bytes=>{if(bytes.byteLength%4===0)return bytes;const output=new Uint8Array(align(bytes.length));output.set(bytes);return output;};
-     const started=performance.now();device.pushErrorScope('validation');device.queue.writeBuffer(base,0,padded(baseBytes));if(gainDepth)device.queue.writeBuffer(gain,0,padded(gainBytes));device.queue.writeBuffer(shape,0,Uint32Array.of(pixels,0,0,0));
-     const count=pixels*(outputMode==='linear-float32'?12:outputDepth===16?8:4),command=device.createCommandEncoder(),pass=command.beginComputePass();pass.setPipeline(pipeline);pass.setBindGroup(0,bindings);pass.dispatchWorkgroups(Math.ceil(pixels/256));pass.end();command.copyBufferToBuffer(output,0,readback,0,count);device.queue.submit([command.finish()]);const validation=device.popErrorScope();kernelMs+=performance.now()-started;
+     const started=performance.now(),count=outputSize(pixels),options={signal:currentSignal};
+     const staged=packedLinearRgb?baseBytes:padded(baseBytes),gainData=gainDepth?padded(gainBytes):null;
+     nativeGpuSync(()=>device.pushErrorScope('validation'),options);
+     let validation;
+     try{
+      nativeGpuSync(()=>{
+       if(packedLinearRgb&&baseBytes.byteLength%4){
+        // Never clone a multi-MiB loan or read beyond it to pad the last word.
+        const prefix=baseBytes.byteLength-2;
+        device.queue.writeBuffer(base,0,baseBytes,0,prefix);
+        tail[0]=baseBytes[prefix];tail[1]=baseBytes[prefix+1];
+        device.queue.writeBuffer(base,prefix,tail);
+       }else device.queue.writeBuffer(base,0,staged);
+       if(gainDepth)device.queue.writeBuffer(gain,0,gainData);
+       if(extent)extent[0]=pixels;
+       device.queue.writeBuffer(shape,0,extent??Uint32Array.of(pixels,0,0,0));
+       const command=device.createCommandEncoder(),pass=command.beginComputePass();
+       pass.setPipeline(pipeline);pass.setBindGroup(0,bindings);
+       pass.dispatchWorkgroups(Math.ceil(pixels/256));pass.end();
+       command.copyBufferToBuffer(output,0,readback,0,count);
+       device.queue.submit([command.finish()]);
+      },options);
+     }finally{
+      // Pop even when submission throws. A failed mapping can also leave
+      // before awaiting this promise, so observe it from the outset.
+      validation=nativeGpuAsync(()=>device.popErrorScope(),options);
+      void validation.catch(()=>{});
+     }
+     kernelMs+=performance.now()-started;
      const mapStarted=performance.now(),cancelMap=()=>{try{readback.unmap();}catch{}};currentSignal?.addEventListener('abort',cancelMap,{once:true});
-     try{checkAbort(currentSignal);await nativeGpuAsync(()=>readback.mapAsync(1,0,count),{signal:currentSignal});mapMs+=performance.now()-mapStarted;const invalid=await validation;if(invalid)throw new EngineError('GPU_FAILED',invalid.message);checkAbort(currentSignal);if(outputMode==='linear-float32'){const result=new Float32Array(readback.getMappedRange(0,count)).slice();if(result.some(value=>!Number.isFinite(value)))throw new EngineError('COLOR_DOMAIN_UNSUPPORTED','The actual GPU HDR reconstruction is outside finite Float32.');submissions++;return result;}const packed=new Uint32Array(readback.getMappedRange(0,count)),result=outputDepth===16?new Uint16Array(pixels*3):new Uint8Array(pixels*3);
+     try{checkAbort(currentSignal);await nativeGpuAsync(()=>readback.mapAsync(1,0,count),{signal:currentSignal});mapMs+=performance.now()-mapStarted;const invalid=await validation;if(invalid)throw new EngineError('GPU_FAILED',invalid.message);checkAbort(currentSignal);
+      if(packedLinearRgb){
+       const mapped=nativeGpuSync(()=>readback.getMappedRange(0,count),options);
+       const result=new Uint8Array(mapped,0,pixels*3).slice();
+       submissions++;return result;
+      }
+      if(outputMode==='linear-float32'){const result=new Float32Array(readback.getMappedRange(0,count)).slice();if(result.some(value=>!Number.isFinite(value)))throw new EngineError('COLOR_DOMAIN_UNSUPPORTED','The actual GPU HDR reconstruction is outside finite Float32.');submissions++;return result;}const packed=new Uint32Array(readback.getMappedRange(0,count)),result=outputDepth===16?new Uint16Array(pixels*3):new Uint8Array(pixels*3);
       for(let i=0,j=0;i<pixels;i++,j+=3){const word=packed[outputDepth===16?i*2:i];if(outputDepth===16){result[j]=word&65535;result[j+1]=word>>>16;result[j+2]=packed[i*2+1]&65535;}else{result[j]=word&255;result[j+1]=(word>>>8)&255;result[j+2]=(word>>>16)&255;}}submissions++;return result;
      }finally{currentSignal?.removeEventListener('abort',cancelMap);readback.unmap();}
     };
     const task=pending.then(work);pending=task.catch(()=>{});return task;
    },
-   metrics(){return{backend:'webgpu',submissions,kernelSubmitMs:kernelMs,readbackMs:mapMs,workspaceBytes:requiredBytes,inputPrecision:baseDepth,outputPrecision:outputMode==='linear-float32'?32:outputDepth,outputSampleType:outputMode==='linear-float32'?'float32':'unsigned-integer'};},
+   metrics(){return{backend:'webgpu',...(packedLinearRgb?{outputPacking:'rgb8-contiguous'}:{}),submissions,kernelSubmitMs:kernelMs,readbackMs:mapMs,workspaceBytes:requiredBytes,inputPrecision:baseDepth,outputPrecision:outputMode==='linear-float32'?32:outputDepth,outputSampleType:outputMode==='linear-float32'?'float32':'unsigned-integer'};},
    dispose(){if(disposed)return Promise.resolve();if(disposing)return disposing;retiring=true;const task=(async()=>{await pending;await finish();disposed=true;})();disposing=task;void task.finally(()=>{if(disposing===task)disposing=null;}).catch(()=>{});return task;}
   };
  }catch(error){try{await finish();}catch(cleanup){const cleanupOwner={dispose(){if(disposed)return Promise.resolve();if(disposing)return disposing;retiring=true;const task=Promise.resolve().then(()=>finish()).then(()=>{disposed=true;});disposing=task;void task.finally(()=>{if(disposing===task)disposing=null;}).catch(()=>{});return task;}};throw withRetirementOwner(error,cleanupOwner,cleanup);}throw error;}

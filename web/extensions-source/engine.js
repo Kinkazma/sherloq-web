@@ -1,3 +1,4 @@
+import {nativeGpuAdmission,resolveNativeGpuBackend} from '../engine-source/src/gpu-native-boundary.js';
 import {Budget} from '../engine-source/src/cache.js';
 import {resolveComputeProfile} from '../engine-source/src/profiles.js';
 import {getExecutionScheduler} from '../engine-source/src/execution-scheduler.js';
@@ -67,8 +68,8 @@ export class PipelineAdmission {
  snapshot(){return {...this.metrics,targetBytes:Math.floor(this.budget.limit*this.fraction),plannedBytes:this.planned(),active:[...this.active].map(({label,bytes})=>({label,bytes})),queued:this.queue.map(({label,bytes})=>({label,bytes})),meaning:'Pipeline growth estimates; actual RAM reservations and CPU/GPU admission remain in the shared budget/scheduler.'};}
  dispose(){if(this.closed)return;this.closed=true;this.unsubscribe?.();for(const r of this.queue){r.signal?.removeEventListener('abort',r.abort);r.reject(new DOMException('Pipeline admission disposed','AbortError'));}this.queue=[];}
 }
-function modelResident(asset,backend){
- const gpu=backend==='webgpu'||backend==='auto'&&Boolean(globalThis.navigator?.gpu),workspace=(gpu?asset.gpuWorkspaceBytes:undefined)??asset.workspaceBytes??0;
+function modelResident(asset,gpu){
+ const workspace=(gpu?asset.gpuWorkspaceBytes:undefined)??asset.workspaceBytes??0;
  const heap=Math.ceil((64*MiB+asset.bytes*2+(gpu?(asset.gpuWasmWorkspaceBytes??workspace):workspace))/(16*MiB))*16*MiB;
  return heap+asset.bytes*2+(gpu?asset.bytes+workspace:0)+4*MiB;
 }
@@ -85,10 +86,11 @@ export function estimatePipelineBytes(method,stage,image,{assets,backend='auto',
   const workers=Math.min(6,Math.max(1,Math.trunc(statistics.maxWorkers??4))),main=statistics.mainHeapBytes??768*MiB,fit=statistics.fitHeapBytes??256*MiB;
   return Math.ceil(main+408*MiB+workers*(fit+200*MiB)+n*160+192*MiB);
  }
- const model=Math.max(...models.map(a=>modelResident(a,backend)+(a.outputBytes??16*MiB)*2));
+ const gpu=backend==='webgpu'||backend==='auto'&&nativeGpuAdmission().adapter===true;
+ const model=Math.max(...models.map(a=>modelResident(a,gpu)+(a.outputBytes??16*MiB)*2));
  // SPAI retires the encoder's eviction protection at the aggregator boundary;
  // graphs retain separate fallback state while their runtimes remain reusable.
- const gpu=backend==='webgpu'||backend==='auto'&&Boolean(globalThis.navigator?.gpu),copies=method==='comprint'&&gpu?Math.min(2,maxWorkers,maxGpuJobs):1,bounded=!image.data||n>4_000_000;
+ const copies=method==='comprint'&&gpu?Math.max(1,Math.min(2,maxWorkers,maxGpuJobs)):1,bounded=!image.data||n>4_000_000;
  let host=64*MiB+n*(method==='doctamper'?(bounded?6:96):method==='comprint'?(bounded?8:32):bounded?0:16);
  if(method==='spai'){const patches=Math.max(5,Math.floor(Math.max(224,image.width)/224)*Math.floor(Math.max(224,image.height)/224));host+=Math.min(64,patches)*3*3*224*224*4*2+Math.min(10,maxWorkers)*16*MiB;}
  return Math.ceil(model*copies+host);
@@ -140,7 +142,7 @@ export async function createExtensionEngine({budget,scheduler,profile=resolveCom
     return {...await acquire(),backend:selected};
    }
   };
-  let lease;try{lease=await request(backend);}catch(error){if(error.code!=='MEMORY_LIMIT'||backend!=='auto'||stage!=='neural'||!globalThis.navigator?.gpu)throw error;lease=await request('cpu');}
+  let lease;try{lease=await request(backend);}catch(error){if(error.code!=='MEMORY_LIMIT'||backend!=='auto'||stage!=='neural'||backend==='cpu')throw error;lease=await request('cpu');}
   return {...lease,useModel:key=>{if(models.has(key))return;if(method==='spai')unprotect();models.add(key);activeModels.set(key,(activeModels.get(key)??0)+1);}};
  }
  const metrics={imageDigests:0,analyses:0,neuralCalls:0,neuralCacheHits:0,backendExecutions:[]};
@@ -183,16 +185,16 @@ export async function createExtensionEngine({budget,scheduler,profile=resolveCom
  function assetPath(asset){const path=typeof asset==='string'?asset:asset?.url??asset?.path;const found=Object.keys(assets).find(key=>key===path||assets[key].url===path||assets[key].sha256===asset?.sha256);if(!found)throw Error('Unregistered extension model '+path);return found;}
  async function inference(asset,feeds,{backend,signal,onProgress,scope,execution,pipeline,cache=true}={}){
   live();aborted(signal);const key=assetPath(asset),a=assets[key];pipeline?.useModel(key);metrics.neuralCalls++;
-  const gpu=backend==='webgpu'||backend==='auto'&&!poolFor(key).cpuOnly&&Boolean(globalThis.navigator?.gpu);
+  const pool=poolFor(key),gpu=backend==='webgpu'||backend==='auto'&&!pool.cpuOnly&&!pool.cpuGraphs?.has(key);
   const count=key==='models/spai/encoder.onnx'?(feeds.x?.dims[0]??1):1,workspaceBytes=gpu?(a.workspaceByBatch?.[count]??a.gpuWorkspaceBytes??a.workspaceBytes):a.workspaceBytes,outputBytes=key==='models/spai/encoder.onnx'?Math.max(a.outputBytes??16*MiB,count*1096*4):(a.outputBytes??16*MiB);
   if(!cache){
-   const result=await poolFor(key).run(key,feeds,{backend,signal,onProgress,workspaceBytes,outputBytes,gpuWasmWorkspaceBytes:a.gpuWasmWorkspaceBytes,cpuWorkspaceBytes:a.workspaceBytes});
+   const result=await pool.run(key,feeds,{backend,signal,onProgress,workspaceBytes,outputBytes,gpuWasmWorkspaceBytes:a.gpuWasmWorkspaceBytes,cpuWorkspaceBytes:a.workspaceBytes});
    try{validateOutputs(result.result);execution.push({model:key,...result.metrics});metrics.backendExecutions.push({model:key,provider:result.metrics.provider,milliseconds:result.metrics.milliseconds});if(metrics.backendExecutions.length>256)metrics.backendExecutions.shift();Object.defineProperty(result.result,'release',{value:result.release,enumerable:false});return result.result;}catch(error){result.release();throw error;}
   }
   const identities=await Promise.all(Object.entries(feeds).sort(([a],[b])=>a.localeCompare(b)).map(async([name,t])=>[name,t.dims,t.type??'float32',await digest(t.data)]));aborted(signal);
   const cacheKey='v1/'+a.sha256+'/'+backend+'/'+JSON.stringify(identities);if(budget.get('extensions/network/'+cacheKey))metrics.neuralCacheHits++;
   return scope.get(cacheKey,async sharedSignal=>{
-   live();aborted(sharedSignal);const result=await poolFor(key).run(key,feeds,{backend,signal:sharedSignal,onProgress,workspaceBytes,outputBytes,gpuWasmWorkspaceBytes:a.gpuWasmWorkspaceBytes,cpuWorkspaceBytes:a.workspaceBytes});
+   live();aborted(sharedSignal);const result=await pool.run(key,feeds,{backend,signal:sharedSignal,onProgress,workspaceBytes,outputBytes,gpuWasmWorkspaceBytes:a.gpuWasmWorkspaceBytes,cpuWorkspaceBytes:a.workspaceBytes});
    // The pool lease remains owned through memo admission, including failures.
    try{validateOutputs(result.result);execution.push({model:key,...result.metrics});metrics.backendExecutions.push({model:key,provider:result.metrics.provider,milliseconds:result.metrics.milliseconds});if(metrics.backendExecutions.length>256)metrics.backendExecutions.shift();return memo.own(result.result,result.release);}catch(error){result.release();throw error;}
   });
@@ -211,7 +213,20 @@ export async function createExtensionEngine({budget,scheduler,profile=resolveCom
     const work=memo.scope(prefix,{signal:workSignal}),neural=memo.scope('extensions/network',{signal:workSignal}),localMemo=new Map();let pipeline,preparedRelease,workingRelease,resultRelease,codecUseRelease;
     try{
      const dtdNoInference=method==='doctamper'&&Array.isArray(image.doctamperNativeContexts)&&!image.doctamperNativeContexts.some(c=>c.evaluable);
-     if(!dtdNoInference){pipeline=await admit(method,'neural',image,{backend,signal:workSignal,onProgress});backend=pipeline.backend??backend;}
+     if(!dtdNoInference){
+      const requested=backend;
+      backend=await resolveNativeGpuBackend(requested,workSignal);
+      aborted(workSignal);live();
+      const primary=method==='spai'?'models/spai/encoder.onnx':Object.keys(assets).find(key=>assets[key].method===method);
+      const pool=pools.get(primary);
+      if(backend!=='cpu')pool?.beginGpuAnalysis?.();
+      if(backend==='auto'&&(pool?.cpuOnly||pool?.cpuGraphs?.has(primary)))backend='cpu';
+      if(requested==='auto'&&backend==='cpu')onProgress?.({method,phase:'gpu-admission',requested,effective:'cpu',
+       reason:nativeGpuAdmission().reason??'graph-unavailable'});
+      pipeline=await admit(method,'neural',image,{backend,signal:workSignal,onProgress});backend=pipeline.backend??backend;}
+     const gpu=backend==='webgpu'||backend==='auto';
+     const concurrency=method==='comprint'&&gpu?Math.max(1,Math.min(2,profile.maxWorkers,
+       scheduler.capacity?.cpu??profile.maxWorkers,scheduler.capacity?.gpu??maxGpuJobs)):1;
      const mod=await moduleFor(method);aborted(workSignal);let prepared;const bounded=!image.data||image.width*image.height>4_000_000;
      if(method==='comprint'&&!bounded)prepared=await work.get(prepKey,()=>mod.prepareComprintInput(image.data,image.width,image.height));
      else if(method==='comprint')prepared={width:image.width,height:image.height};
@@ -224,16 +239,15 @@ export async function createExtensionEngine({budget,scheduler,profile=resolveCom
       prepared=await work.get(prepKey,sharedSignal=>mod.prepare(image,{memo:localMemo,signal:sharedSignal,onProgress,workingDCT:currentCodec.workingDCT,nativeDCT:currentCodec.nativeDCT}));
      }else prepared=await work.get(prepKey,async sharedSignal=>{
       const nested=memo.scope(prefix,{signal:sharedSignal});
-      try{const gpu=backend==='webgpu'||backend==='auto'&&Boolean(globalThis.navigator?.gpu);const value=await mod.prepare(image,{memo:localMemo,signal:sharedSignal,onProgress,digest:identity,scheduler,budget,maxWorkers:profile.maxWorkers,encoderBatchSize:method==='spai'&&gpu?(spaiEncoder?.effectiveBatchSize??1):1});return memo.own(value,nested.release);}
+      try{const value=await mod.prepare(image,{memo:localMemo,signal:sharedSignal,onProgress,digest:identity,scheduler,budget,maxWorkers:profile.maxWorkers,encoderBatchSize:method==='spai'&&gpu?(spaiEncoder?.effectiveBatchSize??1):1});return memo.own(value,nested.release);}
       catch(error){nested.release();throw error;}
      });
      const calls={loadSession:async(id,path)=>({path,id}),infer:(asset,feeds,options={})=>inference(asset?.path??asset,feeds,{backend,signal:workSignal,onProgress,scope:neural,execution,pipeline,...options})};
      let result;
-     if(method==='bfree'||method==='spai')result=await mod.runPrepared(prepared,calls,{memo:localMemo,signal:workSignal,onProgress,source:image,scheduler,budget,maxWorkers:profile.maxWorkers,encoderBatchSize:method==='spai'&&(backend==='webgpu'||backend==='auto'&&Boolean(globalThis.navigator?.gpu))?(spaiEncoder?.effectiveBatchSize??1):1});
+     if(method==='bfree'||method==='spai')result=await mod.runPrepared(prepared,calls,{memo:localMemo,signal:workSignal,onProgress,source:image,scheduler,budget,maxWorkers:profile.maxWorkers,encoderBatchSize:method==='spai'&&gpu?(spaiEncoder?.effectiveBatchSize??1):1});
      else if(method==='doctamper'&&image.doctamperNativeContexts)result=await runDocTamperNativeContexts(image,{runtime:{infer:calls.infer},asset:'models/doctamper/doctamper.onnx',categoryCache:doctamperCategories,nativeCategorySource:prepared.codec?.nativeCategorySource,workingDCT:prepared.codec?.workingDCT,budget,scheduler,signal:workSignal,onProgress});
      else if(method==='doctamper')result=await (bounded&&mod.analyzeBounded?mod.analyzeBounded:mod.analyze)(prepared,{runtime:{infer:calls.infer},asset:'models/doctamper/doctamper.onnx',signal:workSignal,onProgress,budget,render:false});
      else if(method==='comprint'&&image.comprintNativeContexts){
-      const gpu=backend==='webgpu'||backend==='auto'&&Boolean(globalThis.navigator?.gpu),concurrency=gpu?Math.max(1,Math.min(2,profile.maxWorkers,scheduler.capacity?.cpu??profile.maxWorkers,scheduler.capacity?.gpu??maxGpuJobs)):1;
       result=await mod.runComprintNativeContexts(image,{infer:calls.infer,budget,signal:workSignal,onProgress,concurrency,digest:data=>boundedDigest(data,{budget,scheduler,signal:workSignal,onProgress}),memoStatistics:(key,compute)=>work.get('statistics/'+assets['models/comprint/comprint.onnx'].sha256+'/'+key,compute),analyzeContexts:async(contexts,settings)=>{
        pipeline.release();pipeline=undefined;pipeline=await admit(method,'statistics',image,{backend,signal:settings.signal,onProgress});
        if(!comprintStatistics)comprintStatistics=mod.createComprintStatistics({maxWorkers:profile.maxWorkers,...statistics,budget,scheduler});
@@ -241,7 +255,6 @@ export async function createExtensionEngine({budget,scheduler,profile=resolveCom
       },beforeRaster:numerical=>{statisticsResidentBytes=numerical.metadata?.resourceAdmission?.residentBytes??statisticsResidentBytes;pipeline?.release();pipeline=undefined;}});
      }     else if(method==='comprint'){
       if(bounded)workingRelease=budget.reserve(image.width*image.height*8);
-      const gpu=backend==='webgpu'||backend==='auto'&&Boolean(globalThis.navigator?.gpu),concurrency=gpu?Math.max(1,Math.min(2,profile.maxWorkers,scheduler.capacity?.cpu??profile.maxWorkers,scheduler.capacity?.gpu??maxGpuJobs)):1;
       const fingerprint=await (bounded?mod.runComprintFingerprintSource(image,{infer:calls.infer,asset:'models/comprint/comprint.onnx',signal:workSignal,onProgress,budget,scheduler,maxWorkers:profile.maxWorkers,concurrency}):mod.runComprintFingerprint(prepared,{infer:calls.infer,asset:'models/comprint/comprint.onnx',signal:workSignal,onProgress,budget,scheduler,maxWorkers:profile.maxWorkers,concurrency}));
       if(bounded)preparedRelease=()=>fingerprint.release?.();
       pipeline.release();pipeline=undefined;
@@ -276,7 +289,7 @@ export async function createExtensionEngine({budget,scheduler,profile=resolveCom
  }
  let blobAnalysis;
  const api={
-  capabilities(){return {version:manifest.version,execution:'browser-only',methods:Object.keys(manifest.methods),gpu:!!globalThis.navigator?.gpu,cpu:'WebAssembly SIMD and available shared threads',sharedBudget:injectedResources.budget,resourceIntegration:injectedResources,advancedOptionalMethods:[],scheduler:scheduler.snapshot()};},
+  capabilities(){const gpuAdmission=nativeGpuAdmission();return {version:manifest.version,execution:'browser-only',methods:Object.keys(manifest.methods),gpu:gpuAdmission.adapter===true,gpuAdmission,cpu:'WebAssembly SIMD and available shared threads',sharedBudget:injectedResources.budget,resourceIntegration:injectedResources,advancedOptionalMethods:[],scheduler:scheduler.snapshot()};},
   async analyze(image,{methods=manifest.default_methods,backend='auto',signal,onProgress,resultMode='owned',onMethodResult}={}){
    live();aborted(signal);const n=image.width*image.height,windowSource=!image.data&&typeof image.readWindow==='function'&&typeof image.sourceSha256==='string';if(!Number.isSafeInteger(n)||n<1||(!windowSource&&(!(image.data instanceof Uint8Array)||image.data.length!==3*n)))throw Error('Decoded RGB8 or identified window source required');if(!methods.length||methods.some(m=>!Object.hasOwn(manifest.methods,m)))throw Error('Only approved lightweight methods are admitted');if(!['owned','borrowed','consumed'].includes(resultMode))throw Error('Unknown result ownership mode');if(resultMode==='consumed'&&typeof onMethodResult!=='function')throw Error('Consumed results require an awaited result consumer');
    const sourceBuffers={data:image.data,encodedBytes:image.encodedBytes},sourceLease=budget.reserve(byteLength(sourceBuffers)),started=performance.now(),holders=[];let outputLease,sourceBacking,handedOff=false;

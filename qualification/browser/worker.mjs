@@ -4,6 +4,7 @@ import {createInterface} from 'node:readline';
 import {pathToFileURL} from 'node:url';
 import {isAbsolute} from 'node:path';
 import {parseRoots,serve} from './server.mjs';
+import {chromiumEvidence} from './profile.mjs';
 import {launchOwned} from './guardian.mjs';
 
 let owner,browser,server,closing=false,failures=[],warnings=[],omittedWarnings=0,omittedFailures=0;
@@ -104,18 +105,8 @@ async function start() {
   });
   let chromiumGPU=null;
   if (type===pw.chromium) {
-    try {
-      const cdp=await browser.newBrowserCDPSession();
-      const {gpu,commandLine}=await cdp.send('SystemInfo.getInfo');
-      let flags=commandLine?.split(/\s+/).filter(t=>t.startsWith('--'))??[];
-      if(!flags.length){
-        try{flags=(await cdp.send('Browser.getBrowserCommandLine')).arguments;}
-        catch{/* Optional. A requested flag is not an observed one. */}
-      }
-      chromiumGPU={features:gpu.featureStatus?.webgpu,renderer:text(gpu.auxAttributes?.glRenderer),
-        enableGpuFlag:flags.length?flags.includes('--enable-gpu'):null};
-      await cdp.detach();
-    } catch { /* Optional data, never used to prove an operation. */ }
+    chromiumGPU=await chromiumEvidence(browser);
+    chromiumGPU.renderer=text(chromiumGPU.renderer);
   }
   if(process.env.SHERLOQ_LAUNCH_GPU==='enabled'){
     if(chromiumGPU?.enableGpuFlag===false)throw Error('Missing requested GPU flag');

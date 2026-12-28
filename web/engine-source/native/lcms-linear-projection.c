@@ -40,9 +40,77 @@ void lcms_linear_rgb8_scalar(const float *m, const uint16_t *input,
 }
 
 #ifdef __wasm_simd128__
+#include <string.h>
+#define CELLS 4096
+typedef struct { float cut[CELLS+1]; uint8_t base[CELLS+1]; } quantizer;
+typedef union {float f;uint32_t u;} bits;
+
+// The validated LCMS curve is used verbatim. Check monotonicity even
+// between adjacent knots and fall back for an unfamiliar output curve.
+static int prepare(quantizer *q,const float *m,uint32_t encoded) {
+    const float *curve=m+encoded;
+    if (curve[0]!=0.0f || curve[65535]!=1.0f) return 0;
+    for(uint32_t j=1;j<=65535;j++){
+        const float a=curve[j-1], b=curve[j];
+        if(!(a<=b) || a+(b-a)!=b)return 0;
+    }
+    uint32_t last=output8(m,encoded,0.0f);
+    for(uint32_t k=0;k<CELLS;k++){
+        bits lo={.f=(float)k/CELLS},hi={.f=(float)(k+1)/CELLS};
+        const uint32_t out=output8(m,encoded,hi.f);
+        if(out-last>1)return 0;
+        q->base[k]=last;
+        if(last==out)q->cut[k]=2.0f;
+        else {
+            // Search the exact finite nonnegative float32 codes of the
+            // validated interval, retaining the first qualifying code.
+            while(hi.u-lo.u>1){
+                bits mid={.u=lo.u+((hi.u-lo.u)>>1)};
+                if(output8(m,encoded,mid.f)==last)lo=mid;
+                else hi=mid;
+            }
+            q->cut[k]=hi.f;
+        }
+        last=out;
+    }
+    q->cut[CELLS]=2.0f;q->base[CELLS]=255;
+    return 1;
+}
+
+static inline uint8_t lookup(const quantizer *q,float v,uint32_t j){
+    return q->base[j]+(uint8_t)(v>=q->cut[j]);
+}
+
+// Clamp and multiply by a power of two using the same float32 lanes.
+// The last entry covers one and every clipped highlight.
+static inline void store4(const quantizer *q, v128_t v, uint8_t *out) {
+    const v128_t bounded=wasm_f32x4_pmin(wasm_f32x4_splat(1.0f),wasm_f32x4_pmax(wasm_f32x4_splat(0.0f),v));
+    const v128_t index=wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_mul(bounded,wasm_f32x4_splat(CELLS)));
+    out[0]=lookup(q,wasm_f32x4_extract_lane(bounded,0),wasm_i32x4_extract_lane(index,0));
+    out[3]=lookup(q,wasm_f32x4_extract_lane(bounded,1),wasm_i32x4_extract_lane(index,1));
+    out[6]=lookup(q,wasm_f32x4_extract_lane(bounded,2),wasm_i32x4_extract_lane(index,2));
+    out[9]=lookup(q,wasm_f32x4_extract_lane(bounded,3),wasm_i32x4_extract_lane(index,3));
+}
+
+
+// Compare the entire output curve before reusing a table. This owner
+// and its scratch live in the existing nonshared projection instance.
+static const quantizer *table(const float *m,uint32_t encoded){
+    static quantizer q;
+    static float previous[65536];
+    static int ready;
+    const float *curve=m+encoded;
+    if(!ready||memcmp(curve,previous,sizeof(previous))){
+        ready=prepare(&q,m,encoded);
+        if(ready)memcpy(previous,curve,sizeof(previous));
+    }
+    return ready ? &q : 0;
+}
+
 void lcms_linear_rgb8_simd(const float *m, const uint16_t *input,
                            uint8_t *output, uint32_t pixels) {
     const uint32_t at=(uint32_t)m[29], stride=(uint32_t)m[3], encoded=(uint32_t)m[31];
+    const quantizer *q=pixels>=32768 ? table(m,encoded) : 0;
     const float *rt=m+at, *gt=rt+stride, *bt=gt+stride;
     v128_t matrix[9], offset[3];
     for (uint32_t k=0;k<9;k++) matrix[k]=wasm_f32x4_splat(m[5+k]);
@@ -57,10 +125,13 @@ void lcms_linear_rgb8_simd(const float *m, const uint16_t *input,
             const uint32_t k=3*c;
             const v128_t p0=wasm_f32x4_mul(matrix[k],r), p1=wasm_f32x4_mul(matrix[k+1],g), p2=wasm_f32x4_mul(matrix[k+2],b);
             const v128_t v=wasm_f32x4_sub(wasm_f32x4_add(wasm_f32x4_add(p0,p1),p2),offset[c]);
-            output[3*i+c]=output8(m,encoded,wasm_f32x4_extract_lane(v,0));
-            output[3*(i+1)+c]=output8(m,encoded,wasm_f32x4_extract_lane(v,1));
-            output[3*(i+2)+c]=output8(m,encoded,wasm_f32x4_extract_lane(v,2));
-            output[3*(i+3)+c]=output8(m,encoded,wasm_f32x4_extract_lane(v,3));
+            if (q) store4(q,v,output+3*i+c);
+            else {
+                output[3*i+c]=output8(m,encoded,wasm_f32x4_extract_lane(v,0));
+                output[3*(i+1)+c]=output8(m,encoded,wasm_f32x4_extract_lane(v,1));
+                output[3*(i+2)+c]=output8(m,encoded,wasm_f32x4_extract_lane(v,2));
+                output[3*(i+3)+c]=output8(m,encoded,wasm_f32x4_extract_lane(v,3));
+            }
         }
     }
     if (i<pixels) lcms_linear_rgb8_scalar(m,input+3*i,output+3*i,pixels-i);

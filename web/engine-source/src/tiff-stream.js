@@ -21,7 +21,7 @@ export function tiffStreamPlan(header){
 export async function decodeTiffBlocks(source,header,store,{budget,signal,onProgress,wasmBinary,moduleFactory,memoryFactory=allocateWasmMemory}={}){
  const plan=tiffStreamPlan(header),width=header.sourceWidth,height=header.sourceHeight;if(plan.strategy==='uncompressed-rgb8-strip-windows')return decodeRawRgb8Strips(source,header,store,{budget,signal,onProgress,plan});requireValue(store.byteLength===width*height*3&&budget,'TIFF output storage and shared budget required.');await controlCheckpoint(signal);
  // One cancellation clock across native blocks, encoded cache and source verification.
- const cooperate=createCooperator(signal);
+ const cooperate=createCooperator(signal,'decode');
  let m,memory,cached,band,bandBacking,heapBacking,nativeBorrow,admission,ioWorkspace,cacheOffset=0,readCalls=0,readBytes=0,peak=0,primary,failed=false,closing,closed=false;
  const cleanupOwner={snapshot:()=>({closed,codec:!!m,bandBytes:band?.byteLength??0,cachedBytes:cached?.bytes?.byteLength??0,nativeBorrowed:!!nativeBorrow,admission:admission?.snapshot()??null}),dispose(){if(closed)return Promise.resolve();if(closing)return closing;closing=(async()=>{
   await retireNativeBorrow();if(cached){cached.release();cached=null;}if(m){peak=Math.max(peak,m.HEAPU8.buffer.byteLength);heapBacking?.materialize(peak);m._tiff_stream_close();m=null;}memory=null;band=null;

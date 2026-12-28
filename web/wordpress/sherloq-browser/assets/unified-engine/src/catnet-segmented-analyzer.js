@@ -1,4 +1,6 @@
 import "../../runtime-context.js?v=0.33.3";
+import {linkResultStores} from './result-residency.js';
+import {retireM2Inputs} from './m2-runtime-retirement.js';
 import {catnetMapGeometry} from './catnet-map-geometry.js';
 import {catnetCompanionSource} from './catnet-companion-source.js';
 import {NeuralGraphPool} from './neural-graph-pool.js';
@@ -8,7 +10,7 @@ import {catnetSourceTensors} from './catnet-source-tensors.js';
 import {catnetSegmentedNetwork} from './catnet-segmented-network.js';
 import {renderResearch} from './research-render.js';
 import {EngineError,requireValue,checkAbort} from './errors.js';
-const readonly=t=>Object.freeze({width:t.width,height:t.height,length:t.length,byteLength:t.byteLength,storage:t.storage,readInto:t.readInto.bind(t),readBytes:t.readBytes.bind(t)});
+const readonly=t=>linkResultStores(Object.freeze({width:t.width,height:t.height,length:t.length,byteLength:t.byteLength,get storage(){return t.storage;},readInto:t.readInto.bind(t),readBytes:t.readBytes.bind(t)}),t);
 export async function catnetOrientTensor(padded,metadata,{budget,getTemporarySession,signal,storage='auto'}={}){
  const {h,w,ph,pw,o,width,height}=catnetMapGeometry(metadata);
  requireValue(padded?.width===pw&&padded?.height===ph&&padded?.length===ph*pw,'Invalid padded CAT-Net map.');
@@ -23,10 +25,12 @@ export async function renderCatnetSegmented(image,result,mode,rect,{budget,signa
  const d=result.data;rect??={x:0,y:0,width:d.width,height:d.height};const pixels=await image.surface.readWindow(rect,{signal});let mapRelease,rendered;
  try{mapRelease=budget.reserve(rect.width*rect.height*4);const map=new Float32Array(rect.width*rect.height);for(let y=0;y<rect.height;y++)await d.map.readInto(map.subarray(y*rect.width,(y+1)*rect.width),(rect.y+y)*d.width+rect.x,{signal});rendered=await renderResearch(pixels.pixels,{width:rect.width,height:rect.height,map,metadata:d.metadata},mode,{budget,signal,onProgress});return {...rendered,origin:[rect.x,rect.y]};}catch(e){rendered?.release();throw e;}finally{mapRelease?.();pixels.release();}
 }
-export function createCatnetSegmentedAnalyzer({manifest,runtimes,jpegFactory,budget,profile}){
- const pool=new NeuralGraphPool(budget,profile,{assets:manifest.assets,runtimes});let active,disposed=false,cached;
+export function createCatnetSegmentedAnalyzer({manifest,runtimes,jpegFactory,budget,profile},routerPool){
+ const pool=routerPool??new NeuralGraphPool(budget,profile,{assets:manifest.assets,runtimes});let active,disposed=false,cached;
  async function unpin(item){if(--item.refs===0){try{await item.network.release();await item.map.dispose();}finally{await item.session?.dispose();}}}
- async function clearCache(){const old=cached;cached=null;if(old)await unpin(old);pool.clear();}
+ async function releaseResultCache(reuse=false){const old=cached;cached=null;if(old)await unpin(old);if(reuse)retireM2Inputs(pool);}
+ function retireResultsForReuse(){return releaseResultCache(true);}
+ async function clearCache(){const old=cached;cached=null;if(old)await unpin(old);if(!routerPool)pool.clear();}
  function acquire(item,hit,descriptor){item.refs++;let released=false;return {data:{...item.data,metadata:structuredClone(item.data.metadata)},provenance:{...structuredClone(item.provenance),sourceSurfaceIdentity:descriptor.id+'/'+descriptor.revision},metrics:{cache:{result:hit},execution:structuredClone(item.execution),memory:budget.snapshot(),preflightExecutions:0},async release(){if(!released){released=true;await unpin(item);}}};}
  return {
   async analyze(image,params={},options={}){
@@ -37,16 +41,20 @@ export function createCatnetSegmentedAnalyzer({manifest,runtimes,jpegFactory,bud
    // Reuse their encoded identity; custom surfaces retain their revision identity.
    const original=image.kind==='image'&&image.segmented&&image.source&&image.store&&/^[a-f0-9]{64}$/i.test(image.sha256??'')&&image.provenance?.layout==='segmented-scanlines';
    const identity=original?['encoded',image.sha256,d.width,d.height,d.sourceWidth,d.sourceHeight,d.orientation,image.provenance.decoder,image.provenance.format??'jpeg']:['surface',image.sha256,d.id,d.revision];
-   const key=JSON.stringify([identity,options.backend??'auto']);let session,sessionPending,prepared,network,map,companion;
-   const getTemporarySession=async()=>{if(session)return session;if(!sessionPending)sessionPending=createTemporarySession({budget,signal}).then(s=>session=s);return sessionPending;};
+   const key=JSON.stringify([identity,options.backend??'auto']);let session,sessionPending,prepared,network,map,companion,committed=false;
+   const getTemporarySession=async({signal:caller=signal}={})=>{
+    if(session)return session;
+    if(!sessionPending)sessionPending=createTemporarySession({budget,signal:caller}).then(value=>session=value,error=>{sessionPending=null;throw error;});
+    return sessionPending;
+   };
    try{
-    checkAbort(signal);if(cached?.key===key)return acquire(cached,true,d);await clearCache();const hints={manifest,pool,budget,getTemporarySession,signal,onProgress:options.onProgress,backend:options.backend??'auto',storage:manifest.storage??'auto'};
+    checkAbort(signal);if(cached?.key===key)return acquire(cached,true,d);await retireResultsForReuse();const hints={manifest,pool,budget,getTemporarySession,signal,onProgress:options.onProgress,backend:options.backend??'auto',storage:manifest.storage??'auto'};
     if(image.provenance?.format&&image.provenance.format!=='jpeg')companion=await catnetCompanionSource(image,hints);
-    prepared=await catnetSourceTensors(companion??image,{...hints,jpegFactory});if(companion)Object.assign(prepared.metadata,{jpeg_source:'companion_q100_444',companion:companion.metrics});await companion?.releaseEncoded();network=await catnetSegmentedNetwork(prepared.rgb,prepared.codes,prepared.table,hints);const metadata=prepared.metadata;await prepared.release();prepared=null;await companion?.release();companion=null;pool.clear();
+    prepared=await catnetSourceTensors(companion??image,{...hints,jpegFactory});if(companion)Object.assign(prepared.metadata,{jpeg_source:'companion_q100_444',companion:companion.metrics});await companion?.releaseEncoded();network=await catnetSegmentedNetwork(prepared.rgb,prepared.codes,prepared.table,hints);const metadata=prepared.metadata;await prepared.release();prepared=null;await companion?.release();companion=null;retireM2Inputs(pool);
     map=await catnetOrientTensor(network.padded_map,metadata,hints);await network.releasePaddedMap();checkAbort(signal);
-    const item={key,refs:1,network,map,session,data:{width:d.width,height:d.height,segmented:true,map:readonly(map),native_map:readonly(network.native_map),nativeShape:[network.native_map.height,network.native_map.width],metadata:{method:'catnet',...metadata,memory_bounded:true,compact_dct:true,segmented:true,coordinateSpace:'source-pixels',interbranchResize:'global half-pixel bilinear'}},provenance:{originalSourceSha256:image.sha256,sourceSurfaceIdentity:d.id+'/'+d.revision,checkpointSha256:manifest.checkpointSha256,provider:[...new Set(network.executions.map(e=>e.provider))].join('+'),qualification:'native segmented HRNet; see dimension-specific proof'},execution:{network:network.executions,storage:session?{backend:session.backend,...session.snapshot()}:null}};
-    cached=item;network=null;map=null;session=null;return acquire(item,false,d);
-   }finally{try{await prepared?.release();await companion?.release();await network?.release();await map?.dispose();await session?.dispose();}finally{active=null;options.signal?.removeEventListener('abort',abort);}}
-  },clearCache,async dispose(){if(disposed)return;disposed=true;active?.abort();await clearCache();pool.dispose();}
+    const item={key,refs:1,network,map,get session(){return session;},data:{width:d.width,height:d.height,segmented:true,map:readonly(map),native_map:readonly(network.native_map),nativeShape:[network.native_map.height,network.native_map.width],metadata:{method:'catnet',...metadata,memory_bounded:true,compact_dct:true,segmented:true,coordinateSpace:'source-pixels',interbranchResize:'global half-pixel bilinear'}},provenance:{originalSourceSha256:image.sha256,sourceSurfaceIdentity:d.id+'/'+d.revision,checkpointSha256:manifest.checkpointSha256,provider:[...new Set(network.executions.map(e=>e.provider))].join('+'),qualification:'native segmented HRNet; see dimension-specific proof'},execution:{network:network.executions,storage:session?{backend:session.backend,...session.snapshot()}:null}};
+    cached=item;committed=true;network=null;map=null;return acquire(item,false,d);
+   }finally{try{await prepared?.release();await companion?.release();await network?.release();await map?.dispose();if(!committed)await session?.dispose();}finally{active=null;options.signal?.removeEventListener('abort',abort);}}
+  },releaseResultCache,retireResultsForReuse,clearCache,async dispose(){if(disposed)return;disposed=true;active?.abort();await clearCache();if(!routerPool)pool.dispose();}
  };
 }

@@ -2,11 +2,15 @@ import {attachWorkerMessageError} from './worker-message-protocol.js';
 import {EngineError,checkAbort,serializeEngineError,deserializeEngineError} from './errors.js';
 import {onceDenseRetirement} from './dense-owner-retirement.js';
 import {withRetirementOwner} from './owner-retirement-error.js';
+// The packaging step verifies the peer and enables it in the main worker
+// only. A source build keeps using its editable modules. No heap is shared.
+let packagedDecoder=false;
+export function usePackagedMediaDecoder(){packagedDecoder=true;}
 // A useful codec job owns one worker. Wait for already-started storage replies
 // before returning, so cancellation cannot race their destination's disposal.
 export async function mediaCodecJob(action,payload,{signal,onProgress,onRequest=()=>{}}={}){
  checkAbort(signal);
- const worker=new Worker(new URL('./media-codec-worker.js',import.meta.url),{type:'module'}),requests=new Set();let stopped=false,detachMessageError=()=>{};
+ const worker=new Worker(new URL(packagedDecoder&&action==='decode'?'./media-codec-peer.js':'./media-codec-worker.js',import.meta.url),{type:'module'}),requests=new Set();let stopped=false,detachMessageError=()=>{};
  let handoffRequested=false,failed=false,primary;
  try{return await new Promise((resolve,reject)=>{
   const finish=fn=>value=>{if(stopped)return;stopped=true;signal?.removeEventListener('abort',abort);fn(value);};

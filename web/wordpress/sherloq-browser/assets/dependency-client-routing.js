@@ -41,7 +41,8 @@ export function createDependencyClientRouting({scope,manifest,clients,cacheStora
    const url=new URL(event.request.url),ref={url:event.request.referrer};
    if(scoped(ref)&&url.href.startsWith(scope.href+'unified-engine/vendor/media/')&&!url.searchParams.has('sherloqSession')){
     const worker=new URL(ref.url);
-    if(worker.pathname===scope.pathname+'unified-engine/src/media-codec-worker.js')
+    if(worker.pathname===scope.pathname+'unified-engine/src/media-codec-worker.js'||
+       worker.pathname===scope.pathname+'unified-engine/src/media-codec-peer.js')
      record=await read('session',session(ref));
    }
   }

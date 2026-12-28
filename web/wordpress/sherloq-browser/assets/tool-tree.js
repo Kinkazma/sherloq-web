@@ -81,6 +81,7 @@ export const toolGroups = [
       {
         "en": "SHERLOQ Equalization",
         "fr": "Égalisation SHERLOQ",
+        "newFeature": "red",
         "id": "inspection.sherloq7c"
       },
       {
@@ -277,11 +278,13 @@ export const toolGroups = [
       {
         "en": "DinoLizer",
         "fr": "DinoLizer",
+        "newFeature": "red",
         "id": "m2.dinolizer"
       },
       {
         "en": "DinoLizer Mini",
         "fr": "DinoLizer Mini",
+        "newFeature": "red",
         "id": "m2.dinolizer-mini"
       },
       {
@@ -351,6 +354,7 @@ export const toolGroups = [
       {
         "en": "OCR — Text Recognition",
         "fr": "OCR — Reconnaissance de texte",
+        "newFeature": "red",
         "id": "various.ocr"
       },
       {

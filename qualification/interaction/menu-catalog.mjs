@@ -6,7 +6,7 @@ const read=name=>readFileSync(new URL(name,import.meta.url));
 const sha=raw=>createHash('sha256').update(raw).digest('hex');
 const base=read('../plans/catalog.json');
 const delta=read('../probes/menus/catalog-dinolizer.json');
-if(sha(delta)!=='52241bf60318da9de67459e9ddb019850e0f4cae9e0c554c95300fd93584cce2')
+if(sha(delta)!=='7808b9182591419a1400443d7c0aa528cea8a37f4f245a2846fc2f0ecb6b9fde')
   throw Error('Unverified selector list');
 const {tools,addedDeclarations,base:old}=JSON.parse(delta);
 if(sha(base)!==old)throw Error('Different selector base');

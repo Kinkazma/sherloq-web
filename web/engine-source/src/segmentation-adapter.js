@@ -57,7 +57,7 @@ export function createSegmentationAdapter({budget, profile, version, publishResu
     return task;
   };
   async function releaseImage() {
-    if (!profile.batchModelReuse || !state || retiring()) return clearState();
+    if (!profile?.batchModelReuse || !state || retiring()) return clearState();
     const old = state;
     try {
       await old.session.dispose();
@@ -148,7 +148,7 @@ export function createSegmentationAdapter({budget, profile, version, publishResu
         state.lastProvenance = structuredClone(provenance);
         const delivered={id: task.id, imageId: task.imageId, operation: 'ai.clones.segmentation', status: 'ok', data, semantics: 'Native sigmoid or target/source/background class probabilities, independent rectangle inference and maximum/OR composition. No D2PRL residual roles or component filter.', layers: [{id: 'union', kind: 'mask', field: 'data.mask', width: data.width, height: data.height, origin: [0, 0], range: [0, 1]}, {id: 'probability', kind: 'scalar', field: 'data.map', width: data.width, height: data.height, origin: [0, 0], range: [0, 1]}, ...(data.target ? ['target', 'source'].map(id => ({id, kind: 'scalar', field: 'data.' + id, width: data.width, height: data.height, origin: [0, 0], range: [0, 1]})) : [])], provenance, metrics: {execution: data.metadata.execution, timings: data.metadata.timings, totalMs: performance.now() - started, inferences: data.metadata.inferences, cache: {rawGrids: data.metadata.cache_hits}, memory: budget.snapshot()}};
         if(image.segmented){const bundle=await publishNeuralResult(result,task.imageId,{...provenance,layout:'segmented'},{budget,publishResult,signal});delivered.metrics.projection=result.metrics;result=null;Object.assign(delivered,bundle);delivered.provenance.layout='segmented';delivered.metrics.memory=budget.snapshot();state.lastProvenance=structuredClone(delivered.provenance);}
-        if(profile.batchModelReuse){batchReuse(delivered.metrics,retainedAdapter);state.used=true;}
+        if(profile?.batchModelReuse){batchReuse(delivered.metrics,retainedAdapter);state.used=true;}
         if(nativeWindowIdentity)delivered.metrics.nativeWindowContextRetained=state.session.retainWindowMetadata(nativeWindowIdentity,{lastContext:state.lastContext,lastProvenance:state.lastProvenance});
         return delivered;
       } catch(error){hasPrimary=true;primary=error;throw error;}

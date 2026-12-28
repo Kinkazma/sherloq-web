@@ -48,7 +48,7 @@ class AdmissionTests(unittest.TestCase):
             self.assertEqual(main(['smoke', '--paths']), 0)
         names = out.getvalue().splitlines()
         self.assertEqual(names, sorted(set(names)))
-        self.assertEqual(len(names), 1346)
+        self.assertEqual(len(names), 1360)
         self.assertNotIn('feature-catalog.json', names)
         self.assertIn('app.html', names)
         self.assertFalse(any(name.endswith('.onnx') for name in names))
@@ -56,12 +56,12 @@ class AdmissionTests(unittest.TestCase):
             self.assertEqual(main(['smoke', '--restore-plan']), 0)
         report = decode(out.getvalue())
         self.assertEqual([report[k] for k in ('files', 'declaredLocal', 'outsideManifest',
-                         'distinctChunks', 'uniqueChunkBytes')], [1346, 1145, 193, 8, 64065555])
+                         'distinctChunks', 'uniqueChunkBytes')], [1360, 1150, 203, 7, 64064967])
         self.assertNotIn('://', out.getvalue())
 
     def test_paths_per_case_and_shard(self):
         names = {j.row['config']: observed_names(self.trace, [j], 'chromium') for j in self.plan.jobs}
-        self.assertEqual(len(names['file.hex']), 1339)
+        self.assertEqual(len(names['file.hex']), 1353)
         self.assertEqual(len(names['file.digest'] - names['file.hex']), 2)
         self.assertEqual(len(names['metadata.structure'] - names['file.hex']), 5)
         self.assertEqual(names['metadata.location'], names['metadata.structure'])
@@ -168,9 +168,9 @@ class AdmissionTests(unittest.TestCase):
         assets = Assets(roots())
         result = audit(assets, self.trace, self.plan.jobs, 'chromium')
         self.assertEqual(result['exitCode'], 0)
-        self.assertEqual(result['byState'], {'verified': 1346})
-        self.assertEqual(result['verifiedBytes'], 91546504)
-        self.assertEqual(result['origins'], {'manifest': 1153, 'outside-manifest': 193})
+        self.assertEqual(result['byState'], {'verified': 1360})
+        self.assertEqual(result['verifiedBytes'], 92146971)
+        self.assertEqual(result['origins'], {'manifest': 1157, 'outside-manifest': 203})
         self.assertEqual(result['entries'], [])
 
     @unittest.skipUnless(os.environ.get('SHERLOQ_ASSETS'), 'Set SHERLOQ_ASSETS for declaration checks')
@@ -180,14 +180,14 @@ class AdmissionTests(unittest.TestCase):
             self.skipTest('Only the observed subset was restored')
         from plans.catalog import cases
         smoke = declared(assets, [j.row for j in self.plan.jobs])[2]
-        self.assertEqual(smoke['manifestBytes'], 558650062)
+        self.assertEqual(smoke['manifestBytes'], 559749623)
         self.assertEqual(len(smoke['missingManifestEntries']), 0)
         self.assertEqual(len(smoke['unlistedManifestEntries']), 0)
         batch = compile_plan(read_profile('batch'), source='test')
         scenario = declared(assets, [j.row for j in batch.jobs])[2]
         self.assertEqual(scenario['features'], ['core', 'file.digest', 'file.hex'])
         all_cases = declared(assets, [r for r in cases() if r['runnable']])[2]
-        self.assertEqual(all_cases['manifestBytes'], 12204893383)
+        self.assertEqual(all_cases['manifestBytes'], 12206011024)
         self.assertEqual(all_cases['unmatched'], [])
         self.assertEqual(sorted(all_cases['standalone']), ['m2.trufor-mini2p', 'm2.trufor-v3'])
 

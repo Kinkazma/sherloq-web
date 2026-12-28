@@ -216,6 +216,11 @@ export const equalizationMethods=Object.freeze([
  {id:'sherloq7c',name:'SHERLOQ',algorithm:'SHERLOQ7C',preferred:true,parameter:'Révélation',unit:'%',min:0,max:100,step:.1,default:0,kind:'sherloq7c',continuous:true}
 ].map(Object.freeze));
 export const equalizationOperations=Object.freeze({'inspection.adjust':'equalize','detail.echo':null,'detail.gradient':'equalize','colors.pca':'equalize','comparison.image':'equalized','inspection.magnifier':'mode','noise.separation':'levels','ela.classic':null});
+export const sherloqModes=Object.freeze(['precision','fast','mini']);
+export const defaultSherloqMode='mini';
+export function defaultSherloqSize(mode=defaultSherloqMode){
+ return mode==='precision'?512:mode==='fast'?1024:'native';
+}
 export function equalizationState(input,legacy=0,operation='inspection.adjust'){
  const values=equalizationMethods.map(m=>m.default);
  let method='none';
@@ -226,9 +231,9 @@ export function equalizationState(input,legacy=0,operation='inspection.adjust'){
   method=input.method;
   equalizationMethods.forEach((m,i)=>{const v=i===16&&input.values.length===16?m.default:input.values[i];if(typeof v!=='number'||!Number.isFinite(v)||v<m.min||v>m.max||!m.continuous&&Math.abs((v-m.min)/m.step-Math.round((v-m.min)/m.step))>1e-6)throw new TypeError('Invalid equalization parameter: '+m.id);values[i]=v;});
  }
- const sherloq7c={micro:0,precision:'1e-2',backend:'cpu',maxSide:512,computationMode:'precision',...(input?.sherloq7c??{})};
+ const sherloq7c={micro:0,precision:'1e-2',backend:'auto',maxSide:defaultSherloqSize(input?.sherloq7c?.computationMode),computationMode:defaultSherloqMode,...(input?.sherloq7c??{})};
  if(input?.sherloq7c!==undefined&&(!input.sherloq7c||typeof input.sherloq7c!=='object'||Array.isArray(input.sherloq7c)))throw new TypeError('Invalid Sherloq equalization parameters');
- if(Object.keys(sherloq7c).some(k=>!['micro','precision','backend','maxSide','computationMode'].includes(k))||!Number.isFinite(sherloq7c.micro)||sherloq7c.micro<0||sherloq7c.micro>100||!['reference','1e-7','1e-4','1e-2'].includes(sherloq7c.precision)||!['auto','cpu','webgpu'].includes(sherloq7c.backend)||![256,512,1024,2048,'native'].includes(sherloq7c.maxSide)||!['fast','precision'].includes(sherloq7c.computationMode))throw new TypeError('Invalid Sherloq equalization parameters');
+ if(Object.keys(sherloq7c).some(k=>!['micro','precision','backend','maxSide','computationMode'].includes(k))||!Number.isFinite(sherloq7c.micro)||sherloq7c.micro<0||sherloq7c.micro>100||!['reference','1e-7','1e-4','1e-2'].includes(sherloq7c.precision)||!['auto','cpu','webgpu'].includes(sherloq7c.backend)||![256,512,1024,2048,'native'].includes(sherloq7c.maxSide)||!sherloqModes.includes(sherloq7c.computationMode))throw new TypeError('Invalid Sherloq equalization parameters');
  return {method,values,sherloq7c};
 }
 export function equalizationPlan(operation,params){

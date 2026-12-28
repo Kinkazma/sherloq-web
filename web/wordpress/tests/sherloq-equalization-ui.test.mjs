@@ -31,7 +31,11 @@ test('SHERLOQ stays at its saved positional index and only its menu choice is ex
   e.button('sherloq7c').click();assert.equal(e.changes.length,0);assert.equal(e.state.method,'none');
   e.setExperimental(true);assert.equal(e.button('sherloq7c').hidden,false);assert.equal(e.button('sherloq7c').textContent,'SHERLOQ');
   e.button('sherloq7c').click();assert.equal(e.state.method,'sherloq7c');assert.equal(e.menu.slider.disabled,false);
-  assert.equal(e.state.values.length,17);assert.equal(e.state.values[16],0);
+  assert.equal(e.state.values.length,17);assert.equal(e.state.values[16],100);
+  assert.equal(e.state.sherloq7c.computationMode,'mini');assert.equal(e.state.sherloq7c.maxSide,'native');
+  const legacy={method:'histogram',values:e.state.values.slice(0,16)};
+  const migrated=equalizationState(legacy);
+  assert.deepEqual(migrated.values.slice(0,16),legacy.values);assert.equal(migrated.values[16],100);
  }finally{e.menu.dispose();}
 });
 
@@ -40,11 +44,18 @@ test('a saved SHERLOQ choice remains explicit and effective in normal mode witho
  const original=structuredClone(saved),e=environment({saved});try{
   assert.equal(e.button('sherloq7c').hidden,true);assert.match(e.menu.element.querySelector('summary').textContent,/SHERLOQ.*réglages conservés/);
   const notice=e.host.querySelector('.eq-retained-notice');assert.equal(notice.hidden,false);assert.match(notice.textContent,/actif avec les réglages enregistrés/);
-  for(const control of [e.menu.slider,e.menu.microSlider,e.menu.precision,e.menu.backend])assert.equal(control.disabled,true);
+  for(const control of [e.menu.slider,e.menu.microSlider,e.menu.computationMode,e.menu.maxSide])assert.equal(control.disabled,true);
+  assert.equal(e.menu.precision.type,'hidden');assert.equal(e.menu.precision.isConnected,false);
+  assert.equal(e.menu.backend.disabled,true);assert.equal(e.menu.backend.isConnected,false);
   e.menu.slider.value='55';e.menu.slider.dispatchEvent(new e.window.Event('input'));e.menu.microSlider.value='40';e.menu.microSlider.dispatchEvent(new e.window.Event('input'));
-  assert.equal(e.changes.length,0);assert.deepEqual(e.state,original);assert.deepEqual(e.menu.snapshot(),original);
+  e.menu.computationMode.value='fast';e.menu.computationMode.dispatchEvent(new e.window.Event('change'));
+  e.menu.maxSide.value='512';e.menu.maxSide.dispatchEvent(new e.window.Event('change'));
+  assert.equal(e.changes.length,0);assert.deepEqual(e.state,original);
+  const normalized={...original,sherloq7c:{...original.sherloq7c,computationMode:'mini',maxSide:'native'}};
+  assert.deepEqual(e.menu.snapshot(),normalized);
   e.setLanguage('en');assert.match(e.menu.element.querySelector('summary').textContent,/SHERLOQ.*retained settings/);assert.match(notice.textContent,/active with the saved settings/);
   e.button('histogram').click();assert.equal(e.state.method,'histogram');assert.equal(e.menu.slider.disabled,false);assert.equal(notice.hidden,true);assert.equal(e.state.values[16],27.125);
+  assert.deepEqual(e.state.sherloq7c,normalized.sherloq7c);
  }finally{e.menu.dispose();}
 });
 
@@ -59,15 +70,50 @@ test('disabling experimental tools closes a portaled popover and preserves every
  }finally{e.menu.dispose();}
 });
 
-test('Inspection SHERLOQ is normal and bilingual, with passive GPU defaults and authoritative saved modes',()=>{
+test('shared SHERLOQ remembers sizes per menu and mode across cloned drafts and language changes',()=>{
+ const e=environment({experimental:true}),second=environment({experimental:true});
+ try{
+  e.button('sherloq7c').click();
+  const {computationMode,maxSide}=e.menu;
+  const change=(node,value)=>{node.value=String(value);node.dispatchEvent(new e.window.Event('change'));};
+  const verify=(mode,size)=>{
+   assert.equal(computationMode.value,mode);assert.equal(maxSide.value,String(size));
+   assert.equal(e.state.sherloq7c.computationMode,mode);assert.equal(e.state.sherloq7c.maxSide,size);
+   assert.deepEqual(e.menu.snapshot(),e.state);
+  };
+  assert.deepEqual([...computationMode.options].map(o=>[o.value,o.textContent]),[['precision','Précision'],['fast','Rapide'],['mini','Mini']]);
+  verify('mini','native');change(maxSide,2048);
+  change(computationMode,'fast');verify('fast',1024);change(maxSide,256);
+  change(computationMode,'precision');verify('precision',512);change(maxSide,'native');
+  e.setLanguage('en');verify('precision','native');
+  assert.deepEqual([...computationMode.options].map(o=>o.textContent),['Precision','Fast','Mini']);
+  e.setExperimental(false);assert.equal(computationMode.disabled,true);assert.equal(maxSide.disabled,true);
+  e.setExperimental(true);assert.equal(computationMode.disabled,false);assert.equal(maxSide.disabled,false);
+  for(const [mode,size] of [['mini',2048],['fast',256],['precision','native']]){
+   change(computationMode,mode);verify(mode,size);
+  }
+  second.button('sherloq7c').click();assert.equal(second.menu.maxSide.value,'native');
+  const other=second.menu.computationMode;other.value='fast';other.dispatchEvent(new second.window.Event('change'));
+  assert.equal(second.menu.maxSide.value,'1024');
+ }finally{e.menu.dispose();second.menu.dispose();}
+});
+
+test('Inspection SHERLOQ is normal and bilingual, with automatic defaults and authoritative saved modes',()=>{
  assert.ok(toolCatalog['inspection.sherloq7c']);assert.equal(isExperimentalTool('inspection.sherloq7c'),false);
  assert.equal(toolTitle('inspection.sherloq7c','fr'),'Égalisation SHERLOQ');assert.equal(toolTitle('inspection.sherloq7c','en'),'SHERLOQ Equalization');
- assert.deepEqual(toolCatalog['inspection.sherloq7c'].params,{revelation:0,micro:0,precision:'1e-2'});
- assert.deepEqual(toolFields('inspection.sherloq7c').map(f=>f.key),['revelation','micro','precision']);
+ assert.deepEqual(toolCatalog['inspection.sherloq7c'].params,{computationMode:'mini',maxSide:'native',revelation:100,micro:100,precision:'1e-2'});
+ const fields=toolFields('inspection.sherloq7c');
+ assert.deepEqual(fields.map(f=>f.key),['computationMode','maxSide','revelation','micro']);
+ assert.deepEqual(fields[0].choices.map(option=>option.value),['precision','fast','mini']);
+ assert.deepEqual(fields[1].choices.map(option=>option.value),[256,512,1024,2048,'native']);
  let probes=0;const restore=navigatorFixture({gpu:{requestAdapter(){probes++;throw Error('No active probe');}}});try{
-  assert.equal(defaultBackend('inspection.sherloq7c'),'webgpu');assert.equal(equalizationState().sherloq7c.backend,'webgpu');
-  const cpu=equalizationState();cpu.sherloq7c.backend='cpu';assert.equal(equalizationState(cpu).sherloq7c.backend,'cpu');
-  const modes=new BackendModePreferences({choices:[{tool:'inspection.sherloq7c',method:'default',mode:'cpu'}]});assert.equal(modes.get('inspection.sherloq7c'),'cpu');assert.equal(probes,0);
+  for(const computationMode of ['mini','fast','precision'])assert.equal(defaultBackend('inspection.sherloq7c',{computationMode}),'auto');
+  assert.equal(equalizationState().sherloq7c.backend,'auto');
+  for(const mode of ['cpu','webgpu']){
+   const saved=equalizationState();saved.sherloq7c.backend=mode;assert.equal(equalizationState(saved).sherloq7c.backend,mode);
+   const modes=new BackendModePreferences({choices:[{tool:'inspection.sherloq7c',method:'default',mode}]});assert.equal(modes.get('inspection.sherloq7c'),mode);
+  }
+  assert.equal(probes,0);
  }finally{restore();}
 });
 

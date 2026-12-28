@@ -2,15 +2,15 @@ import {resolveComputeProfile as resolveSharedProfile} from './unified-engine/sr
 import {native16TransformPreviewLayout} from './unified-engine/src/native16-transform-preview-layout.js';
 import {assertNativeRegionPreviewSampling} from './unified-engine/src/source-region-preview-grid.js';
 import {CAPTURED_OWNERSHIP_CONTROL} from './unified-engine/src/captured-ownership-control.js';
-import {createFinalDepthResultBank,snapshotFinalDepthTask,finalDepthSourceBinding} from './final-depth-result-bank.js?v=0.33.2';
+import {createFinalDepthResultBank,snapshotFinalDepthTask,finalDepthSourceBinding} from './final-depth-result-bank.js?v=0.38.0';
 import {withRetirementOwner} from './unified-engine/src/owner-retirement-error.js';
 import {NATIVE_PREVIEW_FINANCE,NATIVE_PREVIEW_PRESENTATIONS} from './unified-engine/src/native-preview-peer-finance.js';
-import {createNativePreviewFrameOwner} from './native-preview-frame-owner.js?v=0.33.2';
-import {produceNativePreviewAnswer,nativePreviewAnswerOwned,retireNativePreviewAnswer} from './native-preview-answer.js?v=0.33.2';
+import {createNativePreviewFrameOwner} from './native-preview-frame-owner.js?v=0.38.0';
+import {produceNativePreviewAnswer,nativePreviewAnswerOwned,retireNativePreviewAnswer} from './native-preview-answer.js?v=0.38.0';
 import {native16ParameterProxyAdmitted} from './unified-engine/src/native16-parameter-contract.js';
 import {native16CompositeEqualizationPlan} from './unified-engine/src/native16-equalization-contract.js';
-import {aiDetectorConfiguration} from './ai-detectors-config.js?v=0.33.2';
-import {SPLICEBUSTER_OPERATION,splicebusterViews,readSplicebusterScalar} from './splicebuster-ui.js?v=0.33.2';
+import {aiDetectorConfiguration} from './ai-detectors-config.js?v=0.38.0';
+import {SPLICEBUSTER_OPERATION,splicebusterViews,readSplicebusterScalar} from './splicebuster-ui.js?v=0.38.0';
 import {createUsefulOperationEvidence as packageMetadataEvidence} from './unified-engine/src/useful-operation-evidence.js';
 const nativeUsefulEvidence=((createUsefulOperationEvidence)=>{
 const SHA=/^[a-f0-9]{64}$/;
@@ -51,63 +51,74 @@ function pixelUsefulEvidence(owner,answer){
 }
  return (owner,answer)=>['metadata.structure','metadata.location'].includes(owner?.operation)?pixelUsefulEvidence(owner,answer):null;
 })(packageMetadataEvidence);
-import {usefulTaskInputs} from './useful-task-inputs.js?v=0.33.2';
+import {usefulTaskInputs} from './useful-task-inputs.js?v=0.38.0';
 import {externalUsefulOwner,externalUsefulEvidence} from './unified-engine/src/external-useful-operation.js';
-import {stagedCoreOperation,coreResultContext,ordinaryCancellableCoreOperation} from './core-result-contract.js?v=0.33.2';
-import {backendMethod,requestedBackend} from './backend-mode-preferences.js?v=0.35';
+import {stagedCoreOperation,coreResultContext,ordinaryCancellableCoreOperation} from './core-result-contract.js?v=0.38.0';
+import {backendMethod,requestedBackend} from './backend-mode-preferences.js?v=0.38.0';
 import {humanNlmRecompute} from './unified-engine/src/nlm-recompute-intent.js';
-import {getAdaptivePreferenceStore} from './adaptive-preferences.js?v=0.33.2';
-import {createNlmAdaptiveRuntime} from './nlm-adaptive-runtime.js?v=0.33.2';
-import {createUsefulOperationRuntime} from './useful-operation-runtime.js?v=0.33.2';
-import {describeUsefulNlm,passiveNlmEnvironment} from './nlm-useful-context.js?v=0.33.2';
+import {getAdaptivePreferenceStore} from './adaptive-preferences.js?v=0.38.0';
+import {createNlmAdaptiveRuntime} from './nlm-adaptive-runtime.js?v=0.38.0';
+import {createUsefulOperationRuntime} from './useful-operation-runtime.js?v=0.38.0';
+import {describeUsefulNlm,passiveNlmEnvironment} from './nlm-useful-context.js?v=0.38.0';
 import {USEFUL_WORK_CODE_IDENTITY} from './unified-engine/src/useful-work-code-identity.js';
-import {prnuTrainingBackendChoice,prnuTrainingPreparationMetadata} from './prnu-training-request.js?v=0.33.2';
-import {classicalContextPreviewCandidate} from './classical-context-preview.js?v=0.33.2';
-import {medianContextPreviewCandidate} from './median-context-preview.js?v=0.33.2';
-import {resamplingContextPreviewContract} from './resampling-context-parameter-preview.js?v=0.33.2';
-import {nativeClonePreview} from './native-clone-preview.js?v=0.33.2';
-import {createRetainedResultRetirement} from './retained-result-retirement.js?v=0.33.2';
+import {prnuTrainingBackendChoice,prnuTrainingPreparationMetadata} from './prnu-training-request.js?v=0.38.0';
+import {classicalContextPreviewCandidate} from './classical-context-preview.js?v=0.38.0';
+import {medianContextPreviewCandidate} from './median-context-preview.js?v=0.38.0';
+import {resamplingContextPreviewContract} from './resampling-context-parameter-preview.js?v=0.38.0';
+import {nativeClonePreview} from './native-clone-preview.js?v=0.38.0';
+import {createRetainedResultRetirement} from './retained-result-retirement.js?v=0.38.0';
 import {readRitaStrictProjection} from './unified-engine/src/rita-strict-projection.js';
-import {readNativeContextScalar} from './native-context-scalar.js?v=0.33.2';
-import {readCatnetNativeScalar} from './catnet-native-scalar.js?v=0.33.2';
-import {prepareCatnetScopedBlobRequest,analyzeCatnetScopedBlob,catnetScopedToolResult} from './catnet-scoped-client.js?v=0.33.2';
-import {previewGhostContexts} from './ghost-context-parameter-preview.js?v=0.33.2';
-import {createGhostSurfacePreview,ghostSurfacePreviewContract} from './ghost-surface-preview.js?v=0.33.2';
-import {sourceRegionDetectionInput} from './source-region-preparation.js?v=0.33.2';
+import {readNativeContextScalar} from './native-context-scalar.js?v=0.38.0';
+import {readCatnetNativeScalar} from './catnet-native-scalar.js?v=0.38.0';
+import {prepareCatnetScopedBlobRequest,analyzeCatnetScopedBlob,catnetScopedToolResult} from './catnet-scoped-client.js?v=0.38.0';
+import {previewGhostContexts} from './ghost-context-parameter-preview.js?v=0.38.0';
+import {createGhostSurfacePreview,ghostSurfacePreviewContract} from './ghost-surface-preview.js?v=0.38.0';
+import {sourceRegionDetectionInput} from './source-region-preparation.js?v=0.38.0';
 import {assertM2SourceRegionTask} from './unified-engine/src/m2-source-region-input.js';
 import {withM2NativeSourceTransport} from './unified-engine/src/m2-native-source-client.js';
 import {serveOriginalSourceLoan,ORIGINAL_SOURCE_LOAN_SCHEMA} from './unified-engine/src/original-source-loan.js';
 import {compileOriginalSourceRegions} from './unified-engine/src/source-region-geometry.js';
 import {sourceRegionDomainShape,assertSourceRegionOperation} from './unified-engine/src/source-region-capabilities.js';
 import {resolveRecompressionPlan} from './unified-engine/src/recompression-plan.js';
-import {ocrDisplay,updateOcrPresentation,renderOcrWindow} from './ocr-presentation.js?v=0.33.2';
-import {createParameterPreview,supportsScopedParameterPreview,parameterPreviewPreparation} from './tool-parameter-preview.js?v=0.33.2';
-export {supportsParameterPreviewPreparation} from './tool-parameter-preview.js?v=0.33.2';
-import {createParameterRegionSampler} from './parameter-preview-source-regions.js?v=0.33.2';
-import {createAdaptivePreview,ADAPTIVE_PREVIEW_MAX_SIDE,ADAPTIVE_PREVIEW_MAX_PIXELS} from './adaptive-preview.js?v=0.33.2';
-import {renderRetainedPreview,updateRetainedParameters,retainedPreviewWorkingBytes,renderRetainedWindow,planRetainedPreview} from './retained-parameter-preview.js?v=0.33.2';
-import {parameterPreviewPolicy,retainedNativeBasisStatus} from './parameter-preview-policy.js?v=0.33.2';
-import {isExtensionTool,extensionConfiguration} from './extension-tools.js?v=0.33.2';
-import {dtdFrame,DEFAULT_DTD_THRESHOLD} from './dtd-presentation.js?v=0.33.2';
-import {comprintFrame} from './comprint-presentation.js?v=0.33.2';
-import {extensionSourcePresentation,responseSourceSurface,responseProxyKey} from './extension-source-presentation.js?v=0.33.2';
-import {truforHeatFrame} from './trufor-palette.js?v=0.33.2';
-import {ritaFrame,ritaDisplayThreshold,ritaDisplayOpacity} from './rita-presentation.js?v=0.33.2';
+import {ocrDisplay,updateOcrPresentation,renderOcrWindow} from './ocr-presentation.js?v=0.38.0';
+import {createParameterPreview,supportsScopedParameterPreview,parameterPreviewPreparation,miniPreviewPixelTime} from './tool-parameter-preview.js?v=0.38.0';
+export {supportsParameterPreviewPreparation} from './tool-parameter-preview.js?v=0.38.0';
+import {createParameterRegionSampler} from './parameter-preview-source-regions.js?v=0.38.0';
+import {createAdaptivePreview,ADAPTIVE_PREVIEW_MAX_SIDE,ADAPTIVE_PREVIEW_MAX_PIXELS} from './adaptive-preview.js?v=0.38.0';
+// The original has no retained parameter view. Discover its renderer while
+// a relevant tool computes, then share that same import with actual readers.
+let retainedViews,retainedImport,retainedTools;
+function retainedRenderers(){
+ return retainedImport??=import('./retained-parameter-preview.js?v=0.38.0')
+  .then(module=>retainedViews=module).catch(error=>{retainedImport=undefined;throw error;});
+}
+function prepareRetainedViews(task){
+ if(retainedImport||globalThis.navigator?.connection?.saveData)return;
+ retainedTools??=new Set(parameterPreviewInventory().filter(row=>row.kind==='retained').map(row=>row.toolId));
+ if(retainedTools.has(task.toolId??task.operation))void retainedRenderers().catch(()=>{});
+}
+import {parameterPreviewInventory,parameterPreviewPolicy,retainedNativeBasisStatus} from './parameter-preview-policy.js?v=0.38.0';
+import {isExtensionTool,extensionConfiguration} from './extension-tools.js?v=0.38.0';
+import {dtdFrame,DEFAULT_DTD_THRESHOLD} from './dtd-presentation.js?v=0.38.0';
+import {comprintFrame} from './comprint-presentation.js?v=0.38.0';
+import {extensionSourcePresentation,responseSourceSurface,responseProxyKey} from './extension-source-presentation.js?v=0.38.0';
+import {truforHeatFrame} from './trufor-palette.js?v=0.38.0';
+import {ritaFrame,ritaDisplayThreshold,ritaDisplayOpacity} from './rita-presentation.js?v=0.38.0';
 import {displayGeometry} from './unified-engine/src/display-sampling.js';
-import {localFeaturePolicy} from './feature-policy.js?v=0.33.2';
-import {composeCloneFrame,sampleCloneField,d2AnalysisKey,neuralDisplays} from './neural-clone-ui.js?v=0.33.2';
+import {localFeaturePolicy} from './feature-policy.js?v=0.38.0';
+import {composeCloneFrame,sampleCloneField,d2AnalysisKey,neuralDisplays} from './neural-clone-ui.js?v=0.38.0';
 import {samplePixels} from './unified-engine/src/display-sampling.js';
-import {individualModels,m2ToolClient,m2ToolConfiguration} from './tool-models.js?v=0.33.2';
+import {individualModels,m2ToolClient,m2ToolConfiguration} from './tool-models.js?v=0.38.0';
 import {createWorkerEngine} from './unified-engine/src/worker-client.js';
 import {D2PRL_MODEL_IDENTITY} from './unified-engine/src/d2prl-model-identity.js';
-import {d2prlInputSide} from './d2prl-input-size.js?v=0.33.2';
-import {createExportSink} from './export-sink.js?v=0.33.2';
-import {exportSinkScopeFor} from './export-sink-owner.js?v=0.33.2';
-import {exportPresentationRaster} from './raster-export-client.js?v=0.33.2';
-import {createCloneWindowPresenter,cloneScientificField} from './neural-window-presentation.js?v=0.33.2';
+import {d2prlInputSide} from './d2prl-input-size.js?v=0.38.0';
+import {createExportSink} from './export-sink.js?v=0.38.0';
+import {exportSinkScopeFor} from './export-sink-owner.js?v=0.38.0';
+import {exportPresentationRaster} from './raster-export-client.js?v=0.38.0';
+import {createCloneWindowPresenter,cloneScientificField} from './neural-window-presentation.js?v=0.38.0';
 import {EngineError,checkAbort} from './unified-engine/src/errors.js';
-import {readRawSensorHistogram} from './raw-sensor-histogram.js?v=0.33.2';
-import {composeBiomeWindow,biomePresentationWorkingBytes} from './detection-biome-presentation.js?v=0.33.2';
+import {readRawSensorHistogram} from './raw-sensor-histogram.js?v=0.38.0';
+import {composeBiomeWindow,biomePresentationWorkingBytes} from './detection-biome-presentation.js?v=0.38.0';
 
 // Dense native counters may exceed JS's exact-number range. Keep their decimal
 // values as strings in JSON; borrow scientific typed arrays without copying them.
@@ -155,9 +166,12 @@ export async function configureAiDetectors(engine,configuration,hooks={}){
  if(!operation)throw new EngineError('UNSUPPORTED_OPERATION','AI image detection is not available in this engine.');
  if(!operation.configured)await engine.loadAiDetectors(configuration,hooks);
 }
-export async function createToolClient({computeProfile='maximum',onProgress=()=>{},onInvalidated=()=>{},onParameterExportRetired,engineFactory=createWorkerEngine,m2Factory=m2ToolClient,truforWebGPUOperation,memoryBudgetBytes,m2MemoryBudgetBytes=Infinity,m2Projection,m2Compatible,resourceHints,resolvePrnuTrainingBackend,usefulWorkStore,usefulWorkCodeIdentity=USEFUL_WORK_CODE_IDENTITY,usefulWorkEnvironment=passiveNlmEnvironment}={}){
- const deployment=await (await fetch(new URL('./integrated-config.json?v=0.33.2',import.meta.url))).json();
- const base=new URL(deployment.assetBase,new URL('./integrated-config.json?v=0.33.2',import.meta.url));
+import {PREVIEW_WORKER_SLOT} from './preview-worker-slot.js?v=0.38.0';
+import {createWorkerResidency,creditAckError,retryableCreditError} from './worker-residency.js?v=0.38.0';
+
+export async function createToolClient({computeProfile='maximum',onProgress=()=>{},onInvalidated=()=>{},onParameterExportRetired,reclaimIdleGraphs,engineFactory=createWorkerEngine,m2Factory=m2ToolClient,truforWebGPUOperation,memoryBudgetBytes,m2MemoryBudgetBytes=Infinity,m2Projection,m2Compatible,resourceHints,resolvePrnuTrainingBackend,usefulWorkStore,usefulWorkCodeIdentity=USEFUL_WORK_CODE_IDENTITY,usefulWorkEnvironment=passiveNlmEnvironment}={}){
+ const deployment=await (await fetch(new URL('./integrated-config.json?v=0.38.0',import.meta.url))).json();
+ const base=new URL(deployment.assetBase,new URL('./integrated-config.json?v=0.38.0',import.meta.url));
  const asset=name=>new URL(name,base).href;
  const usefulNlmDomains=new WeakMap();
  let nlmAdaptive;try{nlmAdaptive=createNlmAdaptiveRuntime({store:usefulWorkStore??getAdaptivePreferenceStore(),describe:({task,source})=>{const seen=usefulNlmDomains.get(task.sourceRegionDomain);return describeUsefulNlm({task,source,domain:seen?.domain,capabilities:seen?.capabilities,codeIdentity:usefulWorkCodeIdentity,environment:{...usefulWorkEnvironment(),completionClass:'ui-core-transaction'}});}});}catch{/* Unavailable optional central storage must not refuse requested science. */}
@@ -165,7 +179,11 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
  let operationAdaptive;try{operationAdaptive=createUsefulOperationRuntime({store:usefulWorkStore??getAdaptivePreferenceStore(),codeIdentity:usefulWorkCodeIdentity,environment:usefulWorkEnvironment});}catch{}
  const engine=engineFactory({computeProfile,...(resourceHints?{resourceHints}:{}),...(memoryBudgetBytes?{memoryBudgetBytes}:{}),...(deployment.memoryExtensionId?{memoryExtensionId:deployment.memoryExtensionId}:{})});
  const sharedForm=()=>resolveSharedProfile(computeProfile,resourceHints).workingSet?.form;
- const startSharedM2=(method,task,create)=>makeToolWorker(engine,{deferOpening,
+ const recoverGraphs=async bytes=>{
+  if(!reclaimIdleGraphs||!Number.isSafeInteger(bytes)||bytes<=0||disposed)return 0;
+  try{return await reclaimIdleGraphs(bytes);}catch{return 0;}
+ };
+ const startSharedM2=(method,task,create)=>makeToolWorker(engine,{deferOpening,reclaimIdleGraphs:recoverGraphs,
    method,configuration:usefulM2Configurations.get(method),backend:task.backend,
    surface:source?.surface,computeProfile,m2MemoryBudgetBytes,projection:m2Projection,
    signal:controller?.signal,form:sharedForm()
@@ -332,7 +350,7 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
   const failure=settled.find(row=>row.status==='rejected');if(failure)throw failure.reason;
  }
  const work=async(fn,{signal:outerSignal}={})=>{const local=controller=new AbortController(),abort=()=>local.abort(outerSignal?.reason);outerSignal?.addEventListener('abort',abort,{once:true});if(outerSignal?.aborted)abort();try{checkAbort(local.signal);if(retiringM2.size)await drainRetiringM2();return await fn();}catch(error){
-   if(m2&&!retiringM2.size&&!retiredM2Failures.has(error)&&
+   if(m2&&!retiringM2.size&&!retiredM2Failures.has(error)&&!retryableCreditError(error)&&
       (m2.retireFailedRun?.(error)||['WORKER_FAILED','WORKER_MESSAGE_FAILED','WORKER_LOAD_FAILED','DISPOSED'].includes(error?.code))){
      try{await retireM2(m2);}
      catch(cleanup){if(error&&typeof error==='object'&&Object.isExtensible(error))try{error.cleanupError=cleanup;}catch{}}
@@ -482,6 +500,10 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
    return{...answer,heldPreview:{version:1,family,operation:task.operation,requested:intent,calculated:{params:structuredClone(calculatedParams??{}),view:structuredClone(task.view??{})},producerRequested:{params:structuredClone(task.params??{}),view:structuredClone(task.view??{})}}};
   };
   const retainedWorkspace=(bytes,fn)=>serialRetainedPreviewWorkspace(bytes,async()=>{try{previewControl?.onComputeStart?.();}catch{}try{return await fn();}finally{try{previewControl?.onComputeEnd?.();}catch{}}});
+  const viewSource=source,viewResult=result;
+  checkAbort(signal);
+  const {renderRetainedPreview,retainedPreviewWorkingBytes,planRetainedPreview}=retainedViews??await retainedRenderers();
+  if(disposed||viewSource!==source||viewResult!==result)throw new EngineError('CANCELLED','Parameter preview owner changed.');
   const planRetainedProxy=args=>planRetainedPreview({...args,adaptiveFeedback,continuity:previewControl?.continuity});
   checkAbort(signal);task=await sourceRegionTask(task,extras,{admit:false,signal});const domain=task.sourceRegionDomain,shape=domain?sourceRegionDomainShape(domain):'identity',policy=parameterPreviewPolicy(task.toolId??task.operation,field,task.params),sameDomain=(result?.sourceRegionDomain?.fingerprint??null)===(domain?.fingerprint??null),previewSource=sameDomain?(result?.sourceRegionSourceSurface??source?.surface):source?.surface;
   // Enter the retained transaction before taking its engine queue. Its RGB
@@ -643,13 +665,13 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
    const selected=await resolveRecompressionPlan(task.params,{provenance:source?.provenance,blob:sourceInput?.blob},{signal});checkAbort(signal);
    proxyTask={...task,params:{...task.params,recompression:{...task.params.recompression,codec:selected.stage.codec,lossless:selected.stage.lossless}}};
   }
-  const answer=await parameterPreview.preview({...proxyTask,...(source?.nativeSurface&&proxyTask.workingDepth===undefined?{workingDepth:source.workingDepth??16}:{}),field,...(adaptiveFeedback?{adaptiveFeedback}:{}),...(previewControl?{previewControl}:{}),sourceIdentity:domain?[source?.sha256??source?.id,domain.fingerprint]:source?.sha256??source?.id,logicalWidth:domain?.width??source?.surface.width,logicalHeight:domain?.height??source?.surface.height,signal});let published=false;try{const output=held(answer?{...answer,...(domain?{sourceRegionDomain:domain,sourceRegionOrigin:[...domain.origin]}:{})}:null,task.operation==='jpeg.ghosts'?'ghost-hybrid':'derived-pixel');published=true;return output;}finally{if(!published&&nativePreviewAnswerOwned(answer))await retireNativePreviewAnswer(answer);}
+  const answer=await parameterPreview.preview({...proxyTask,initialPixelMs:sameDomain?miniPreviewPixelTime(proxyTask,viewResult):undefined,...(source?.nativeSurface&&proxyTask.workingDepth===undefined?{workingDepth:source.workingDepth??16}:{}),field,...(adaptiveFeedback?{adaptiveFeedback}:{}),...(previewControl?{previewControl}:{}),sourceIdentity:domain?[source?.sha256??source?.id,domain.fingerprint]:source?.sha256??source?.id,logicalWidth:domain?.width??source?.surface.width,logicalHeight:domain?.height??source?.surface.height,signal});let published=false;try{const output=held(answer?{...answer,...(domain?{sourceRegionDomain:domain,sourceRegionOrigin:[...domain.origin]}:{})}:null,task.operation==='jpeg.ghosts'?'ghost-hybrid':'derived-pixel');published=true;return output;}finally{if(!published&&nativePreviewAnswerOwned(answer))await retireNativePreviewAnswer(answer);}
  }
  function parameterPreviewWorkerBudget(memory){const total=memory.budgetBytes??memoryBudgetBytes??256*1024**2,available=Math.max(0,total-(memory.retainedBytes??0)-(memory.cacheBytes??0)-(memory.activeReservationBytes??0)-(memory.knownHeapCapacityBytes??0)-256*1024);return Math.floor(Math.min(512*1024**2,available/1.4)/(16*1024**2))*(16*1024**2);}
  async function ensureParameterPreview(domain,nativeScopedPixel,signal,task){
   const native=task?.operation==='ela.bitrate'||!!source?.nativeSurface&&(task?.workingDepth??source.workingDepth??16)===16&&native16ParameterProxyAdmitted(task?.operation,task?.params,source?.precisionCapabilities,domain?sourceRegionDomainShape(domain):'identity'),original=source,key=JSON.stringify([source?.id,source?.sha256,domain?.fingerprint??null,...(native?[task?.operation==='ela.bitrate'?'native8-elabitrate':'native16']:[])]);if(parameterPreviewKey!==key){await clearParameterPreview();checkAbort(signal);parameterPreviewKey=key;}
   let previewWorkerBudget;if(!parameterPreview&&!native){let m=(await engine.capabilities()).memory??{};checkAbort(signal);previewWorkerBudget=parameterPreviewWorkerBudget(m);if(finalDepthBank.hasInactive&&previewWorkerBudget<512*1024**2){await finalDepthBank.retireInactive('preview-worker-admission');checkAbort(signal);m=(await engine.capabilities()).memory??{};checkAbort(signal);previewWorkerBudget=parameterPreviewWorkerBudget(m);}if(previewWorkerBudget<64*1024**2)throw new EngineError('PREVIEW_UNAVAILABLE','The native result leaves no admitted preview-worker workspace.');}
-  parameterPreview??=createParameterPreview({memoryBudgetBytes:previewWorkerBudget,sourceRegions:nativeScopedPixel,...(native?{nativePreview:(request,{signal})=>enqueue(()=>produceAdmittedNativePreview(request,{signal},original,domain))}:{}),readSource:request=>parameterSource(request,false,domain),readReference:request=>parameterSource(request,true),reserve:({bytes,label},{onReclaim}={})=>enqueue(()=>engine.reserveExternalCache?engine.reserveExternalCache({bytes,label},{onReclaim}):engine.reserveExternalMemory({bytes})),release:lease=>engine.releaseExternalCache?engine.releaseExternalCache(lease.id):engine.releaseExternalMemory(lease.id),...(engine.updateExternalCache?{updateReservation:updateParameterPreviewReservation}:{})});
+  parameterPreview??=createParameterPreview({engineFactory:engine[PREVIEW_WORKER_SLOT],memoryBudgetBytes:previewWorkerBudget,sourceRegions:nativeScopedPixel,...(native?{nativePreview:(request,{signal})=>enqueue(()=>produceAdmittedNativePreview(request,{signal},original,domain))}:{}),readSource:request=>parameterSource(request,false,domain),readReference:request=>parameterSource(request,true),reserve:({bytes,label},{onReclaim}={})=>enqueue(()=>engine.reserveExternalCache?engine.reserveExternalCache({bytes,label},{onReclaim}):engine.reserveExternalMemory({bytes})),release:lease=>engine.releaseExternalCache?engine.releaseExternalCache(lease.id):engine.releaseExternalMemory(lease.id),...(engine.updateExternalCache?{updateReservation:updateParameterPreviewReservation}:{})});
 
   return parameterPreview;
  }
@@ -662,7 +684,7 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
    const prepared=await enqueue(async()=>{checkAbort(signal);if(!current())return null;const submitted=await sourceRegionTask(task,{}, {signal});if(!current())return null;const domain=submitted.sourceRegionDomain,shape=domain?sourceRegionDomainShape(domain):'identity';if(!['identity','rectangle','native-regions','membership'].includes(shape)||(currentResult.sourceRegionDomain?.fingerprint??null)!==(domain?.fingerprint??null))return null;return{task:submitted,domain,scoped:['native-regions','membership'].includes(shape)};});
    if(!prepared||!current())return{prepared:false,reason:'not-current-or-unqualified-domain'};
    const owner=await ensureParameterPreview(prepared.domain,prepared.scoped,signal,prepared.task);if(!current())return{prepared:false,reason:'not-current'};
-   return await owner.prepare({signal,isCurrent:current,warmSource,request:{operation:prepared.task.operation,params:prepared.task.params,view:prepared.task.view,backend:prepared.task.backend??'auto',...(prepared.task.workingDepth!==undefined?{workingDepth:prepared.task.workingDepth}:{}),sourceIdentity:prepared.domain?[currentSource.sha256??currentSource.id,prepared.domain.fingerprint]:currentSource.sha256??currentSource.id,logicalWidth:prepared.domain?.width??currentSource.surface.width,logicalHeight:prepared.domain?.height??currentSource.surface.height}});
+   return await owner.prepare({signal,isCurrent:current,warmSource,request:{initialPixelMs:miniPreviewPixelTime(prepared.task,currentResult),operation:prepared.task.operation,params:prepared.task.params,view:prepared.task.view,backend:prepared.task.backend??'auto',...(prepared.task.workingDepth!==undefined?{workingDepth:prepared.task.workingDepth}:{}),sourceIdentity:prepared.domain?[currentSource.sha256??currentSource.id,prepared.domain.fingerprint]:currentSource.sha256??currentSource.id,logicalWidth:prepared.domain?.width??currentSource.surface.width,logicalHeight:prepared.domain?.height??currentSource.surface.height}});
   }catch(error){if(error?.code==='MEMORY_LIMIT')return{prepared:false,reason:'budget',code:error.code};if(error?.code==='CANCELLED')return{prepared:false,reason:'not-current',code:error.code};throw error;}
  }
   // A prepared download can own its file while native export inputs have
@@ -853,7 +875,7 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
  }
  async function retainedPixels(display,tile){
   const cells=Math.ceil(tile.w/(tile.step??1))*Math.ceil(tile.h/(tile.step??1)),lease=await engine.reserveExternalMemory({bytes:cells*64+65536});
-  try{if(display.ocrPresentation)return await renderOcrWindow(display,tile,(source,tile)=>engine.readDisplay({surfaceId:source.id,revision:source.revision,tile},hooks()).then(answer=>answer.pixels));return await renderRetainedWindow({display,tile,readSource:request=>{const base=display.sourceRegionSourceSurface??result?.sourceRegionSourceSurface??source.surface;return engine.readDisplay({surfaceId:base.id,revision:base.revision,tile:request}).then(answer=>answer.pixels);}});}
+  try{if(display.ocrPresentation)return await renderOcrWindow(display,tile,(source,tile)=>engine.readDisplay({surfaceId:source.id,revision:source.revision,tile},hooks()).then(answer=>answer.pixels));const {renderRetainedWindow}=retainedViews??await retainedRenderers();return await renderRetainedWindow({display,tile,readSource:request=>{const base=display.sourceRegionSourceSurface??result?.sourceRegionSourceSurface??source.surface;return engine.readDisplay({surfaceId:base.id,revision:base.revision,tile:request}).then(answer=>answer.pixels);}});}
   finally{await engine.releaseExternalMemory(lease.id);}
  }
  async function pixels(display,rect){
@@ -874,7 +896,10 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
   const plane=read.plane??read.mask??read.flags??read.pixels,values=plane.data;const data=new Uint8Array(rect.width*rect.height*3),[lo,hi]=display.range??[0,1];
   for(let i=0;i<rect.width*rect.height;i++){if(display.format==='rgb-flags8'){for(let c=0;c<3;c++)data[i*3+c]=values[i*3+c]?255:0;}else{const value=display.format==='mask8'?(values[i]?255:0):Math.max(0,Math.min(255,Math.round((values[i]-lo)/(hi-lo||1)*255)));data.fill(value,i*3,i*3+3);}}return {width:rect.width,height:rect.height,format:'rgb8',data};
  }
- async function stream(descriptor,sink,owner){owner.after(()=>engine.releaseExport(descriptor.id));for(let offset=0;offset<descriptor.byteLength;offset+=1024**2){const {bytes}=await engine.readExport({exportId:descriptor.id,revision:descriptor.revision,offset,length:Math.min(1024**2,descriptor.byteLength-offset)},hooks());await sink.write(bytes);}}
+ async function stream(descriptor,sink,owner){
+  owner.after(async()=>{const ack=await engine.releaseExport(descriptor.id);if(sink.acceptArchive&&(ack===false||ack===0))throw new EngineError('STORAGE_IO','Export release refused.');});
+  if(sink.acceptArchive?.(descriptor))return;
+  for(let offset=0;offset<descriptor.byteLength;offset+=1024**2){const {bytes}=await engine.readExport({exportId:descriptor.id,revision:descriptor.revision,offset,length:Math.min(1024**2,descriptor.byteLength-offset)},hooks());await sink.write(bytes);}}
    async function updateRetained(task,{isCurrent=()=>true,field,signal,onRetainedResult,temporaryD2=false}={}){
    // Normalize only the hidden default alias to this client's loaded handle.
    if(task.operation==='various.median'&&task.params?.modelId===''&&median==='median-model')task={...task,params:{...task.params,modelId:median}};
@@ -884,7 +909,11 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
    // validates its zones. A live retained owner still validates its domain.
    const d2Refilter=task.operation==='ai.clones.d2prl'&&policy.strategy==='d2prl-refilter',safireGrouping=policy.strategy==='safire-grouping',nativeTables=['median','clones'].includes(policy.strategy);
    if(temporaryD2&&!d2Refilter)throw new EngineError('INVALID_INPUT','Only a retained D2PRL refilter may be a temporary non-publishing transaction.');
-   if(policy.strategy!=='ssg-localization'&&!safireGrouping&&!nativeTables&&!d2Refilter)return enqueue(async()=>{if(coreResultRetirement||!source||!result||!isCurrent()||!retainedNativeBasisStatus(policy,{source,result},task).available)return null;task=await sourceRegionTask(task,{},{admit:false});if(!isCurrent()||(result?.sourceRegionDomain?.fingerprint??null)!==(task.sourceRegionDomain?.fingerprint??null))return null;const next=task.operation==='various.ocr'?updateOcrPresentation(result,task.params,result?.sourceRegionSourceSurface??source?.surface):updateRetainedParameters({output:result,operation:task.operation,params:task.params,view:task.view});if(next&&isCurrent()){if(next.parameterViews&&next.sourceRegionDomain)next.parameterViews=next.parameterViews.map(view=>({...view,sourceRegionDomain:next.sourceRegionDomain,sourceRegionOrigin:next.sourceRegionOrigin,sourceRegionSourceSurface:next.sourceRegionSourceSurface}));result=next;return next;}return null;});
+   if(policy.strategy!=='ssg-localization'&&!safireGrouping&&!nativeTables&&!d2Refilter)return enqueue(async()=>{if(coreResultRetirement||!source||!result||!isCurrent()||!retainedNativeBasisStatus(policy,{source,result},task).available)return null;task=await sourceRegionTask(task,{},{admit:false});if(!isCurrent()||(result?.sourceRegionDomain?.fingerprint??null)!==(task.sourceRegionDomain?.fingerprint??null))return null;
+    const viewSource=source,viewResult=result;
+    const updateRetainedParameters=task.operation==='various.ocr'?null:(retainedViews??await retainedRenderers()).updateRetainedParameters;
+    if(disposed||viewSource!==source||viewResult!==result||!isCurrent())return null;
+    const next=task.operation==='various.ocr'?updateOcrPresentation(result,task.params,result?.sourceRegionSourceSurface??source?.surface):updateRetainedParameters({output:result,operation:task.operation,params:task.params,view:task.view});if(next&&isCurrent()){if(next.parameterViews&&next.sourceRegionDomain)next.parameterViews=next.parameterViews.map(view=>({...view,sourceRegionDomain:next.sourceRegionDomain,sourceRegionOrigin:next.sourceRegionOrigin,sourceRegionSourceSurface:next.sourceRegionSourceSurface}));result=next;return next;}return null;});
    let retirement;const scheduleRetirement=output=>{retainedRetirement.track(output);const pending=queue.then(()=>retainedRetirement.retire(output));queue=pending.catch(()=>{});return pending;};
    const transaction=enqueue(async()=>{const previous=result,currentSource=source;if(coreResultRetirement||!previous||!currentSource||!isCurrent()||!retainedNativeBasisStatus(policy,{source,result},task).available||(nativeTables?typeof engine.renderRetainedNativeParameters!=='function':!safireGrouping&&!d2Refilter&&(previous.data?.params?.algorithm!=='SSG'||typeof engine.localizeRetainedParameters!=='function')))return null;
     const local=new AbortController(),abort=()=>local.abort(signal?.reason);retainedController=local;signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();const current=()=>!disposed&&!local.signal.aborted&&isCurrent()&&result===previous&&source===currentSource;let next,accepted=false;
@@ -906,6 +935,38 @@ export async function createToolClient({computeProfile='maximum',onProgress=()=>
    return transaction.then(async next=>{try{await retirement;}catch(error){if(!next)throw error;next.metrics={...next.metrics,retainedCleanup:{pending:true,code:error.code??'RETIREMENT_FAILED',message:error.message}};}return next;},async error=>{try{await retirement;}catch(cleanup){if(Object.isExtensible(error))error.cleanupErrors=[...(error.cleanupErrors??[]),cleanup];}throw error;});
   }
 const client={
+  resultAllowance(){return m2?.resultAllowance?.();},
+  trimGraphs({current,cacheTargetBytes}){
+   const expected=result,child=m2;
+   const safe=()=>!disposed&&result===expected&&m2===child&&expected?.m2Result&&!controller&&!retainedController&&
+    !coreResultRetirement&&!m2Exports.size&&!retainedPreviews.size&&!nativeSourceLoans.size&&current();
+   // Only the child is called here. Never wait on the Original client's
+   // queue from a request that may originate inside that very queue.
+   if(safe())return child?.trimGraphs?.({current:safe,cacheTargetBytes});
+  },
+  coolResults({current,targetBytes}={}){
+   const expected=result,child=m2;
+   if(disposed||controller||retainedController||m2Exports.size||!expected)return null;
+   return enqueue(async()=>{
+    if(result!==expected||m2!==child||current?.()===false||coreResultRetirement||m2Exports.size||
+       retainedController||controller||retainedPreviews.size||nativeSourceLoans.size)return null;
+    if(expected.m2Result)return child?.coolResults?.({targetBytes,current})??null;
+    const {surfaces,tables}=resultResources(expected);
+    const handles=[...surfaces,...tables].filter(s=>s.id!==source?.surface?.id&&s.id!==source?.nativeSurface?.id)
+      .map(({id,revision})=>({id,revision}));
+    return handles.length?engine.coolResults({handles,targetBytes}):{moved:0};
+   });
+  },
+  parkForArchive(expected){
+   if(disposed||!expected||result!==expected||controller||retainedController||coreResultRetirement||
+      parameterPreviewBarrier||retiringParameterPreviews.size||retainedPreviews.size||nativeSourceLoans.size)return;
+   const state=parameterPreview?.state;
+   if(!state?.workerResident||!state.reservationActive||state.disposed||state.busy||
+      state.starting||state.preparing||state.resetting)return;
+   // Detach synchronously before any await. The normal owner returns its
+   // credit only after the clean slot receipt or acknowledged destruction.
+   return beforeQueuedParameterPreview(clearParameterPreview);
+  },
   get hasNativeParameterPresentations(){return !!nativeParameterFrames||!!nativeFrameOpening;},
   [NATIVE_PREVIEW_PRESENTATIONS]:retireNativeParameterFrames,
   previewParameters,prepareParameterPreview,releasePreparedParameterPreview:()=>beforeQueuedParameterPreview(clearParameterPreview),acquirePreparationSource,acquireSourceRegionReader,
@@ -1067,15 +1128,35 @@ const client={
    if(!sameSourceBinding(sourceIdentity,{id:request?.imageId,sha256:request?.sourceSha256,width:request?.width,height:request?.height}))throw new EngineError('INVALID_INPUT','Native workspace belongs to another Original.');
    const original=await restoreCanonicalSource(),assertCurrent=()=>{if(disposed)throw new EngineError('DISPOSED','The Original client closed during workspace admission.');if(source!==original||!source||source.id!==request.imageId||source.sha256!==request.sourceSha256||source.width!==request.width||source.height!==request.height)throw new EngineError('SOURCE_CHANGED','Native workspace no longer belongs to its captured Original.');};assertCurrent();
    if(request.maximumBytes!==undefined)
-    return reservePanelCredit(engine,nativeWorkspaceLoans,request,assertCurrent,deferOpening);
-   const {memory}=await engine.capabilities(),available=memory.budgetBytes-(memory.retainedBytes??0)-
-      (memory.cacheBytes??0)-(memory.activeReservationBytes??0)-(memory.knownHeapCapacityBytes??0);
+    return reservePanelCredit(engine,nativeWorkspaceLoans,request,assertCurrent,deferOpening,recoverGraphs);
+   let {memory}=await engine.capabilities();
    assertCurrent();
-   const selected=preferWorkspace(request.choices,memory,['tablet','phone'].includes(sharedForm()));
+   const mobile=['tablet','phone'].includes(sharedForm());
+   let selected=preferWorkspace(request.choices,memory,mobile);
+   if(!selected&&mobile){
+    const least=minimumWorkspace(request.choices);
+    const available=memory.budgetBytes-(memory.activeReservationBytes??0)-(memory.knownHeapCapacityBytes??0);
+    if(least&&await recoverGraphs(least-available)>0){
+     memory=(await engine.capabilities()).memory;assertCurrent();
+     selected=preferWorkspace(request.choices,memory,mobile);
+    }
+   }
+   const available=memory.budgetBytes-(memory.retainedBytes??0)-
+      (memory.cacheBytes??0)-(memory.activeReservationBytes??0)-(memory.knownHeapCapacityBytes??0);
    if(!selected)throw new EngineError('MEMORY_LIMIT','The shared Original budget cannot finance this complete native ELA workspace.',{details:{availableBytes:available,requestedChoices:request.choices}});
    const lease=await engine.reserveExternalMemory({bytes:selected.totalBytes});nativeWorkspaceLoans.set(lease.id,lease);
    let released=false,retirement;
-   const grant={id:lease.id,bytes:lease.bytes,engineBytes:selected.engineBytes,release(){if(released)return Promise.resolve();if(retirement)return retirement;return retirement=Promise.resolve().then(()=>engine.releaseExternalMemory(lease.id)).then(ack=>{if(ack===false||ack===0)throw new EngineError('BUSY','Parent native workspace retirement was not acknowledged.');nativeWorkspaceLoans.delete(lease.id);released=true;return ack;}).finally(()=>{retirement=null;});}};
+   let held=lease.bytes;
+   const grant={id:lease.id,bytes:lease.bytes,engineBytes:selected.engineBytes,
+    async available(){return sharedSpace((await engine.capabilities()).memory).free;},
+    async resize(fromBytes,bytes){
+     if(released||retirement||held!==fromBytes||!Number.isSafeInteger(bytes)||bytes<1||bytes>lease.bytes)
+      throw new EngineError('INVALID_INPUT','Inactive or stale ELA loan.');
+     const ack=await engine.resizeExternalMemory({id:lease.id,fromBytes,bytes});
+     if(ack?.id!==lease.id||ack.bytes!==bytes)throw creditAckError('Missing loan acknowledgement.');
+     held=bytes;return ack;
+    },
+    release(){if(released)return Promise.resolve();if(retirement)return retirement;return retirement=Promise.resolve().then(()=>engine.releaseExternalMemory(lease.id)).then(ack=>{if(ack===false||ack===0)throw new EngineError('BUSY','Parent native workspace retirement was not acknowledged.');nativeWorkspaceLoans.delete(lease.id);released=true;return ack;}).finally(()=>{retirement=null;});}};
    try{assertCurrent();}catch(primary){return failedOpening(primary,grant,deferOpening);}return grant;
   }),
   reservePcaCloudPresentation(bytes,options){if(!Number.isSafeInteger(bytes)||bytes<1||bytes>48*1024**2)return Promise.reject(new EngineError('MEMORY_LIMIT','PCA presentation exceeds the existing48MiB UI envelope.'));return client.reserveRetainedHistogram(bytes,options);},
@@ -1096,7 +1177,17 @@ const client={
   },
   reserveExport:async(bytes,display)=>{
     if(!display?.m2Result){
-      const lease=await enqueue(()=>engine.reserveExternalMemory({bytes}));
+      const lease=await enqueue(async()=>{
+       try{return await engine.reserveExternalMemory({bytes});}
+       catch(error){
+        // No file was opened, no export was started, and no loan was
+        // issued. Only the denied reservation itself may be repeated.
+        const missing=error?.details?.shortfallBytes;
+        if(error?.code!=='MEMORY_LIMIT'||!Number.isSafeInteger(missing)||missing<=0||
+           await recoverGraphs(missing)<missing||disposed)throw error;
+        return engine.reserveExternalMemory({bytes});
+       }
+      });
       return()=>engine.releaseExternalMemory(lease.id);
     }
     const owner=m2,id=display.m2Result.id??display.m2Result;
@@ -1124,7 +1215,13 @@ const client={
       }).catch(error=>{flight=null;throw error;});
     });
   },
-  load:input=>{if(nativeWorkspaceLoans.size||nativeSourceLoans.size)return Promise.reject(new EngineError('BUSY','Native ELA owners must retire before replacing their Original.'));const finalDepthRetirement=finalDepthBank.invalidate('source-change').retirement;const previewDone=beforeQueuedParameterPreview(clearParameterPreview);return enqueue(()=>work(async()=>{await finalDepthRetirement;if(nativeWorkspaceLoans.size||nativeSourceLoans.size)throw new EngineError('BUSY','Native ELA owners must retire before replacing their Original.');await closeOriginalColorReaders();await closeRetainedHistogramOwners();await previewDone;if(nativeParameterFrames||nativeFrameOpening)await retireNativeParameterFrames();await drainRetainedPreviewWorkspaces();d2Analysis=null;await m2?.retirePendingNativeSources?.();await release();await closePreparationSources();if(source){const old=source;await engine.unload(old.id);source=null;}if(sourceInput&&(sourceInput.id!==input.id||sourceInput.blob!==input.blob)){sourceAliases.clear();nativeSourceAliases.clear();}sourceInput=input;sourceIdentity=null;
+  load:input=>{if(nativeWorkspaceLoans.size||nativeSourceLoans.size)return Promise.reject(new EngineError('BUSY','Native ELA owners must retire before replacing their Original.'));const finalDepthRetirement=finalDepthBank.invalidate('source-change').retirement;const previewDone=beforeQueuedParameterPreview(clearParameterPreview);return enqueue(()=>work(async()=>{await finalDepthRetirement;if(nativeWorkspaceLoans.size||nativeSourceLoans.size)throw new EngineError('BUSY','Native ELA owners must retire before replacing their Original.');await closeOriginalColorReaders();await closeRetainedHistogramOwners();await previewDone;if(nativeParameterFrames||nativeFrameOpening)await retireNativeParameterFrames();await drainRetainedPreviewWorkspaces();d2Analysis=null;await m2?.retirePendingNativeSources?.();await release();await closePreparationSources();
+   if(m2?.prepareReuse&&sourceInput&&(sourceInput.id!==input.id||sourceInput.blob!==input.blob)){
+    const state=await m2.prepareReuse();
+    if(state?.reusable!==true)await retireM2(m2);
+    else if(m2.externalAdmission)await m2.coolResults({targetBytes:0});
+   }
+   if(source){const old=source;await engine.unload(old.id);source=null;}if(sourceInput&&(sourceInput.id!==input.id||sourceInput.blob!==input.blob)){sourceAliases.clear();nativeSourceAliases.clear();}sourceInput=input;sourceIdentity=null;
    const load=()=>engine.loadBlob({...input,layout:'segmented'},hooks());
    try{source=await load();}
    catch(error){
@@ -1132,7 +1229,7 @@ const client={
      // A failed admission has no source to publish. Only the idle external
      // child can return this loan. Await its ACK before one decoder retry.
      if(error?.code!=='MEMORY_LIMIT'||error.imagesCleared||error.cleanupError||error.cleanupErrors?.length||
-        !m2Compatible||!m2?.externalAdmission||result||m2PresentationSource)throw error;
+        !m2?.externalAdmission||result||m2PresentationSource)throw error;
      checkAbort(controller?.signal);
      await retireM2(m2);
      m2=null;m2Method=null;
@@ -1166,7 +1263,7 @@ const client={
   run:(task,extras={},context={})=>{task={...task,backend:requestedBackend(task,extras,getAdaptivePreferenceStore())};delete task.native16PreviewIntent;if(task.operation==='detail.gradient'||(['noise.separation','inspection.adjust','detail.echo','noise.blocking'].includes(task.operation)||task.operation==='colors.pca'&&native16CompositeEqualizationPlan(task.operation,task.params)?.kind==='post')&&(task.workingDepth??source?.workingDepth)===16&&native16ParameterProxyAdmitted(task.operation,task.params,source?.precisionCapabilities,task.sourceRegionDomain?sourceRegionDomainShape(task.sourceRegionDomain):'identity'))task.native16PreviewIntent=task.backend??'auto';let usefulObservation,usefulOperationObservation,usefulOwner,afterUseful=next=>next;const usefulOcr=task?.operation==='various.ocr'&&task.params?.algorithm==='tesseract'&&typeof engine.describeOcrUsefulWork==='function';const transactionalOcr=usefulOcr&&typeof context.onCoreResult==='function'&&typeof context.isCurrent==='function';const finalDepthOpt=finalDepthBank.eligible(task,context),finalDepthGeneration=finalDepthBank.generation,finalDepthRetirementCheckpoint=finalDepthOpt?finalDepthBank.retirementCheckpoint():null;let finalDepthRestoration,finalDepthRequestedTask;const transactionalCore=(stagedCoreOperation(task)||finalDepthOpt)&&coreResultContext(context);const publicCore=ordinaryCancellableCoreOperation(task)&&!transactionalCore;const completionClass=transactionalOcr||transactionalCore?'ui-core-transaction':'public-api-ack';const usefulNlm=task?.operation==='noise.separation'&&task.params?.mode===4&&typeof context.onCoreResult==='function'&&typeof context.isCurrent==='function';const previewDone=context.restoreDepthOnly===true&&finalDepthOpt?Promise.resolve():beforeQueuedParameterPreview(()=>['ela.bitrate','various.illuminant','noise.planes','colors.stats','detail.gradient','inspection.adjust','detail.echo','detail.frequency','noise.separation','noise.minmax','pixels.defects','detail.wavelets','noise.blocking'].includes(task.operation)||task.operation==='colors.pca'&&(task.workingDepth??source?.workingDepth??8)===8||(task.operation==='colors.space'&&(task.workingDepth??source?.workingDepth)===16&&native16ParameterProxyAdmitted(task.operation,task.params,source?.precisionCapabilities,task.sourceRegionDomain?sourceRegionDomainShape(task.sourceRegionDomain):'identity'))||(task.operation==='colors.pca'&&(task.workingDepth??source?.workingDepth)===16&&native16CompositeEqualizationPlan(task.operation,task.params)?.kind==='post'&&native16ParameterProxyAdmitted(task.operation,task.params,source?.precisionCapabilities,task.sourceRegionDomain?sourceRegionDomainShape(task.sourceRegionDomain):'identity'))?settleParameterPreview():clearParameterPreview());const requested=enqueue(()=>work(async()=>{
    if(finalDepthOpt&&!coreResultContext(context)||stagedCoreOperation(task)&&(!ordinaryCancellableCoreOperation(task)||task.operation==='inspection.adjust'&&task.params?.equalization?.method==='sherloq7c')&&typeof context.onCoreResult==='function'&&!coreResultContext(context))throw new EngineError('INVALID_ARGUMENT','A synchronous core publication owner is required');
    if(context.restoreDepthOnly===true&&!finalDepthOpt)return null;await previewDone;checkM2Export(m2);await drainRetainedPreviewWorkspaces();await closePreparationSources({pendingOnly:true});if(usefulNlm||transactionalOcr||operationAdaptive)await retainedRetirement.drain();if(transactionalOcr&&result?.operation==='various.ocr')await retireOcrAuxiliary();const featureTask=task.operation==='m2.trufor'&&(truforWebGPUOperation==='m2.trufor-v3'||truforWebGPUOperation==='m2.trufor-mini2p')?{...task,operation:truforWebGPUOperation}:task;
-   localFeaturePolicy.assertTaskAvailable(featureTask);task=await sourceRegionTask(task,extras,{signal:controller?.signal});if(finalDepthOpt){task=snapshotFinalDepthTask(task);finalDepthRequestedTask=snapshotFinalDepthTask(task);
+   localFeaturePolicy.assertTaskAvailable(featureTask);prepareRetainedViews(task);task=await sourceRegionTask(task,extras,{signal:controller?.signal});if(finalDepthOpt){task=snapshotFinalDepthTask(task);finalDepthRequestedTask=snapshotFinalDepthTask(task);
     if(coreResultRetirement)throw new EngineError('RETIREMENT_PENDING','The previous core result is still retiring');await retainedRetirement.drain();
     finalDepthRestoration=await finalDepthBank.beforeRun(finalDepthRequestedTask,{...context,signal:controller?.signal},finalDepthGeneration,finalDepthRetirementCheckpoint);
     if(finalDepthRestoration){const next=finalDepthRestoration.answer,previous=result,currentSource=source,current=()=>!disposed&&!controller?.signal.aborted&&source===currentSource&&result===previous&&context.isCurrent()===true&&finalDepthRestoration.current();let accepted=false,failed=false,primary;
@@ -1295,7 +1392,21 @@ const client={
    if(task.operation.startsWith('m2.')){const method=task.operation.slice(3);
    const dino=method==='dinolizer'||method==='dinolizer-mini';
    if(dino&&task.sourceRegionDomain&&sourceRegionDomainShape(task.sourceRegionDomain)!=='identity')throw new EngineError('INVALID_INPUT','DinoLizer analyse uniquement l’image entière.');
-   if(m2&&(m2Method!==method||m2Compatible&&!await m2Compatible(source?.surface))){await retireM2(m2);m2=null;}if(!m2){m2=withM2NativeSourceTransport(await startSharedM2(method,task,(dino?(await import('./unified-engine/src/dinolizer/client.js')).createOwnedDinoClient:m2Factory)));m2Method=method;}let reader;const shape=task.sourceRegionDomain&&sourceRegionDomainShape(task.sourceRegionDomain),nativeRectangle=shape==='rectangle',nativeContexts=['cfa','trufor','trufor-mini','rita'].includes(method)&&['native-regions','membership'].includes(shape);if(nativeRectangle||nativeContexts)reader=await acquireSourceRegionReaderNow({sourceRegionDomain:task.sourceRegionDomain,purpose:nativeContexts?'analysis-native-contexts':'analysis-rectangle',...(nativeContexts?{scientificConsumer:'m2.'+method}:{})},{ownerQueue:true});const descriptor=reader?await m2[nativeContexts?'analyzeNativeContexts':'analyzeNativeRectangle'](method,reader,task.params,{...hooks(),backend:task.backend}):await m2.analyzeBlob(method,extras.file,task.params,{...hooks(),backend:task.backend,expectedSourceSha256:source.sha256,...(dino?{original:dinoOriginal(extras.file)}:{})});let metadata;try{metadata=await m2.metadata(descriptor);}catch(error){await m2.release(descriptor.id);throw error;}const resultDomain=reader?.sourceRegionDomain??task.sourceRegionDomain,resultSource=reader?.sourceRegionSourceSurface??(resultDomain?source.surface:undefined);const ritaModes=['overlay','probability','mask'],ritaInitial=ritaModes.includes(task.view?.mode)?task.view.mode:'overlay';const views=dino?['overlay','paper','mask','probability','intensity']:method==='splicebuster'?splicebusterViews(metadata):method==='forgeryscope'?[]:method==='rita'?[ritaInitial,...ritaModes.filter(mode=>mode!==ritaInitial)]:method==='trufor'?['map','confidence','noiseprint_pp',...(descriptor.fields?.neuron333?['neuron333']:[])]:method==='trufor-mini'?['map',...(descriptor.fields?.noiseprint_pp?['noiseprint_pp']:[])]:[0,1,2];result={id:task.id,imageId:source.id,operation:task.operation,status:'ok',data:metadata,provenance:{...metadata.provenance,...(resultDomain?{sourceRegionDomain:resultDomain,sourceRegionOrigin:[...resultDomain.origin],originalEncodedBytesPreserved:true}:{})},metrics:m2.externalAdmission?{...metadata.metrics,externalAdmission:m2.externalAdmission}:metadata.metrics,...(resultDomain?{sourceRegionDomain:resultDomain,sourceRegionOrigin:[...resultDomain.origin],sourceRegionSourceSurface:resultSource}:{}),m2Result:descriptor,views:views.map(view=>({id:'m2-'+descriptor.id+'-'+(resultDomain?resultDomain.fingerprint+'-':'')+view,revision:1,width:descriptor.width,height:descriptor.height,format:'rgb8',m2Result:descriptor.id,view,...(resultDomain?{sourceRegionDomain:resultDomain,sourceRegionOrigin:[...resultDomain.origin]}:{}),...(method==='rita'?{ritaPresentation:{mode:view,score:{id:'m2-score-'+descriptor.id,revision:1,m2Result:descriptor.id,field:'map'},threshold:ritaDisplayThreshold(task.view?.threshold),opacity:ritaDisplayOpacity(task.view?.opacity)}}:{})}))};if(['trufor','trufor-mini'].includes(method)&&descriptor.fields?.map)result.views.push({...result.views[0],id:'m2-'+descriptor.id+'-'+(resultDomain?resultDomain.fingerprint+'-':'')+'map-alternative',view:'map_alternative',truforPalette:!metadata.metadata?.fragmented,truforFields:descriptor.fields});if(m2.externalAdmission)rememberPeak(method,task.backend,source?.surface,result.metrics);result=afterUseful(result);return result;}
+   if(m2&&(m2Method!==method||m2Compatible&&!await m2Compatible(source?.surface)))await retireM2(m2);
+   if(m2?.needsFullAdmission?.()&&!result&&!m2PresentationSource){
+    // Re-fund a warm runtime first. Only the exact shortfall identified
+    // before inference permits an empty child to re-plan with less memory.
+    try{await m2.resumeResults(true);}
+    catch(error){
+     if(error?.code!=='MEMORY_LIMIT'||error.details?.stage!=='resume-grant')throw error;
+     checkAbort(controller?.signal);
+     const state=await m2.prepareReuse?.();
+     if(!state?.reusable)throw error;
+     await retireM2(m2);
+     checkAbort(controller?.signal);
+    }
+   }
+   if(!m2){m2=withM2NativeSourceTransport(await startSharedM2(method,task,(dino?(await import('./unified-engine/src/dinolizer/client.js')).createOwnedDinoClient:m2Factory)));m2Method=method;}let reader;const shape=task.sourceRegionDomain&&sourceRegionDomainShape(task.sourceRegionDomain),nativeRectangle=shape==='rectangle',nativeContexts=['cfa','trufor','trufor-mini','rita'].includes(method)&&['native-regions','membership'].includes(shape);if(nativeRectangle||nativeContexts)reader=await acquireSourceRegionReaderNow({sourceRegionDomain:task.sourceRegionDomain,purpose:nativeContexts?'analysis-native-contexts':'analysis-rectangle',...(nativeContexts?{scientificConsumer:'m2.'+method}:{})},{ownerQueue:true});const descriptor=reader?await m2[nativeContexts?'analyzeNativeContexts':'analyzeNativeRectangle'](method,reader,task.params,{...hooks(),backend:task.backend}):await m2.analyzeBlob(method,extras.file,task.params,{...hooks(),backend:task.backend,expectedSourceSha256:source.sha256,...(dino?{original:dinoOriginal(extras.file)}:{})});let metadata;try{metadata=await m2.metadata(descriptor);}catch(error){await m2.release(descriptor.id);throw error;}const resultDomain=reader?.sourceRegionDomain??task.sourceRegionDomain,resultSource=reader?.sourceRegionSourceSurface??(resultDomain?source.surface:undefined);const ritaModes=['overlay','probability','mask'],ritaInitial=ritaModes.includes(task.view?.mode)?task.view.mode:'overlay';const views=dino?['overlay','paper','mask','probability','intensity']:method==='splicebuster'?splicebusterViews(metadata):method==='forgeryscope'?[]:method==='rita'?[ritaInitial,...ritaModes.filter(mode=>mode!==ritaInitial)]:method==='trufor'?['map','confidence','noiseprint_pp',...(descriptor.fields?.neuron333?['neuron333']:[])]:method==='trufor-mini'?['map',...(descriptor.fields?.noiseprint_pp?['noiseprint_pp']:[])]:[0,1,2];result={id:task.id,imageId:source.id,operation:task.operation,status:'ok',data:metadata,provenance:{...metadata.provenance,...(resultDomain?{sourceRegionDomain:resultDomain,sourceRegionOrigin:[...resultDomain.origin],originalEncodedBytesPreserved:true}:{})},metrics:m2.externalAdmission?{...metadata.metrics,externalAdmission:m2.externalAdmission}:metadata.metrics,...(resultDomain?{sourceRegionDomain:resultDomain,sourceRegionOrigin:[...resultDomain.origin],sourceRegionSourceSurface:resultSource}:{}),m2Result:descriptor,views:views.map(view=>({id:'m2-'+descriptor.id+'-'+(resultDomain?resultDomain.fingerprint+'-':'')+view,revision:1,width:descriptor.width,height:descriptor.height,format:'rgb8',m2Result:descriptor.id,view,...(resultDomain?{sourceRegionDomain:resultDomain,sourceRegionOrigin:[...resultDomain.origin]}:{}),...(method==='rita'?{ritaPresentation:{mode:view,score:{id:'m2-score-'+descriptor.id,revision:1,m2Result:descriptor.id,field:'map'},threshold:ritaDisplayThreshold(task.view?.threshold),opacity:ritaDisplayOpacity(task.view?.opacity)}}:{})}))};if(['trufor','trufor-mini'].includes(method)&&descriptor.fields?.map)result.views.push({...result.views[0],id:'m2-'+descriptor.id+'-'+(resultDomain?resultDomain.fingerprint+'-':'')+'map-alternative',view:'map_alternative',truforPalette:!metadata.metadata?.fragmented,truforFields:descriptor.fields});if(m2.externalAdmission)rememberPeak(method,task.backend,source?.surface,result.metrics);result=afterUseful(result);return result;}
    if(m2&&!transactionalOcr){await retireM2(m2);m2=null;m2Method=null;}
    if(isExtensionTool(task.operation)){
     const input={...task,imageId:source.id},configuration=extensionConfiguration();
@@ -1304,7 +1415,7 @@ const client={
     result=extensionSourcePresentation(result);return result;
    }
    if(task.operation==='various.ocr'){
-    const ocrStartedAt=performance.now(),ocrSource=source,ocrCurrent=typeof context.isCurrent==='function'?context.isCurrent:()=>!disposed&&source===ocrSource;const configuration=await (await import('./ocr-models.js?v=0.33.2')).ocrConfiguration({algorithm:task.params?.algorithm});let input={...task,imageId:source.id,backend:task.backend??'auto'};
+    const ocrStartedAt=performance.now(),ocrSource=source,ocrCurrent=typeof context.isCurrent==='function'?context.isCurrent:()=>!disposed&&source===ocrSource;const configuration=await (await import('./ocr-models.js?v=0.38.0')).ocrConfiguration({algorithm:task.params?.algorithm});let input={...task,imageId:source.id,backend:task.backend??'auto'};
     if(usefulOcr&&operationAdaptive&&typeof engine.describeOcrUsefulWork==='function'){
      await engine.loadOcrModels(configuration,hooks());checkAbort(controller?.signal);const owner=await engine.describeOcrUsefulWork(input.params,hooks());
      try{usefulOperationObservation=await operationAdaptive.prepareWithOwner(input,{sha256:source?.sha256,width:source?.surface?.width,height:source?.surface?.height},{method:'tesseract',completionClass,owner,startedAt:ocrStartedAt,signal:controller?.signal,isCurrent:ocrCurrent});input=usefulOperationObservation.task;}catch{}
@@ -1407,7 +1518,8 @@ const client={
    return (await engine.readDisplay({surfaceId:display.id,revision:display.revision,tile,render:display.format==='rgb8'?undefined:{range:display.range??[0,1]}},hooks())).pixels;
    };const answer=await read();assertCurrent();return answer;
   }),
-  export:(format,selected,options={})=>enqueue(()=>work(async()=>{
+  exportNpzTo:(sink,selected)=>client.export('npz',selected,{},sink),
+  export:(format,selected,options={},destination)=>enqueue(()=>work(async()=>{
    if(selected?.responsePreview)throw new EngineError('INVALID_INPUT','A transient preview cannot be exported.');
    // Resolve only aliases retained for this Original source, as display reads
    // do after shared-worker invalidation. Result handles keep their own owner.
@@ -1418,19 +1530,25 @@ const client={
    if((selected?.retainedParameterView||selected?.m2Result||selected?.cloneView)&&['png','webp','avif','heic','tiff'].includes(format)){const surface={width:selected.width,height:selected.height,readPixels:rect=>pixels(selected,rect)},owner=selected?.m2Result?m2:engine;const artifact=await exportPresentationRaster(surface,{...options,format},{signal:controller.signal,onOwner:exportOwner.adopt,reserve:async bytes=>{const lease=await owner.reserveExternalMemory({bytes});return()=>owner.releaseExternalMemory(lease.id);}});exportOwner.complete();return exportOwner.borrow(artifact);}
    if(selected?.cloneView&&!selected.m2Result){if(['npz','csv'].includes(format))selected=cloneScientificField(selected);else if(format==='json')selected=undefined;}
    const nativeResult=result?.parameterViews?Object.fromEntries(Object.entries(result).filter(([key])=>key!=='parameterViews')):result;
-   let sink;
-   sink=await exportOwner.open(createExportSink,{memoryBudgetBytes:32*1024**2,signal:controller.signal,mime:format==='json'?'application/json':format==='csv'?'text/csv':['png','webp','avif','heic','tiff'].includes(format)?'image/'+format:'application/zip'});
-    if(format==='npz'&&result?.m2Result){const descriptor=await m2.beginExport(result.m2Result.id,hooks()),owner=m2;exportOwner.after(()=>owner.releaseExport(descriptor.id));for(let offset=0;offset<descriptor.bytes;offset+=owner.ready.windowBytes)await sink.write(await owner.readExport(descriptor.id,offset,Math.min(owner.ready.windowBytes,descriptor.bytes-offset)));}
-    else if(format==='npz'&&result?.operation==='tampering.copyMove.dense')await stream(await engine.exportSurface({surfaceId:result.surface.id,revision:result.surface.revision,format:'npz',storage:'temporary'},hooks()),sink,exportOwner);
+   // The batch owns this destination. Retire only producer loans here, before
+   // the caller verifies and publishes the file. Other downloads still borrow.
+   const batch=format==='npz'?destination:undefined;
+   const target=batch?{batchFile:batch.batchFile??null}:{};
+   const groupMemory=['png','webp','avif','heic','tiff'].includes(format)&&destination?.groupMemory;
+   const sink=batch??await exportOwner.open(createExportSink,{memoryBudgetBytes:groupMemory||32*1024**2,memoryOnly:!!groupMemory,signal:controller.signal,mime:format==='json'?'application/json':format==='csv'?'text/csv':['png','webp','avif','heic','tiff'].includes(format)?'image/'+format:'application/zip'});
+    if(format==='npz'&&result?.m2Result){const descriptor=await m2.beginExport(result.m2Result.id,hooks()),owner=m2;exportOwner.after(async()=>{const ack=await owner.releaseExport(descriptor.id);if(batch&&(ack===false||ack===0))throw new EngineError('STORAGE_IO','M2 export release refused.');});sink.acceptArchive?.({byteLength:descriptor.bytes});for(let offset=0;offset<descriptor.bytes;offset+=owner.ready.windowBytes)await sink.write(await owner.readExport(descriptor.id,offset,Math.min(owner.ready.windowBytes,descriptor.bytes-offset)));}
+    else if(format==='npz'&&result?.operation==='tampering.copyMove.dense')await stream(await engine.exportSurface({surfaceId:result.surface.id,revision:result.surface.revision,format:'npz',storage:'temporary',...target},hooks()),sink,exportOwner);
     else if(format==='npz'&&result?.operation==='noise.noisesniffer'){let offset=0;for(;;){const page=await engine.readNpz({surfaceId:result.surface.id,revision:result.surface.revision,offset,length:1024**2},hooks());await sink.write(page.bytes);if(page.done)break;offset=page.nextOffset;}}
     else if(format==='csv'&&(['float32','float64','int32'].includes(selected?.format)||selected?.cloneExportOrigin&&selected.format==='mask8')){await sink.write(new TextEncoder().encode('x,y,value\r\n'));const origin=selected.cloneExportOrigin??[0,0];for(let y=0;y<selected.height;y++){const answer=await engine[selected.format==='mask8'?'readMask':'readPlane']({surfaceId:selected.id,revision:selected.revision,rect:{x:0,y,width:selected.width,height:1}},hooks()),plane=answer.plane??answer.mask;let text='';for(let x=0;x<selected.width;x++)text+=(x+origin[0])+','+(y+origin[1])+','+plane.data[x]+'\r\n';await sink.write(new TextEncoder().encode(text));}}
     else if(format==='csv'&&selected?.columns){let offset=0;do{const page=await engine.readTableCsv({tableId:selected.id,revision:selected.revision,offset,length:1024},hooks());await sink.write(page.bytes);offset=page.nextOffset;if(page.done)break;}while(true);}
     else if(format==='prnu'){if(!prnu)throw Error('Aucune base PRNU.');await stream(await engine.createPrnuDatabaseExport(prnu.id,hooks()),sink,exportOwner);}
-    else if(selected?.id&&!selected.columns)await stream(await engine.exportSurface({...options,surfaceId:selected.id,revision:selected.revision,format,render:format==='npz'||selected.format==='rgb16'?undefined:{range:selected.range??[0,1]},storage:'temporary'},hooks()),sink,exportOwner);
+    else if(selected?.id&&!selected.columns)await stream(await engine.exportSurface({...options,...target,surfaceId:selected.id,revision:selected.revision,format,render:format==='npz'||selected.format==='rgb16'?undefined:{range:selected.range??[0,1]},storage:groupMemory?'auto':'temporary'},hooks()),sink,exportOwner);
     else if(format==='json')await stream(await engine.exportResultFile(jsonExportValue(result),{format:'json',storage:'temporary'},hooks()),sink,exportOwner);
     else {let maxBytes=32*1024**2;if(format==='npz'&&result.operation==='tampering.copyMove.sparse'){const needed=sparseNpzPreparationBytes(result);const {memory}=await engine.capabilities();maxBytes=Math.max(1,Math.floor(Math.min(Math.max(maxBytes,needed),memory.policyAvailableBytes-memory.knownHeapCapacityBytes)));}const output=await engine.exportResult(nativeResult,{format,maxBytes},hooks());await sink.write(output.bytes);}
-    return exportOwner.borrow(exportOwner.finish(sink,await sink.finish()));
+    if(!batch)return exportOwner.borrow(exportOwner.finish(sink,await sink.finish()));
+    checkAbort(controller.signal);
    }catch(error){return exportOwner.fail(error);}
+   exportOwner.complete();await exportOwner.retire();
   })),
   cancel(){controller?.abort();retainedController?.abort();},
   dispose(){if(disposal)return disposal;if(m2Exports.size)return Promise.reject(new EngineError('BUSY','An M2 export is still in use.'));if(nativeSourceLoans.size)return Promise.reject(new EngineError('BUSY','Borrowed ELA sources must retire before their Original.'));const finalDepthRetirementCheckpoint=finalDepthBank.retirementCheckpoint();finalDepthBank.revoke();disposed=true;controller?.abort();retainedController?.abort();const previewDone=beforeQueuedParameterPreview(clearParameterPreview);const task=queue.then(async()=>{await closeOriginalColorReaders();await closeRetainedHistogramOwners();await previewDone;await finalDepthBank.drain(finalDepthRetirementCheckpoint);await Promise.allSettled([...retainedPreviews]);const failures=[];for(const action of[()=>retainedRetirement.drain(),()=>clearResponseProxy(),()=>clearRitaProxy(),()=>clearGhostSurfacePreview(),async()=>{await drainRetainedPreviewWorkspaces();if(retiringM2.size)await drainRetiringM2();await retireM2(m2);await closePreparationSources();await cloneWindowPresenter.dispose();if(nativeWorkspaceLoans.size)throw new EngineError('BUSY','Native ELA owners must retire before their Original budget.');if(nativeParameterFrames||nativeFrameOpening)await retireNativeParameterFrames();await engine.dispose();}])try{await action();}catch(error){failures.push(error);}if(failures.length){const primary=failures[0];if(failures.length>1&&Object.isExtensible(primary))try{primary.cleanupErrors=failures.slice(1);}catch{}throw primary;}});disposal=task;void task.catch(()=>{if(disposal===task)disposal=null;});return task;}
@@ -1461,8 +1579,15 @@ async function failedOpening(primary,credit,defer=credit[startupDebt]){
 async function reserveWorkerCredit(parent,options,projection,initial){
   checkOpening(options.signal);
   const read=async()=> (await parent.capabilities()).memory;
-  const before=initial??await read();
+  let before=initial??await read();
   const cap=options.m2MemoryBudgetBytes??Infinity;
+  // Charge only the expected job, never the optional maximum. The parent
+  // can reclaim its own caches, so first consider the room including them.
+  const projected=Math.ceil(Math.min(cap,options.demandBytes??projection));
+  const deficit=projected-sharedSpace(before).max;
+  if(deficit>0&&await options.reclaimIdleGraphs?.(deficit)>0){
+    checkOpening(options.signal);before=await read();
+  }
   const {free,max}=sharedSpace(before);
   // A new child must never receive a fabricated minimum. If even the
   // parent's ceiling is too small, keep all current owners untouched.
@@ -1512,6 +1637,15 @@ async function reserveWorkerCredit(parent,options,projection,initial){
     checkOpening(options.signal);
     let returning;
     return {id:lease.id,bytes:granted,[startupDebt]:options.deferOpening,
+      reclaimIdleGraphs:options.reclaimIdleGraphs,projectionBytes:Math.min(projected,granted),
+      async available(){return sharedSpace(await read()).free;},
+      async resize(fromBytes,bytes){
+        if(!lease||lease.bytes!==fromBytes||!Number.isSafeInteger(bytes)||bytes<1||bytes>granted)
+          throw new EngineError('INVALID_INPUT','Inactive or stale worker loan.');
+        const ack=await parent.resizeExternalMemory({id:lease.id,fromBytes,bytes});
+        if(ack?.id!==lease.id||ack.bytes!==bytes)throw creditAckError('Missing loan acknowledgement.');
+        lease=ack;return ack;
+      },
       release(){return returning??=release().catch(error=>{returning=null;throw error;});},
       admission:{beforeBytes:free,requestedBytes:request,grantedBytes:granted,
         retainedBefore:before.retainedBytes,retainedAfter:after.retainedBytes}};
@@ -1522,6 +1656,7 @@ async function bindWorkerCredit(credit,create,{signal,panel=false}={}){
   try{
     checkOpening(signal);
     const owner=await create(credit.bytes);
+    const residency=createWorkerResidency(owner,credit);
     // A panel can own additional presentation resources around its raw worker.
     const retire=panel?owner.dispose:(owner.disposeGracefully??owner.dispose);
     let closing,closed=false;
@@ -1529,6 +1664,7 @@ async function bindWorkerCredit(credit,create,{signal,panel=false}={}){
       if(closing)return closing;
       closing=(async()=>{
         if(!closed){
+          await residency.waitForResidency?.();
           const ack=await fn.apply(owner,args);
           if(refused(ack))throw Error('external worker still in use');
           closed=true;
@@ -1538,7 +1674,7 @@ async function bindWorkerCredit(credit,create,{signal,panel=false}={}){
       return closing;
     };
     // The native source transport copies enumerable methods of the client.
-    const lifetime={externalAdmission:credit.admission,
+    const lifetime={...residency,externalAdmission:credit.admission,
       dispose:()=>close(retire,[]),
       disposeGracefully:(...args)=>close(retire,args)
     };
@@ -1566,7 +1702,7 @@ function rememberPeak(method,backend,surface,metrics){
   previousPeaks.set(key,Math.max(bytes,previousPeaks.get(key)??0));
   if(previousPeaks.size>64)previousPeaks.delete(previousPeaks.keys().next().value);
 }
-function coldDemand(configuration,backend,surface,resources){
+function coldDemand(configuration,backend,surface){
   let bytes=0;
   for(const assets of [configuration?.assets,configuration?.segments?.assets]){
     for(const asset of Object.values(assets??{})){
@@ -1579,10 +1715,7 @@ function coldDemand(configuration,backend,surface,resources){
   const image=Number.isSafeInteger(pixels)?4*pixels:0;
   const heap=Math.ceil((64*MiB+2*bytes)/(16*MiB))*(16*MiB);
   const known=bytes?heap+bytes*(backend==='cpu'||backend==='wasm'?2:3)+4*MiB:0;
-  // Do not infer idle bytes by adding CPU and GPU accounting domains.
-  // Both may describe a reservation already reflected by the other.
-  const idle=Math.max(0,...Object.values(resources?.domains??{}).map(r=>r.reclaimableBytes??0));
-  return Math.max(image+known,idle);
+  return image+known;
 }
 function sharedLimit(memory,maximum=Infinity){
   return Math.floor(Math.min(maximum,sharedSpace(memory).free));
@@ -1595,7 +1728,13 @@ async function makeToolWorker(parent,options,create){
   const launch=bytes=>create({method,configuration,memoryBudgetBytes:bytes,computeProfile,surface});
   if(signal?.aborted)throw Object.assign(Error('Worker creation cancelled'),{code:'CANCELLED'});
   const historical=previousPeaks.get(workload(method,backend,surface))??0;
-  const expected=Math.max(historical,projection?.(surface)??coldDemand(configuration,backend,surface,resources));
+  const estimate=projection?.(surface);
+  const demandBytes=Math.max(historical,estimate??coldDemand(configuration,backend,surface));
+  // The parent can make room from its own caches. Count overlapping CPU
+  // and GPU estimates once, and do not evict other tabs merely to match
+  // the size of those optional caches.
+  const idle=estimate==null?Math.max(0,...Object.values(resources?.domains??{}).map(r=>r.reclaimableBytes??0)):0;
+  const expected=Math.max(demandBytes,idle);
   // Leave the desktop fast path alone whenever it has the requested room.
   if(!mobile&&free>0&&free>=expected){
     const owner=await launch(free);
@@ -1604,14 +1743,20 @@ async function makeToolWorker(parent,options,create){
     return typeof owner.disposeGracefully==='function'?
       {...owner,dispose:()=>owner.disposeGracefully()}:owner;
   }
-  return openSharedWorker(parent,options,expected,launch,memory);
+  return openSharedWorker(parent,{...options,demandBytes},expected,launch,memory);
 }
 
+const isWorkspace=c=>Number.isSafeInteger(c?.engineBytes)&&c.engineBytes>0&&
+ Number.isSafeInteger(c.totalBytes)&&c.totalBytes>=c.engineBytes;
+function minimumWorkspace(choices){
+ let minimum=0;
+ for(const c of choices??[])if(isWorkspace(c)&&(!minimum||c.totalBytes<minimum))minimum=c.totalBytes;
+ return minimum;
+}
 function preferWorkspace(choices,memory,mobile){
  const available=memory.budgetBytes-(memory.activeReservationBytes??0)-(memory.knownHeapCapacityBytes??0);
  const free=available-(memory.retainedBytes??0)-(memory.cacheBytes??0);
- const valid=(choices??[]).filter(c=>Number.isSafeInteger(c?.engineBytes)&&c.engineBytes>0&&
-   Number.isSafeInteger(c.totalBytes)&&c.totalBytes>=c.engineBytes&&c.totalBytes<=available);
+ const valid=(choices??[]).filter(c=>isWorkspace(c)&&c.totalBytes<=available);
  const ready=valid.find(c=>c.totalBytes<=free);
  // An optional larger grant does not justify retiring a useful session. Only
  // the cheapest admissible complete plan may trigger recovery on mobile.
@@ -1621,7 +1766,7 @@ function preferWorkspace(choices,memory,mobile){
 
 // Runs within the Original client's queue, just like native reservations.
 // A failed acknowledgment must leave a reachable release handle.
-async function reservePanelCredit(engine,loans,request,assertCurrent,deferOpening){
+async function reservePanelCredit(engine,loans,request,assertCurrent,deferOpening,reclaimIdleGraphs){
  const {maximumBytes,projectionBytes,signal}=request;
  if(!Number.isSafeInteger(maximumBytes)||maximumBytes<=0||
     !Number.isSafeInteger(projectionBytes)||projectionBytes<0)
@@ -1632,7 +1777,7 @@ async function reservePanelCredit(engine,loans,request,assertCurrent,deferOpenin
  // next worker starts. Busy jobs, displayed surfaces and UI margin stay pinned.
  const wanted=projectionBytes>free&&projectionBytes<=Math.min(maximumBytes,max)
    ?Math.min(maximumBytes,max):projectionBytes;
- const credit=await reserveWorkerCredit(engine,{m2MemoryBudgetBytes:maximumBytes,signal,deferOpening},wanted,before);
+ const credit=await reserveWorkerCredit(engine,{m2MemoryBudgetBytes:maximumBytes,signal,deferOpening,reclaimIdleGraphs,demandBytes:projectionBytes},wanted,before);
  const grant={...credit,async release(){await credit.release();loans.delete(credit.id);}};
  loans.set(credit.id,grant);
  try{assertCurrent();return grant;}

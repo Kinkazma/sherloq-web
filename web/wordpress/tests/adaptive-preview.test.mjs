@@ -11,7 +11,51 @@ test('unpainted, skipped and superseded computation never authorizes a resolutio
 test('cancelled/stale/aborted or explicitly unpresented feedback is ignored entirely',()=>{const{controller,calibrations}=control();for(const flag of ['cancelled','stale','aborted','presented']){const p=controller.plan(bounds);assert.equal(paint(controller,p,900,{[flag]:flag!=='presented'}),null);}assert.equal(calibrations.size,0);});
 test('duplicate ACK and compute-then-paint do not count the same frame twice',()=>{const{controller,calibrations}=control(),p=controller.plan(bounds);controller.observe(p,{milliseconds:900});paint(controller,p,920);assert.equal(calibrations.get(bounds.key).samples,1);assert.equal(calibrations.get(bounds.key).qualityPolicy.overloads,1);assert.equal(paint(controller,p,940),null);assert.equal(controller.plan(bounds).side,2048);});
 test('cold initialization is excluded from recurring cost and the two-frame proof',()=>{const{controller,calibrations}=control();for(let i=0;i<3;i++){const p=controller.plan(bounds),f=paint(controller,p,2020,{setupMilliseconds:2000,cold:true});assert.equal(f.measuredMs,2020);assert.equal(f.calibrationMs,20);assert.equal(f.qualityPolicy.overloadCount,0);}assert.equal(controller.plan(bounds).side,2048);assert.equal(calibrations.get(bounds.key).lastMs,20);});
-test('unisolated startup and cached responses cannot create or advance overload evidence',()=>{const{controller,calibrations}=control(),cold=paint(controller,controller.plan(bounds),900,{cold:true,initializationUnknown:true});assert.equal(cold.calibrationDeferred,true);assert.equal(calibrations.size,0);for(let i=0;i<3;i++)paint(controller,controller.plan(bounds),900,{cached:true});assert.equal(controller.plan(bounds).side,2048);assert.equal(calibrations.get(bounds.key).qualityPolicy.overloads,0);});
+test('unisolated startup, cached computation and cached paints through 500 ms cannot advance overload evidence',()=>{
+ const {controller,calibrations}=control();
+ const cold=paint(controller,controller.plan(bounds),900,{cold:true,initializationUnknown:true});
+ assert.equal(cold.calibrationDeferred,true);
+ assert.equal(calibrations.size,0);
+ for(const sample of [
+  {milliseconds:900,cached:true},
+  {milliseconds:900,cached:true,completed:true},
+  {milliseconds:500,cached:true,displayMilliseconds:490},
+ ]){
+  for(let i=0;i<3;i++){
+   const feedback=controller.observe(controller.plan(bounds),sample);
+   assert.equal(feedback.qualityPolicy.completedEvidence,false);
+   assert.equal(feedback.qualityPolicy.overloadCount,0);
+   assert.equal(feedback.qualityPolicy.gentleOverloadCount,0);
+   assert.equal(controller.plan(bounds).side,2048);
+  }
+ }
+ assert.equal(calibrations.get(bounds.key).qualityPolicy.overloads,0);
+});
+
+test('two distinct slow cached paints reduce the grid without replacing the measured solve cost',()=>{
+ const {controller}=control();
+ const baseline=paint(controller,controller.plan(bounds),100,{displayMilliseconds:10}).calibration;
+ const slow=plan=>paint(controller,plan,900,{cached:true,displayMilliseconds:890});
+ const first=controller.plan(bounds),one=slow(first);
+ assert.equal(one.qualityPolicy.completedEvidence,true);
+ assert.equal(one.qualityPolicy.overloadCount,1);
+ assert.equal(slow(first),null);
+ assert.equal(paint(controller,controller.plan(bounds),900,{cached:true,stale:true}),null);
+ assert.equal(controller.plan(bounds).side,2048);
+ const two=slow(controller.plan(bounds));
+ assert.equal(two.qualityPolicy.reductionKind,'hard');
+ for(const feedback of [one,two]){
+  assert.equal(feedback.calibration.cost,baseline.cost);
+  assert.equal(feedback.calibration.overhead,baseline.overhead);
+ }
+ const reduced=controller.plan(bounds);
+ assert.ok(reduced.side<=1024);
+ paint(controller,reduced,10);
+ assert.equal(controller.plan(bounds).side,reduced.side);
+ paint(controller,controller.plan(bounds),10);
+ assert.equal(controller.plan(bounds).side,2048);
+});
+
 test('source replacement and changed geometry invalidate overload evidence but retain family cost',()=>{const{controller}=control();paint(controller,controller.plan(bounds),800);paint(controller,controller.plan({...bounds,sourceIdentity:'source-b'}),800);assert.equal(controller.plan({...bounds,sourceIdentity:'source-b'}).side,2048);paint(controller,controller.plan({...bounds,sourceIdentity:'source-b',height:8192}),800);assert.equal(controller.plan({...bounds,sourceIdentity:'source-b',height:8192}).side,2048);});
 test('different operation/cost families cannot pool their two overloads',()=>{const{controller}=control();paint(controller,controller.plan(bounds),800);paint(controller,controller.plan({...bounds,key:'test/other-family'}),800);assert.equal(controller.plan(bounds).side,2048);assert.equal(controller.plan({...bounds,key:'test/other-family'}).side,2048);});
 test('a changed admitted grid resets overload proof and hard memory bounds remain immediate',()=>{const{controller}=control();paint(controller,controller.plan(bounds),800);const small=controller.plan({...bounds,maxPixels:1000});assert.ok(small.pixels<=1000);paint(controller,small,800);assert.equal(controller.plan({...bounds,maxPixels:1000}).side,small.side);});

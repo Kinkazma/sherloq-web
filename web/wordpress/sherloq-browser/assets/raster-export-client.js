@@ -8,7 +8,7 @@ export function rasterOptions(settings,originalChroma){
 }
 // Used for composed views not represented by one engine surface. Ordinary
 // engine surfaces use exportSurface, with the engine's existing memory budget.
-export async function exportPresentationRaster(surface,options,{reserve,signal,onProgress,onOwner}={}){
+export async function exportPresentationRaster(surface,options,{reserve,signal,onProgress,onOwner,groupMemory}={}){
  const scope=createExportSinkScope(),owner=scope.begin();let release,sourceAdmission,worker,sink,result,settled=false,abortTimer;
  const sessions=new Map(),requests=new Set(),pixelOwners=new Set();let protocolFailed=false,protocolFailure;
  const exportedOwner={abort:()=>owner.retry()};onOwner?.(exportedOwner);
@@ -20,7 +20,8 @@ export async function exportPresentationRaster(surface,options,{reserve,signal,o
  try{
  const [{mediaExportPlan},{pngExportPlan}]=await Promise.all([import('./unified-engine/src/media-raster-export.js'),import('./unified-engine/src/raster-export.js')]);
  const shape={width:surface.width,height:surface.height,format:'rgb8'},plan=options.format==='png'?pngExportPlan(shape):mediaExportPlan(shape,options);
- const memoryBudgetBytes=plan.workingBytes+32*1024**2+surface.width*32*3*2;
+ const outputBytes=groupMemory?Math.max(32*1024**2,groupMemory+4*1024**2):32*1024**2;
+ const memoryBudgetBytes=plan.workingBytes+outputBytes+surface.width*32*3*2;
  // The worker owns this admitted workspace; keep source reads possible while
  // preventing calculations from spending the same memory a second time.
  const sourceWorkspace=surface.exportReadWorkspaceBytes??0;if(!Number.isSafeInteger(sourceWorkspace)||sourceWorkspace<0)throw new RangeError('Invalid native export source workspace.');if(sourceWorkspace){sourceAdmission=await reserve(memoryBudgetBytes+sourceWorkspace);await sourceAdmission();sourceAdmission=null;}
@@ -36,13 +37,13 @@ export async function exportPresentationRaster(surface,options,{reserve,signal,o
     if(!data.request)return;
     const request=(async()=>{let pixels;try{if(signal?.aborted)throw Object.assign(Error('Export cancelled'),{code:'CANCELLED'});let value={};
      if(data.request==='pixels'){pixels=await surface.readPixels(data.value,{signal});pixelOwners.add(pixels);value={bytes:pixels.data};}
-     else if(data.request==='start')sink=await owner.open(createExportSink,{memoryBudgetBytes:32*1024**2,signal,mime:data.value.mime});
+     else if(data.request==='start')sink=await owner.open(createExportSink,{memoryBudgetBytes:groupMemory||32*1024**2,memoryOnly:!!groupMemory,signal,mime:data.value.mime});
      else if(data.request==='chunk')await sink.write(data.value);else throw Error('Unknown export request');
      if(!settled){worker.postMessage({reply:data.sequence,value},value.bytes?[value.bytes.buffer]:[]);}
     }catch(error){if(!protocolFailed){protocolFailed=true;protocolFailure=error;}fail(error);}finally{try{if(pixels){if(surface.releasePixels)await surface.releasePixels(pixels);else await pixels.release?.();pixelOwners.delete(pixels);}}catch(error){if(!protocolFailed){protocolFailed=true;protocolFailure=error;}fail(error);}}})();
     requests.add(request);request.finally(()=>requests.delete(request));
    };
-   worker.postMessage({width:surface.width,height:surface.height,options,memoryBudgetBytes});
+   worker.postMessage({width:surface.width,height:surface.height,options,memoryBudgetBytes,...(groupMemory?{groupMemory}:{})});
   });
   await Promise.allSettled([...requests]);if(protocolFailed)throw protocolFailure;result={...owner.finish(sink,await sink.finish()),descriptor};
   settled=true;return owner.borrow(result);

@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {retireM2Inputs} from './m2-runtime-retirement.js';
 import {createTruforSegmentedAnalyzer} from './trufor-segmented-analyzer.js';
 import {renderTruforSegmented} from './trufor-segmented-render.js';
 import {Budget} from './cache.js';
@@ -56,8 +57,11 @@ export function createTruforAnalyzer({asset,runtimes,noiseprint,segments,budget,
       }catch(e){release?.();throw e;}finally{cacheLease?.();inputLease?.();output?.release();npp?.release();active=null;options.signal?.removeEventListener('abort',abort);}
     },
     render(result,view,options={}){return result.data.segmented?renderTruforSegmented(result,view,undefined,{...options,budget}):renderTrufor(result.data,view,{...options,budget});},
+    ownsDisplayWindow:true,
     renderWindow(_image,result,view,rect,options={}){requireValue(result.data.segmented,'Segmented TruFor result required.');return renderTruforSegmented(result,view,rect,{...options,budget});},
     exportNpz(result){const bound=result.data.width*result.data.height*12+65536,release=budget.reserve(bound);try{return {...truforNpz(result,bound),release};}catch(e){release();throw e;}},
+    releaseResultCache(){return segmented?.releaseResultCache();},
+  async retireResultsForReuse(){for(const k of keys)budget.remove(k);keys.clear();retireM2Inputs(pool);retireM2Inputs(nppPool);await segmented?.retireResultsForReuse();},
     clearCache(){for(const k of keys)budget.remove(k);keys.clear();pool.clear();nppPool?.clear();return segmented?.clearCache();},
     dispose(){if(disposed)return;disposed=true;active?.abort();const cleaned=this.clearCache();pool.dispose();nppPool?.dispose();return Promise.resolve(cleaned).then(()=>segmented?.dispose());},
     memory(){return budget.snapshot();}

@@ -23,6 +23,7 @@ export function createSplicebusterAnalyzer({budget,computeProfile='aggressive',r
   render(result,view='map',options={}){
    return renderSplicebusterWindow(result,{x:0,y:0,width:result.data.width,height:result.data.height},{...options,view,budget});
   },
+  ownsDisplayWindow:true,
   renderWindow(image,result,view='map',rect,options={}){
    // Opaque maps do not need to reread the original for every display row.
    // Request that source only when the caller explicitly asks for an overlay.
@@ -30,6 +31,8 @@ export function createSplicebusterAnalyzer({budget,computeProfile='aggressive',r
    return renderSplicebusterWindow(result,rect,{...options,view,budget,sourceSurface});
   },
   exportNpz(result,options={}){return createSplicebusterNpzStream(result,{...options,budget});},
+  retireResultsForReuse:()=>compute.retireResultsForReuse(),
+  retainedRuntimeBytes:()=>compute.retainedRuntimeBytes(),
   clearCache:()=>compute.clearCache(),dispose:()=>compute.dispose(),memory:()=>compute.memory()
  };
 }

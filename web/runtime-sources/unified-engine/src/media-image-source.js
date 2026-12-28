@@ -1,4 +1,6 @@
 import "../../runtime-context.js?v=0.33.3";
+import {readVerifiedMediaResource,MEDIA_RESOURCE_PINS} from './media-resource-integrity.js';
+import {isCameraRaw} from './media-format.js';
 import {mediaCodecJob} from './media-codec-client.js';
 import {createBlobSource} from './blob-source.js';
 import {sourcePrefixMetadataBytes} from './source-prefix-integrity.js';
@@ -14,6 +16,15 @@ import {describeSourcePrecision} from './source-precision.js';
 import {selectDecodedRepresentation} from './decoded-source-selection.js';
 import {checkAbort,requireValue,EngineError} from './errors.js';
 const MiB=1024**2;
+// No heap, pixels or image-specific state crosses jobs. Only an immutable
+// compiler result created here from verified Q8 code can re-enter a worker.
+// Use the original full 65 MiB allowance as a conservative policy charge,
+// not as a measure of the browser's executable-code footprint.
+const magickPrograms=new WeakSet(),magickKey='\0pinned-q8/'+MEDIA_RESOURCE_PINS.magick.sha256;
+function takeProgram(budget){
+ const cached=budget.get?.(magickKey);
+ if(cached&&magickPrograms.has(cached.module)&&budget.take?.(magickKey)===cached)return cached.module;
+}
 export async function inspectExtendedImage(blob,{name=blob.name,budget,signal,sourceSha256}={}){
  const release=budget.reserve(64*MiB+blob.size*3);
  try{return await mediaCodecJob('decode',{blob,name,inspectOnly:true,sourceSha256},{signal});}finally{release();}
@@ -27,9 +38,13 @@ export async function loadExtendedImage(blob,{name=blob.name,layout='segmented',
    'The HP handoff requires the captured encoded source.');
  }
  const manifestBytes=sourcePrefixMetadataBytes(blob.size);
+ // Hand off the immutable program, never its heap. Consume the cache
+ // entry before charging for the next codec so it is counted only once.
+ let compiled=takeProgram(budget);
  let base,encodedInput,seekableBandBytes;
  try{base=budget.reserve(65*MiB+blob.size*3+2*manifestBytes);}
  catch(error){
+  compiled=null;
   if(!hasCapturedSource||error?.code!=='MEMORY_LIMIT')throw error;
   const admission=await import('./media-seekable-admission.js');
   const genericTiff=admission.genericTiffEvidence(genericCoder);
@@ -52,17 +67,42 @@ export async function loadExtendedImage(blob,{name=blob.name,layout='segmented',
   encodedInput={...plan,manifest,...(format==='TIFF'?{genericTiff}:{})};
  }
  let source=hasCapturedSource?null:createBlobSource(blob,{budget});
+ let programRequested=false,parked=false,programOrigin;
  let selection,manifestOwner,deferredRetirement=false;
  let workspace,fullLease,full,session,store,surface,nativeBank,nativeSurface,colorMetadata,header,written=0,admittedPixels=0,rgb8GridFinalized=false;
  async function ensureTemporarySession({signal:taskSignal}={}){checkAbort(taskSignal);if(!session){session=await createTemporarySession({budget,signal:taskSignal,id:temporarySessionId});onTemporarySession?.({id:session.id,backend:session.backend});}return session;}
+ // Only a decoder owning the verified encoded buffer may use the paired
+ // transfer. Sensor samples never stand in for the developed RGB16 bank.
+ function acceptsPair(){
+  if(header?.nativeDepth!==16||header.encodedInputCopies!==1)return false;
+  if(header.deferBanks===true)return isCameraRaw(name)&&header.nativeSampleRole==='developed'
+   &&header.nativeColor?.sourceModel==='camera-raw'&&header.nativeSampleType==='uint16';
+  return !header.deferBanks&&(header.format==='png'||header.format==='tiff')
+   &&header.nativeColor?.sourceModel!=='camera-raw';
+ }
  async function nativeBanks(){
   if(nativeBank)return;const n=header.width*header.height;
   store=await createSegmentedBytes(n*3,{budget,storage:'auto',temporarySession:session,getTemporarySession:ensureTemporarySession,signal});
   nativeBank=await createRgb16Bank({width:header.width,height:header.height,orientation:header.orientationApplied?1:header.orientation??1,budget,storage:'auto',temporarySession:session,getTemporarySession:ensureTemporarySession,signal,sourceDepth:header.nativeSampleDepth??header.sourceDepth??header.depth??16,color:header.nativeColor??{},provenance:{decoder:header.decoder,sourceFormat:header.format,...(header.nativeSampleDepth!==undefined?{nativeSampleDepth:header.nativeSampleDepth,nativeSampleType:header.nativeSampleType,nativeSampleRole:header.nativeSampleRole,codedSourceDepth:header.codedDepth??header.sourceDepth,sourceSampleType:header.sourceSampleType}: {})}});
  }
  try{
-  const start=performance.now();const result=await mediaCodecJob('decode',{blob,name,colorBackend,...(encodedInput?{encodedInput}:{})},{signal,onProgress,onRequest:async(action,value)=>{
+  const start=performance.now();const result=await mediaCodecJob('decode',{blob,name,colorBackend,program:!encodedInput,...(encodedInput?{encodedInput}:{})},{signal,onProgress,onRequest:async(action,value)=>{
+   if(action==='magick-program'){
+    requireValue(!encodedInput&&!header&&!programRequested&&value?.pin===MEDIA_RESOURCE_PINS.magick.sha256,'Unexpected Q8 program request.');
+    programRequested=true;
+    programOrigin=compiled?'reused':'compiled';
+    if(compiled)return{module:compiled,pin:value.pin,reused:true};
+    const bytes=await readVerifiedMediaResource('magick',{signal});checkAbort(signal);
+    compiled=await WebAssembly.compile(bytes);checkAbort(signal);
+    magickPrograms.add(compiled);
+    return{module:compiled,pin:value.pin,reused:false};
+   }
+   if(action==='magick-drop'){
+    requireValue(!header&&compiled,'No active Q8 program to drop.');
+    programOrigin='worker';compiled=null;return{};
+   }
    if(action==='decode-header'){
+    if(!programRequested)compiled=null;
     requireValue(!header,'The source decoder already owns an admitted image.');header=value;const n=header.width*header.height;requireValue(Number.isSafeInteger(n*24)&&n>0,'Invalid image size.');admittedPixels=n;
     if(handoffEnabled&&header.rgb8GeometryOwner==='magick8-auto-orient/1'&&header.nativeDepth!==16
      &&header.nativeJpegVerified===undefined&&header.nativeTiffVerified===undefined){
@@ -82,17 +122,16 @@ export async function loadExtendedImage(blob,{name=blob.name,layout='segmented',
     }
     source??=createBlobSource(blob,{budget});
     if(header.encodedInputCopies!==undefined){
-     // The native PNG/TIFF16 owner keeps one JS encoded buffer. Reads into
-     // libpng/libtiff use subarrays; those native buffers are admitted below.
-     // Legacy readers keep their original allowance unless separately proved.
-     requireValue(header.nativeDepth===16&&['png','tiff'].includes(header.format)&&header.encodedInputCopies===1,'Unqualified encoded input ownership.');base.split(blob.size*2)();
+     // Keep the one owned JS input and the separately admitted native heaps.
+     requireValue(acceptsPair(),'Unqualified encoded input ownership.');
+     base.split(blob.size*2)();
     }
     let nativeBytes=header.codecMemoryBytes??n*24+64*MiB;requireValue(Number.isSafeInteger(nativeBytes)&&nativeBytes>0,'Invalid native decoder workspace.');if(header.deferBanks){const available=Math.floor((budget.limit-budget.total()-4*MiB)/(16*MiB))*16*MiB;nativeBytes=Math.min(nativeBytes,available);requireValue(nativeBytes>=(header.minimumCodecMemoryBytes??nativeBytes),'The source codec minimum workspace does not fit the shared budget.');}workspace=budget.reserve(nativeBytes+4*MiB);
     if(header.nativeDepth===16){
      // Place each common bank according to the actual remaining budget. One
      // bank needing disk must not evict the other from still-available RAM.
      if(!header.deferBanks)await nativeBanks();
-     return{nativeBytes,retainOriginal:false};
+     return{nativeBytes,retainOriginal:false,...(acceptsPair()?{acceptNativeDisplayPair:true}:{})};
     }
     if(layout==='auto'&&n*3+blob.size+4*MiB<=budget.limit-budget.total()){
      fullLease=budget.reserve(n*3+blob.size);full=new Uint8Array(n*3);
@@ -136,11 +175,22 @@ export async function loadExtendedImage(blob,{name=blob.name,layout='segmented',
    if(action==='decoded-native-read-band'){
     requireValue(nativeBank,'No admitted native source bank.');const bytes=new Uint8Array(width*rows*6);for(let r=0;r<rows;r++)await nativeBank.store.readInto(bytes.subarray(r*width*6,(r+1)*width*6),((y+r)*header.width+x)*6,{signal});return{bytes};
    }
-   if(action==='decoded-native-band'){requireValue(nativeBank&&value.bytes instanceof Uint8Array&&value.bytes.length===width*rows*6,'Unexpected native16 rectangle.');await nativeBank.writeBand({...value,x,width,data:value.bytes},{signal});return{};}
+   if(action==='decoded-native-band'){
+    requireValue(nativeBank&&value.bytes instanceof Uint8Array&&value.bytes.length===width*rows*6,'Unexpected native16 rectangle.');
+    const {displayBytes}=value;
+    if(displayBytes!==undefined)requireValue(acceptsPair()&&displayBytes instanceof Uint8Array&&
+     displayBytes.length===width*rows*3&&displayBytes.buffer!==value.bytes.buffer&&
+     displayBytes.buffer instanceof ArrayBuffer&&value.bytes.buffer instanceof ArrayBuffer&&
+     displayBytes.buffer.byteLength+value.bytes.buffer.byteLength<=4*MiB,'Unexpected native16 display rectangle.');
+    await nativeBank.writeBand({...value,x,width,data:value.bytes},{signal});
+    if(displayBytes===undefined)return{};
+    checkAbort(signal);
+    action='decoded-band';value={...value,bytes:displayBytes};
+   }
    requireValue(action==='decoded-band'&&(store||full)&&value.bytes instanceof Uint8Array&&value.bytes.length===width*rows*3,'Unexpected decoded image band.');
    if(!nativeBank)requireValue(x===0&&width===header.width&&y*header.width*3===written,'Out-of-order RGB8 decode.');
-   if(x===0&&width===header.width&&value.bytes.byteLength<=4*MiB&&
-      ['avif','heic','jp2','j2k','jxl','tiff'].includes(header.format)){
+   // The admitted row layout, not the file extension, determines contiguity.
+   if(x===0&&width===header.width&&value.bytes.byteLength<=4*MiB){
     checkAbort(signal);
     if(full)full.set(value.bytes,y*width*3);
     else await store.write(value.bytes,y*width*3,{signal});
@@ -175,19 +225,28 @@ export async function loadExtendedImage(blob,{name=blob.name,layout='segmented',
   if(header.rgb8GeometryOwner==='magick8-auto-orient/1')requireValue(rgb8GridFinalized&&['sourceWidth','sourceHeight','width','height','orientation','orientationApplied','rgb8GeometryOwner'].every(key=>result.header?.[key]===header[key])&&result.provenance.orientationApplied===true&&result.provenance.orientation===header.orientation&&result.provenance.sourceSize?.[0]===header.sourceWidth&&result.provenance.sourceSize?.[1]===header.sourceHeight,'Completed generic RGB8 grid differs from its adopted header.');requireValue(written===header.width*header.height*3,'Incomplete decoded image.');await store?.flush();
   if(result.header?.nativeColor&&header.nativeColor)Object.assign(header.nativeColor,result.header.nativeColor);
   if(nativeBank){header.nativeColor??={};colorMetadata=await createOwnedNativeColorMetadata({color:header.nativeColor,provenance:result.provenance},{budget,signal,retention:'retain',reserve:bytes=>workspace.split(bytes)});replaceNativeColorMetadata(header.nativeColor,colorMetadata.color);result.provenance=colorMetadata.provenance;if(result.header)result.header.nativeColor=colorMetadata.color;}
-  workspace();workspace=null;base();
+  // Do not admit a new cache entry if the active image experienced pressure.
+  // Transfer ownership only after the codec worker has retired and released
+  // its workspace, while the initial allowance is still held.
+  const roomForProgram=compiled&&budget.total()+65*MiB<=budget.limit;
+  workspace();workspace=null;
+  if(roomForProgram&&!signal?.aborted)parked=budget.parkIdle?.(magickKey,{module:compiled,byteLength:65*MiB});
+  const programMetrics=programRequested?{decoderProgram:{origin:programOrigin,parked:!!parked}}:{};
+  compiled=null;base();
   if(!encodedInput)requireValue(result.sourceIntegrity?.byteLength===blob.size,'Missing encoded identity from the native decoder.');
   const sha256=encodedInput?encodedInput.manifest.sha256:result.sourceIntegrity.sha256;checkAbort(signal);
   if(full){
    const bytes=result.originalBytes;requireValue(bytes instanceof Uint8Array&&bytes.length===blob.size,'Missing owned original bytes from the native decoder.');checkAbort(signal);const retainedBytes=full.length+bytes.length;
    fullLease();fullLease=null;budget.retain(retainedBytes);source.dispose();
-   return{kind:'image',blob,bytes,pixels:{width:header.width,height:header.height,format:'rgb8',data:full},sha256,provenance:{...result.provenance,layout:'rgb',originalBytesPreserved:true},retainedBytes,metrics:{decodeMs:performance.now()-start,storage:'memory',codecLifetime:'isolated worker, terminated after decoding',originalBlobBytes:blob.size}};
+   return{kind:'image',blob,bytes,pixels:{width:header.width,height:header.height,format:'rgb8',data:full},sha256,provenance:{...result.provenance,layout:'rgb',originalBytesPreserved:true},retainedBytes,metrics:{...programMetrics,decodeMs:performance.now()-start,storage:'memory',codecLifetime:'isolated worker, terminated after decoding',originalBlobBytes:blob.size}};
   }
   if(!encodedInput)await source.adoptIntegrity(result.sourceIntegrity,{signal});
   surface=createRgbSurface(store,{width:header.width,height:header.height,orientation:header.orientationApplied?1:header.orientation??1,budget});if(nativeBank){nativeSurface=await nativeBank.seal({signal});colorMetadata?.attachToSurface(nativeSurface);}
   const sourcePrecision=describeSourcePrecision({header,provenance:result.provenance,nativeSurface:nativeSurface?.descriptor});
-  return{kind:'image',segmented:true,source:encodedInput?highPrecisionSource:source,store,surface,nativeSurface,sourcePrecision,workingDepth:sourcePrecision.defaultWorkingDepth,get session(){return session;},ensureTemporarySession,sha256,provenance:{...result.provenance,layout:'paged-rgb',originalBytesPreserved:true,...(nativeSurface?{nativeDepth:16,displayDepth:8,colorDomains:'native samples retained separately; all RGB8 consumers receive the explicit SDR/profile projection'}:{})},retainedBytes:0,metrics:{...result.metrics,decodeMs:performance.now()-start,storage:store.storage,nativeStorage:nativeBank?.store.storage,temporaryBackend:session?.backend??null,codecLifetime:'isolated worker, terminated after decoding',originalBlobBytes:blob.size,...(encodedInput?{encodedBacking:'seekable'}:{})}};
+  return{kind:'image',segmented:true,source:encodedInput?highPrecisionSource:source,store,surface,nativeSurface,sourcePrecision,workingDepth:sourcePrecision.defaultWorkingDepth,get session(){return session;},ensureTemporarySession,sha256,provenance:{...result.provenance,layout:'paged-rgb',originalBytesPreserved:true,...(nativeSurface?{nativeDepth:16,displayDepth:8,colorDomains:'native samples retained separately; all RGB8 consumers receive the explicit SDR/profile projection'}:{})},retainedBytes:0,metrics:{...result.metrics,...programMetrics,decodeMs:performance.now()-start,storage:store.storage,nativeStorage:nativeBank?.store.storage,temporaryBackend:session?.backend??null,codecLifetime:'isolated worker, terminated after decoding',originalBlobBytes:blob.size,...(encodedInput?{encodedBacking:'seekable'}:{})}};
  }catch(error){
+  compiled=null;
+  if(parked)budget.discardIdle();
   const retirement=createExtendedImportRetirement({upstreamOwner:error?.cleanupOwner,surface,store,nativeBank,colorMetadata,session,source,
    releaseCredits:()=>{full=null;workspace?.();workspace=null;fullLease?.();fullLease=null;manifestOwner?.release();manifestOwner=null;base();}});
   if(hasCapturedSource&&error?.cleanupOwner){

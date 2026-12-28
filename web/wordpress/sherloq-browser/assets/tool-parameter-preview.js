@@ -60,6 +60,17 @@ export function encodeParameterPreviewPng(pixels){
 function frame(value,side){const p=value?.pixels??value;if(!Number.isSafeInteger(p?.width)||!Number.isSafeInteger(p?.height)||p.width<1||p.height<1||p.width>side||p.height>side||p.format!=='rgb8'||!(p.data instanceof Uint8Array)||p.data.length!==p.width*p.height*3)fail('INVALID_INPUT','The source reader must return bounded sampled RGB8 pixels.');return p;}
 function resultResources(result){const found=new Map(),seen=new Set();const visit=value=>{if(!value||typeof value!=='object'||ArrayBuffer.isView(value)||seen.has(value))return;seen.add(value);if(typeof value.id==='string'&&Number.isSafeInteger(value.revision)&&typeof value.format==='string')found.set(value.id,{...value,table:Number.isSafeInteger(value.rowCount)});for(const v of Object.values(value))visit(v);};visit(result);return[...found.values()];}
 function sourceKey(identity,w,h,side){if(identity===undefined||identity===null||identity==='')fail('INVALID_INPUT','A preview requires the current native source identity.');return JSON.stringify([identity,w,h,side]);}
+// Keep only a measured unit cost. A cache hit measures display reuse,
+// not the solve that a changed upstream parameter will need.
+export function miniPreviewPixelTime(task,output){
+ const eq=task?.params?.equalization;
+ if(eq?.method!=='sherloq7c'||eq.sherloq7c?.computationMode!=='mini'||output?.operation!==task.operation)return;
+ const m=output?.metrics?.equalization?.sherloq7c;
+ if(m?.effectiveComputationMode!=='mini'||m.cache!=='miss'||!(m.mini?.solves>0))return;
+ const {width,height}=m.outputDimensions??{};
+ if(!Number.isSafeInteger(width)||width<1||!Number.isSafeInteger(height)||height<1||!Number.isFinite(m.elapsedMs)||m.elapsedMs<=0)return;
+ return m.elapsedMs/(width*height);
+}
 function previewCost(operation,p){const fields=['mode','wavelet','radius','block','filter','sharpen','blockSize','samplesPerBin'];return operation==='jpeg.ghosts'?'qualities='+Math.floor(Math.log2(1+Math.max(0,(p.high??90)-(p.low??50))/(p.step??5))):fields.filter(key=>Object.hasOwn(p,key)).map(key=>{const v=p[key],bucket=typeof v==='number'&&key!=='mode'?v>0?Math.floor(Math.log2(v))+1:0:v;return key+'='+bucket;}).join('/');}
 function previewSizingKey(operation,p,backend,view){return'pixels/'+operation+'/'+previewCost(operation,p)+'/'+previewEqualizationFamily(p)+'/backend='+(backend??'auto')+(operation==='detail.gradient'?'/method='+(p.method??'sobel')+(!isGradientField(p)?'':'/field='+JSON.stringify([p.view,Math.floor(Math.log2(p.kernelSize??3)),Math.floor(Math.log2(p.sampleStep??1)),p.preSigma>0?Math.floor(Math.log2(p.preSize??9)):0,p.view==='coherence'?Math.floor(Math.log2(p.tensorSize??11)):0]))+'/recompression='+JSON.stringify([p.recompression?.codec??'none',p.recompression?.lossless??false]):'')+(operation==='detail.frequency'?'/view='+frequencyViewName(view):'');}
 const defaultFactory=async options=>(await import('./unified-engine/src/worker-client.js')).createWorkerEngine(options);
@@ -126,6 +137,7 @@ export function createParameterPreview({readSource,readReference,reserve,release
  if(typeof readSource!=='function'||typeof engineFactory!=='function'||!Number.isSafeInteger(side)||side<16||side>ADAPTIVE_PREVIEW_MAX_SIDE||!Number.isSafeInteger(memoryBudgetBytes)||memoryBudgetBytes<64*MiB||!Number.isSafeInteger(maximumSourceGrids)||maximumSourceGrids<1||maximumSourceGrids>4||typeof sourceRegions!=='boolean'||nativePreview!==undefined&&typeof nativePreview!=='function')fail('INVALID_INPUT','A bounded source reader and preview worker factory are required.');
  const adaptive=providedAdaptive===undefined?createAdaptivePreview():providedAdaptive,frequencyAdaptive=providedAdaptive===undefined?createFrequencyPreviewSizing():null;
  const maximumPixels=Math.min(ADAPTIVE_PREVIEW_MAX_PIXELS,Math.max(256,Math.floor((memoryBudgetBytes-48*MiB)/160))),workingBytes=memoryBudgetBytes+maximumPixels*(maximumSourceGrids*(sourceRegions?4:3)+12)+(sourceRegions?maximumSourceGrids*(4*MiB+65536):0)+(frequencyAdaptive?FREQUENCY_SIZING_BYTES:0);
+ let reclaimOwner;
  let engine,lease,source,sourceGroup,reference,active,controller,starting,preparing,preparationController,disposed=false,resetting=false,generation=0,serial=0,retiring,retirementRecord,disposal,idleOwnedBytes=0,frequencyInFlightChoice=null,frequencyReturnedSourceId=null,frequencyActiveSourceId=null,nativeMemoryLimit=null;
  const sourceGrids=new Map(),loadedScopedHeaps=new Set(),measuredPreviewFamilies=new Set();
  // Presence comes from the actual source owners, not an imported timing row.
@@ -165,13 +177,50 @@ export function createParameterPreview({readSource,readReference,reserve,release
   try{await acknowledgePreviewRetirement(expectedEngine.unload(record.id));}catch{return false;}
   if(engine===expectedEngine&&sourceGrids.get(key)===record){sourceGrids.delete(key);frequencyAdaptive?.retireSource(record.id);}return true;
  }
- const totals={workerReservationMilliseconds:0,workerFactoryMilliseconds:0,workerCapabilitiesMilliseconds:0,sourceReaderRoundTripMilliseconds:0,sourceValidationMilliseconds:0,pngEncodingMilliseconds:0,sourceLoadMilliseconds:0,sourceHashMilliseconds:0,previews:0,sourceReads:0,referenceReads:0,sourceLoads:0,referenceLoads:0,workerStarts:0,workerDisposals:0,computations:0,preparations:0,setupWorkerMilliseconds:0,maximumInputPixels:0,maximumOutputPixels:0,cancellations:0,supersededBeforeNative:0};
+ const totals={workerReservationMilliseconds:0,workerFactoryMilliseconds:0,workerCapabilitiesMilliseconds:0,sourceReaderRoundTripMilliseconds:0,sourceValidationMilliseconds:0,pngEncodingMilliseconds:0,sourceLoadMilliseconds:0,sourceHashMilliseconds:0,previews:0,sourceReads:0,referenceReads:0,sourceLoads:0,referenceLoads:0,workerStarts:0,workerReuses:0,workerReturns:0,workerDisposals:0,computations:0,preparations:0,setupWorkerMilliseconds:0,maximumInputPixels:0,maximumOutputPixels:0,cancellations:0,supersededBeforeNative:0};
  async function timedPreparation(key,work){const at=performance.now();try{return await work();}finally{totals[key]+=performance.now()-at;}}
  async function releaseLease(value){if(value===undefined||value===null)return;if(typeof release==='function')await acknowledgePreviewRetirement(release(value));else if(typeof value==='function')await acknowledgePreviewRetirement(value());else if(typeof value.release==='function')await acknowledgePreviewRetirement(value.release());else fail('INVALID_INPUT','Preview reservation has no release callback.');}
- async function retire({reclaimed=false}={}){if(reclaimed){generation++;controller?.abort();preparationController?.abort();if(retirementRecord)retirementRecord.reclaimed=true;}if(retiring)return retiring;const record=retirementRecord??{old:engine,held:lease,destroyed:false};record.reclaimed=reclaimed;retirementRecord=record;engine=lease=source=sourceGroup=reference=null;frequencyReturnedSourceId=frequencyActiveSourceId=null;sourceGrids.clear();frequencyAdaptive?.reset({preserveProgression:true});loadedScopedHeaps.clear();measuredPreviewFamilies.clear();idleOwnedBytes=0;retiring=(async()=>{if(!record.destroyed&&record.old){await acknowledgePreviewRetirement(record.old.dispose());totals.workerDisposals++;}record.destroyed=true;if(!record.reclaimed)await releaseLease(record.held);if(retirementRecord===record)retirementRecord=null;})().finally(()=>{retiring=null;});return retiring;}
+ async function retire({reclaimed=false}={}){
+  if(reclaimed){
+   generation++;controller?.abort();preparationController?.abort();
+   if(retirementRecord){
+    retirementRecord.reclaimed=retirementRecord.underPressure=true;
+    // The Original may be waiting for this very ACK while the ordinary
+    // release is queued behind its current operation. Only a confirmed
+    // worker return permits that ACK. Ordinary callers still join release.
+    if(retiring&&retirementRecord.destroyed)return;
+   }
+  }
+  if(retiring)return retiring;
+  const record=retirementRecord??{old:engine,held:lease,destroyed:false};
+  record.underPressure||=reclaimed;record.reclaimed=reclaimed;retirementRecord=record;
+  engine=lease=source=sourceGroup=reference=null;
+  frequencyReturnedSourceId=frequencyActiveSourceId=null;sourceGrids.clear();
+  frequencyAdaptive?.reset({preserveProgression:true});loadedScopedHeaps.clear();measuredPreviewFamilies.clear();idleOwnedBytes=0;
+  retiring=Promise.resolve().then(async()=>{
+   if(!record.destroyed&&record.old){
+    const reply=await acknowledgePreviewRetirement(record.old.dispose({reclaimed:record.underPressure}));
+    if(reply?.acknowledged===false)fail('PREVIEW_RELEASE_UNACKNOWLEDGED','Preview worker did not retire.');
+    if(reply?.parked)totals.workerReturns++;else totals.workerDisposals++;
+   }
+   record.destroyed=true;
+   if(!record.reclaimed)await releaseLease(record.held);
+   if(retirementRecord===record){retirementRecord=null;reclaimOwner=null;}
+  }).finally(()=>{retiring=null;});
+  return retiring;
+ }
  async function ensureWorker(signal,beforeCreate=()=>{}){if(retirementRecord)await retire();check(signal);if(engine&&!starting)return engine;if(starting){await starting;check(signal);return engine;}
   const begun=performance.now(),epoch=generation;
-  const task=(async()=>{lease=await timedPreparation('workerReservationMilliseconds',()=>reserve?.({bytes:workingBytes,label:'bounded-parameter-preview-worker'},{onReclaim:()=>retire({reclaimed:true})}));check(signal);beforeCreate();if(disposed||resetting||generation!==epoch)fail('CANCELLED','Preview preparation changed before Worker creation.');engine=await timedPreparation('workerFactoryMilliseconds',()=>engineFactory({computeProfile:'maximum',memoryBudgetBytes,provisionalDisplayOnly:true}));totals.workerStarts++;await timedPreparation('workerCapabilitiesMilliseconds',()=>engine.capabilities?.());check(signal);if(disposed||resetting||generation!==epoch)fail('CANCELLED','Preview preparation changed during Worker startup.');totals.setupWorkerMilliseconds+=performance.now()-begun;return engine;})();starting=task;
+  const owner=reclaimOwner={};
+  const onReclaim=async()=>{
+   if(reclaimOwner!==owner)fail('EXTERNAL_CACHE_OWNER_MISSING','The preview loan has already retired.');
+   return retire({reclaimed:true});
+  };
+  const task=(async()=>{
+   const held=await timedPreparation('workerReservationMilliseconds',()=>reserve?.({bytes:workingBytes,label:'bounded-parameter-preview-worker'},{onReclaim}));
+   if(reclaimOwner!==owner)fail('CANCELLED','Preview loan retired before worker creation.');
+   lease=held;
+   check(signal);beforeCreate();if(disposed||resetting||generation!==epoch)fail('CANCELLED','Preview preparation changed before Worker creation.');engine=await timedPreparation('workerFactoryMilliseconds',()=>engineFactory({computeProfile:'maximum',memoryBudgetBytes,provisionalDisplayOnly:true}));if(engine.reused===true)totals.workerReuses++;else totals.workerStarts++;await timedPreparation('workerCapabilitiesMilliseconds',()=>engine.capabilities?.());check(signal);if(disposed||resetting||generation!==epoch)fail('CANCELLED','Preview preparation changed during Worker startup.');totals.setupWorkerMilliseconds+=performance.now()-begun;return engine;})();starting=task;
   try{return await task;}finally{if(starting===task)starting=null;}
  }
  async function measuredPreparation(control,fn){try{control?.onComputeStart?.();}catch{}try{return await fn();}finally{try{control?.onComputeEnd?.();}catch{}}}
@@ -206,6 +255,15 @@ export function createParameterPreview({readSource,readReference,reserve,release
  }
  async function activate(signal){if(!engine||typeof updateReservation!=='function')return;const held=lease,answer=await updateReservation(held,{bytes:Math.max(workingBytes,idleOwnedBytes),idle:false});check(signal);if(answer?.reclaimed||held!==lease||!engine)fail('CANCELLED','Preview cache was reclaimed before activation.');}
  async function park(){if(!engine||!lease||typeof updateReservation!=='function')return;const old=engine,held=lease,memory=(await old.capabilities()).memory??{};if(engine!==old||lease!==held)return;const bytes=Math.max(32*MiB,memory.knownHeapCapacityBytes??0)+(memory.retainedBytes??0)+(memory.cacheBytes??0)+(memory.activeReservationBytes??0)+65536+(sourceRegions?[...sourceGrids.values()].reduce((n,r)=>n+(r.sourceRegionSamples?.membership.byteLength??0)+(r.sourceRegionSamples?.metadataBytes??0),0):0);idleOwnedBytes=bytes;const answer=await updateReservation(held,{bytes,idle:true});if(answer?.reclaimed&&engine===old)await retire({reclaimed:true});}
+ // The general 32 MiB minimum already covers some of a cold heap.
+ // Count only missing bytes. A parallel solve can leave the main heap cold.
+ function extraForPreview(operation,scopedHeap,ordinaryExtra,memory){
+  if(operation!=='detail.echo'||sourceRegions)
+   return Math.max(ordinaryExtra,scopedHeap&&!loadedScopedHeaps.has(scopedHeap[0])?scopedHeap[1]:0);
+  const known=memory?.knownHeapCapacityBytes??0;
+  const present=Math.min(known,memory?.echoHeapCapacityBytes??0);
+  return Math.max(0,SCOPED_HEAPS[operation][1]-present-Math.max(0,32*MiB-known));
+ }
  async function reclaimIdleWorkspace(request,signal,scratchBytes,extraBytes,memory){
   const old=engine;if(!old||typeof old.reserveExternalMemory!=='function'||typeof old.releaseExternalMemory!=='function')return memory;
   // Ask the existing Core budget to retire idle endpoints before discarding
@@ -233,7 +291,7 @@ export function createParameterPreview({readSource,readReference,reserve,release
    // frame can be padded; pay and bound that frame without halving an otherwise
    // admitted complete Source merely because its DFT adds a few edge columns.
    const outputSide=choice=>{const inputSide=choice?.side??side;if(!transform)return inputSide;const step=Math.max(1,Math.ceil(Math.max(logicalWidth,logicalHeight)/inputSide)),out=layout(Math.ceil(logicalWidth/step),Math.ceil(logicalHeight/step));return Math.min(side,Math.max(out.outputWidth,out.outputHeight));};
-   const choose=()=>{const choice=adaptive?.plan({key:sizingKey,width:logicalWidth,height:logicalHeight,sourceIdentity:nativePixels===ADAPTIVE_PREVIEW_MAX_PIXELS?identity:JSON.stringify([identity,{nativeAdmissionPixels:nativePixels}]),maxSide:side,minSide:16,maxPixels:nativePixels,feedback:request.adaptiveFeedback,continuity:request.previewControl?.continuity});if(choice){firstPlanClock??={startedAt:choice.token.startedAt,startedClock:choice.token.startedClock};return{...choice,...firstPlanClock,token:{...choice.token,...firstPlanClock}};}return choice;};
+   const choose=()=>{const choice=adaptive?.plan({key:sizingKey,initialPixelMs:request.initialPixelMs,width:logicalWidth,height:logicalHeight,sourceIdentity:nativePixels===ADAPTIVE_PREVIEW_MAX_PIXELS?identity:JSON.stringify([identity,{nativeAdmissionPixels:nativePixels}]),maxSide:side,minSide:16,maxPixels:nativePixels,feedback:request.adaptiveFeedback,continuity:request.previewControl?.continuity});if(choice){firstPlanClock??={startedAt:choice.token.startedAt,startedClock:choice.token.startedClock};return{...choice,...firstPlanClock,token:{...choice.token,...firstPlanClock}};}return choice;};
    const boundedStep=minimum=>{let low=Math.max(minimum,Math.ceil(Math.max(logicalWidth,logicalHeight)/maxSide)),high=Math.max(logicalWidth,logicalHeight);const fits=step=>{const w=Math.ceil(logicalWidth/step),h=Math.ceil(logicalHeight/step);if(!transform)return w*h<=nativePixels;const out=layout(w,h);return out.outputWidth<=maxSide&&out.outputHeight<=maxSide&&out.outputWidth*out.outputHeight<=nativePixels;};if(fits(low))return low;while(low<high){const middle=low+Math.floor((high-low)/2);if(fits(middle))high=middle;else low=middle+1;}return low;};
    plan=choose();maxSide=outputSide(plan);let step=boundedStep(1),replans=0,rejectedMilliseconds=0;
    for(;;){
@@ -261,16 +319,25 @@ export function createParameterPreview({readSource,readReference,reserve,release
   const control=operation==='detail.frequency'?request.previewControl:null,controlTiming=()=>control?{gestureEpoch:control.gestureEpoch,controlRequestId:control.controlRequestId,lastAdmittedInput:control.lastAdmittedInput,clock:control.clock,inputAt:control.inputAt,admittedInputAt:control.admittedInputAt,enqueuedAt:control.enqueuedAt,inputAgeAvailable:control.inputAgeAvailable,ageOrigin:control.ageOrigin,preQueueMs:control.preQueueMs,previewOrdinal:control.previewOrdinal,previewIntentionOrdinal:control.previewIntentionOrdinal,refreshPhase:control.refreshPhase,refinement:control.refinement===true,refinementOrdinal:control.refinementOrdinal??0,dispatchedAt:control.dispatchedAt,queueWaitMs:control.queueWaitMs,intentAgeMilliseconds:typeof control.ageMilliseconds==='function'?control.ageMilliseconds():0,queueAgeMilliseconds:typeof control.queueAgeMilliseconds==='function'?control.queueAgeMilliseconds():null}:null;
   const superseded=phase=>{check(signal);if(control?.yieldBeforeNative?.()!==true)return false;totals.supersededBeforeNative++;control.report?.({phase,...controlTiming(),sourceIdentity:request.sourceIdentity,...totals});return true;};
   if(control&&retirementRecord)await retire();if(operation==='detail.frequency'&&sourceGroup&&sourceGroup!==sourceKey(request.sourceIdentity,logicalWidth,logicalHeight,0))await retire();if(superseded('superseded-before-proxy-preparation'))return null;
-  await activate(signal);const [scratchBytes,ordinaryExtra]=ADMISSION[operation]??[192,32*MiB],scopedHeap=sourceRegions&&!(operation==='detail.gradient'&&isGradientField(request.params))?SCOPED_HEAPS[operation]:null,extraBytes=Math.max(ordinaryExtra,scopedHeap&&!loadedScopedHeaps.has(scopedHeap[0])?scopedHeap[1]:0);let capabilities=engine?.capabilities?await engine.capabilities():null,memory=capabilities?.memory;check(signal);
-  let room=memoryBudgetBytes-Math.max(32*MiB,memory?.knownHeapCapacityBytes??0)-extraBytes-(memory?.retainedBytes??0)-(memory?.activeReservationBytes??0)-2*MiB;
-  if(room<scratchBytes+6&&engine){memory=await reclaimIdleWorkspace(request,signal,scratchBytes,extraBytes,memory);if(superseded('superseded-after-idle-workspace-retirement'))return null;room=memoryBudgetBytes-Math.max(32*MiB,memory?.knownHeapCapacityBytes??0)-extraBytes-(memory?.retainedBytes??0)-(memory?.activeReservationBytes??0)-2*MiB;}
-  if(room<scratchBytes+6&&engine){await retire();memory=null;room=memoryBudgetBytes-32*MiB-extraBytes-2*MiB;}
+  await activate(signal);const [scratchBytes,ordinaryExtra]=ADMISSION[operation]??[192,32*MiB],scopedHeap=sourceRegions&&!(operation==='detail.gradient'&&isGradientField(request.params))?SCOPED_HEAPS[operation]:null;let capabilities=engine?.capabilities?await engine.capabilities():null,memory=capabilities?.memory;check(signal);
+  let extraBytes;
+  const roomForKernel=()=>{
+   extraBytes=extraForPreview(operation,scopedHeap,ordinaryExtra,memory);
+   return memoryBudgetBytes-Math.max(32*MiB,memory?.knownHeapCapacityBytes??0)-extraBytes-(memory?.retainedBytes??0)-(memory?.activeReservationBytes??0)-2*MiB;
+  };
+  let room=roomForKernel();
+  if(room<scratchBytes+6&&engine){
+   memory=await reclaimIdleWorkspace(request,signal,scratchBytes,extraBytes,memory);
+   if(superseded('superseded-after-idle-workspace-retirement'))return null;
+   room=roomForKernel();
+  }
+  if(room<scratchBytes+6&&engine){await retire();memory=null;room=roomForKernel();}
   if(room<scratchBytes+6)fail('MEMORY_LIMIT','No admitted parameter-preview kernel workspace.');
   let admittedPixels=Math.min(maximumPixels,Math.floor(room/(scratchBytes+6)));const requestedParams=structuredClone(request.params??{}),minimumSide=operation==='jpeg.ghosts'?Math.ceil(16*Math.max(logicalWidth,logicalHeight)/Math.min(logicalWidth,logicalHeight)):16;
   if(operation==='jpeg.ghosts'&&(Math.min(logicalWidth,logicalHeight)<16||minimumSide>side))fail('PREVIEW_UNAVAILABLE','A JPEG Ghost draft requires complete16px cells on its bounded sampled source.');
   const diagnosticSizingStarted=operation==='detail.frequency'?performance.now():null,frequencyView=operation==='detail.frequency'?frequencyViewName(request.view):null,paddedFrequency=['magnitude','phase'].includes(frequencyView);
   const sizing=operation==='detail.frequency'&&frequencyAdaptive?frequencyAdaptive:adaptive,sizingKey=previewSizingKey(operation,requestedParams,request.backend,request.view),frequencyEnvironment=operation==='detail.frequency'?JSON.stringify({profile:'maximum',backend:request.backend??'auto',maxWorkers:capabilities?.resourceProfile?.maxWorkers??null,memoryBudgetBytes,hardwareConcurrency:globalThis.navigator?.hardwareConcurrency??null}):null;
-  const makePlan=()=>sizing?sizing.plan({key:sizingKey,width:logicalWidth,height:logicalHeight,sourceIdentity:typeof request.sourceIdentity==='string'?request.sourceIdentity:JSON.stringify(request.sourceIdentity),maxSide:operation==='detail.frequency'?continuityPreviewSide({width:logicalWidth,height:logicalHeight,maxSide:side,maxPixels:admittedPixels,continuity:request.previewControl?.continuity}):side,minSide:minimumSide,maxPixels:admittedPixels,feedback:request.adaptiveFeedback,...(operation!=='detail.frequency'?{continuity:request.previewControl?.continuity}:{}),...(sizing===frequencyAdaptive?{intentAgeMilliseconds:controlTiming()?.intentAgeMilliseconds??0,gestureEpoch:control?.gestureEpoch,controlRequestId:control?.controlRequestId,liveGrids:ownedFrequencyGrids(request,frequencyView,admittedPixels,paddedFrequency,sizingKey,frequencyEnvironment),progressionRequested:control?.refinement===true,identity:sourceKey(request.sourceIdentity,logicalWidth,logicalHeight,0),environment:frequencyEnvironment}:{})}):null;let plan=makePlan(),frequencyLane=null;
+  const makePlan=()=>sizing?sizing.plan({key:sizingKey,initialPixelMs:request.initialPixelMs,width:logicalWidth,height:logicalHeight,sourceIdentity:typeof request.sourceIdentity==='string'?request.sourceIdentity:JSON.stringify(request.sourceIdentity),maxSide:operation==='detail.frequency'?continuityPreviewSide({width:logicalWidth,height:logicalHeight,maxSide:side,maxPixels:admittedPixels,continuity:request.previewControl?.continuity}):side,minSide:minimumSide,maxPixels:admittedPixels,feedback:request.adaptiveFeedback,...(operation!=='detail.frequency'?{continuity:request.previewControl?.continuity}:{}),...(sizing===frequencyAdaptive?{intentAgeMilliseconds:controlTiming()?.intentAgeMilliseconds??0,gestureEpoch:control?.gestureEpoch,controlRequestId:control?.controlRequestId,liveGrids:ownedFrequencyGrids(request,frequencyView,admittedPixels,paddedFrequency,sizingKey,frequencyEnvironment),progressionRequested:control?.refinement===true,identity:sourceKey(request.sourceIdentity,logicalWidth,logicalHeight,0),environment:frequencyEnvironment}:{})}):null;let plan=makePlan(),frequencyLane=null;
 
   if(sizing===frequencyAdaptive&&frequencyAdaptive){
    const expectedEngine=engine,expectedGroup=sourceKey(request.sourceIdentity,logicalWidth,logicalHeight,0),live=()=>ownedFrequencyGrids(request,frequencyView,admittedPixels,paddedFrequency,sizingKey,frequencyEnvironment);
@@ -355,9 +422,9 @@ export function createParameterPreview({readSource,readReference,reserve,release
    const task=(async()=>{current();await activate(own.signal);await ensureWorker(own.signal,current);current();let grid=null,reason=null;
     if(warmSource&&request&&parameterPreviewPreparation(request.operation,{sourceRegions})==='source'){
      const {operation,logicalWidth,logicalHeight}=request;if(!Number.isSafeInteger(logicalWidth)||!Number.isSafeInteger(logicalHeight)||logicalWidth<1||logicalHeight<1)fail('INVALID_INPUT','Native logical dimensions are required for source preparation.');
-     const [scratch,ordinaryExtra]=ADMISSION[operation]??[192,32*MiB],scopedHeap=sourceRegions&&!(operation==='detail.gradient'&&isGradientField(request.params))?SCOPED_HEAPS[operation]:null,extra=Math.max(ordinaryExtra,scopedHeap&&!loadedScopedHeaps.has(scopedHeap[0])?scopedHeap[1]:0),memory=(await engine.capabilities?.())?.memory,room=memoryBudgetBytes-Math.max(32*MiB,memory?.knownHeapCapacityBytes??0)-extra-(memory?.retainedBytes??0)-(memory?.activeReservationBytes??0)-2*MiB,p=request.params??{},key=previewSizingKey(operation,p,request.backend,request.view),minimumSide=operation==='jpeg.ghosts'?Math.ceil(16*Math.max(logicalWidth,logicalHeight)/Math.min(logicalWidth,logicalHeight)):16;
+     const [scratch,ordinaryExtra]=ADMISSION[operation]??[192,32*MiB],scopedHeap=sourceRegions&&!(operation==='detail.gradient'&&isGradientField(request.params))?SCOPED_HEAPS[operation]:null,memory=(await engine.capabilities?.())?.memory,extra=extraForPreview(operation,scopedHeap,ordinaryExtra,memory),room=memoryBudgetBytes-Math.max(32*MiB,memory?.knownHeapCapacityBytes??0)-extra-(memory?.retainedBytes??0)-(memory?.activeReservationBytes??0)-2*MiB,p=request.params??{},key=previewSizingKey(operation,p,request.backend,request.view),minimumSide=operation==='jpeg.ghosts'?Math.ceil(16*Math.max(logicalWidth,logicalHeight)/Math.min(logicalWidth,logicalHeight)):16;
      current();if(operation==='jpeg.ghosts'&&(Math.min(logicalWidth,logicalHeight)<16||minimumSide>side))reason='source-geometry';
-     else if(room>=scratch+6){const admittedPixels=Math.min(maximumPixels,Math.floor(room/(scratch+6))),plan=adaptive?adaptive.plan({key,width:logicalWidth,height:logicalHeight,sourceIdentity:typeof request.sourceIdentity==='string'?request.sourceIdentity:JSON.stringify(request.sourceIdentity),maxSide:side,minSide:minimumSide,maxPixels:admittedPixels,feedback:request.adaptiveFeedback}):null;
+     else if(room>=scratch+6){const admittedPixels=Math.min(maximumPixels,Math.floor(room/(scratch+6))),plan=adaptive?adaptive.plan({key,initialPixelMs:request.initialPixelMs,width:logicalWidth,height:logicalHeight,sourceIdentity:typeof request.sourceIdentity==='string'?request.sourceIdentity:JSON.stringify(request.sourceIdentity),maxSide:side,minSide:minimumSide,maxPixels:admittedPixels,feedback:request.adaptiveFeedback}):null;
       grid=await sourceFor(request,own.signal,plan?.side??Math.min(DEFAULT_SIDE,side));current();if(grid&&grid.width*grid.height>admittedPixels)fail('MEMORY_LIMIT','Prepared source exceeds admitted pixel count.');
      }else reason='budget';
     }else if(warmSource)reason='worker-only-operation';

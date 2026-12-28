@@ -29,25 +29,52 @@ export async function createTemporarySession({signal,maximumBytes=Infinity,id:re
   id,capability,
   snapshot:()=>({reservedBytes:reserved,peakReservedBytes:peak,estimatedAvailableBytes:Number.isFinite(estimatedAvailable)?estimatedAvailable:null,estimateIsAdmissionLimit:false,logicalLimitBytes:Number.isFinite(limit)?limit:null,openFiles:files.size,physicalFiles:[...files.values()].reduce((n,r)=>n+r.parts.filter(p=>!p.closed).length,0),maximumPhysicalFileBytes:FILE_BYTES}),
   async create(byteLength,{signal}={}){
-   alive();checkAbort(signal);requireValue(Number.isSafeInteger(byteLength)&&byteLength>=0,'Invalid temporary array length.');if(byteLength>limit-reserved)throw new EngineError('STORAGE_QUOTA','Planned temporary arrays exceed the explicit storage allowance.');
+   alive();checkAbort(signal);requireValue(Number.isSafeInteger(byteLength)&&byteLength>=0,'Invalid temporary array length.');if(byteLength>limit-reserved)throw new EngineError('STORAGE_QUOTA','Planned temporary arrays exceed the explicit storage allowance.',{details:{opfsAllocation:{byteLength,reason:'allowance',retired:true}}});
    reserved+=byteLength;peak=Math.max(peak,reserved);const name='array-'+(++serial);
-   const operation=(async()=>{const parts=[],record={id:name,parts,byteLength,closed:false,sealed:false};files.set(name,record);
+   const operation=(async()=>{let emptyAllocation=false;const parts=[],record={id:name,parts,byteLength,closed:false,sealed:false};files.set(name,record);
    try{
     for(let index=0;index<Math.max(1,Math.ceil(byteLength/FILE_BYTES));index++){
      alive();checkAbort(signal);const part={name:index?name+'-'+index:name,handle:null,closed:false};
      const file=await directory.getFileHandle(part.name,{create:true});parts.push(part);
      part.handle=await file.createSyncAccessHandle();alive();checkAbort(signal);
      const length=Math.min(FILE_BYTES,byteLength-index*FILE_BYTES);part.handle.truncate(length);
-     const actual=part.handle.getSize();if(actual!==length)throw new EngineError('STORAGE_IO','Temporary file size differs after allocation: requested '+length+', actual '+actual+', logical array '+byteLength+', reserved '+reserved+'.');
+     const actual=part.handle.getSize();if(actual!==length){emptyAllocation=actual===0&&length>0;throw new EngineError('STORAGE_IO','Temporary file size differs after allocation: requested '+length+', actual '+actual+', logical array '+byteLength+', reserved '+reserved+'.');}
     }
-     let opening;
+     let opening,invalid=false;
+     function usable(){
+      alive();if(record.closed||record.removing)throw new EngineError('DISPOSED','Temporary array closed.');
+      if(invalid)throw new EngineError('STORAGE_IO','Incomplete temporary array reduction.');
+     }
+     function shardLength(length,index){return Math.max(0,Math.min(FILE_BYTES,length-index*FILE_BYTES));}
+     function verifyWritable(expected){
+      usable();
+      if(record.sealed||opening)throw new EngineError('BUSY','Published temporary array cannot be reduced.');
+      try{
+       if(expected!==byteLength||parts.some((part,index)=>part.closed||part.handle.getSize()!==shardLength(byteLength,index)))throw new EngineError('STORAGE_IO','Unexpected temporary array size before reduction.');
+       return true;
+      }catch(error){throw storageError(error);}
+     }
+     // Exclusive owner only. Empty trailing shards stay tracked until disposal.
+     // A partial reduction invalidates the array but retains its entire debit.
+     function shrinkToPrefix(length){
+      requireValue(Number.isSafeInteger(length)&&length>=0&&length<byteLength,'Invalid temporary prefix.');
+      verifyWritable(byteLength);
+      try{
+       for(let i=0;i<parts.length;i++){
+        const handle=parts[i].handle,wanted=shardLength(length,i);
+        if(wanted!==shardLength(byteLength,i)){handle.truncate(wanted);handle.flush();}
+        if(handle.getSize()!==wanted)throw new EngineError('STORAGE_IO','Unexpected temporary array size after reduction.');
+       }
+      }catch(error){invalid=true;throw storageError(error);}
+      reserved-=byteLength-length;record.byteLength=byteLength=length;return length;
+     }
      async function seal(){
-      alive();if(record.closed)throw new EngineError('DISPOSED','Temporary array closed.');
+      usable();
       if(opening)return opening;if(record.sealed)return;
       opening=(async()=>{for(const part of parts){part.handle.flush();part.handle.close();part.closed=true;}for(const part of parts){const file=await directory.getFileHandle(part.name);part.file=file;try{part.handle=await file.createSyncAccessHandle({mode:'read-only'});}catch(error){if(!['TypeError','NotSupportedError'].includes(error.name))throw error;part.handle=await file.createSyncAccessHandle();}part.closed=false;}record.sealed=true;})().finally(()=>{opening=null;});return opening;
      }
     function transfer(bytes,offset,writing){
-     alive();if(record.closed)throw new EngineError('DISPOSED','Temporary array closed.');
+     usable();
      const original=bytes;bytes=byteRange(bytes);const total=rangeLength(bytes);requireValue(Number.isSafeInteger(offset)&&offset>=0&&offset<=byteLength-total,'Invalid temporary byte range.');
      try{let done=0;while(done<total){const at=offset+done,index=Math.floor(at/FILE_BYTES),within=at%FILE_BYTES,length=Math.min(total-done,FILE_BYTES-within),part=byteView(bytes,done,length),handle=parts[index].handle;
       const count=writing?handle.write(part,{at:within}):handle.read(part,{at:within});
@@ -55,11 +82,16 @@ export async function createTemporarySession({signal,maximumBytes=Infinity,id:re
       done+=count;
      }return writing?undefined:original;}catch(error){throw storageError(error);}
     }
-     return {byteLength,readInto:(target,offset)=>{if(opening){const bytes=byteRange(target);return opening.then(()=>{transfer(bytes,offset,false);return target;});}return transfer(target,offset,false);},write:(source,offset)=>{if(record.sealed||opening)throw new EngineError('BUSY','A published immutable temporary array cannot be modified.');return transfer(source,offset,true);},
+     return {get byteLength(){return byteLength;},verifyWritable,shrinkToPrefix,readInto:(target,offset)=>{if(opening){const bytes=byteRange(target);return opening.then(()=>{transfer(bytes,offset,false);return target;});}return transfer(target,offset,false);},write:(source,offset)=>{if(record.sealed||opening)throw new EngineError('BUSY','A published immutable temporary array cannot be modified.');return transfer(source,offset,true);},
      async exportReadOnly(){await seal();if(!parts.every(part=>part.handle.mode==='read-only'))return null;return {kind:'opfs-readonly',byteLength,fileBytes:FILE_BYTES,files:parts.map(part=>part.file),sessionId:id,arrayId:name};},
-     flush(){alive();if(record.closed)throw new EngineError('DISPOSED','Temporary array closed.');if(record.sealed)return;try{for(const part of parts)part.handle.flush();}catch(error){throw storageError(error);}},
+     flush(){usable();if(record.sealed)return;try{for(const part of parts)part.handle.flush();}catch(error){throw storageError(error);}},
      dispose:()=>remove(record)};
-   }catch(error){const primary=error===0||error===false?error:storageError(error);try{await remove(record);}catch(cleanup){if(primary&&typeof primary==='object')primary.details={...primary.details,temporaryArrayRetirementPending:true};}throw primary;}})();pending.add(operation);operation.then(()=>pending.delete(operation),()=>pending.delete(operation));return operation;
+   }catch(error){const primary=error===0||error===false?error:storageError(error);try{
+    await remove(record);
+    // A caller may reuse existing space only after the refused request has
+    // actually retired. Never infer a capacity failure from arbitrary I/O.
+    if(emptyAllocation||primary?.code==='STORAGE_QUOTA')primary.details={...primary.details,opfsAllocation:{byteLength,reason:emptyAllocation?'empty':'quota',retired:true}};
+   }catch(cleanup){if(primary&&typeof primary==='object')primary.details={...primary.details,temporaryArrayRetirementPending:true};}throw primary;}})();pending.add(operation);operation.then(()=>pending.delete(operation),()=>pending.delete(operation));return operation;
   },
   dispose(){if(disposing)return disposing;disposed=true;const task=(async()=>{await Promise.allSettled([...pending]);await Promise.allSettled([...files.values()].map(r=>r.removing).filter(Boolean));let failed=false,first;for(const r of files.values())if(!r.closed)try{close(r);}catch(e){if(!failed){failed=true;first=e;}}if(failed){if(first===0||first===false)throw first;throw storageError(first);}try{await parent.removeEntry(id,{recursive:true});}catch(error){if(error===0||error===false)throw error;throw storageError(error);}files.clear();reserved=0;})();disposing=task;void task.catch(()=>{if(disposing===task)disposing=null;});return task;}
  };

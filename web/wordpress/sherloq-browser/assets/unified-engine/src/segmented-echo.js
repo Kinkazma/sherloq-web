@@ -10,13 +10,15 @@ import {echoLayout,echoExecutionPlan} from './echo-layout.js';
 import {EchoWorkers} from './echo-workers.js';
 import {AdaptiveConcurrency,isWorkerResourceFailure} from './adaptive-concurrency.js';
 
-export async function segmentedEcho(image,p,{budget,signal,onProgress,rowsPerBlock,cacheKey,cacheFactory=acquireEchoDerivativeCache,maxWorkers=1,adaptive=new AdaptiveConcurrency(),sourceBinding=image.echoSourceBinding,isSourceCurrent,sourceSurface=image.surface,heldHeapBytes=0}={}){
+export async function segmentedEcho(image,p,{budget,signal,onProgress,interactiveEcho=false,rowsPerBlock,cacheKey,cacheFactory=acquireEchoDerivativeCache,maxWorkers=1,adaptive=new AdaptiveConcurrency(),sourceBinding=image.echoSourceBinding,isSourceCurrent,sourceSurface=image.surface,heldHeapBytes=0}={}){
  const d=image.surface.descriptor,w=d.width,h=d.height,n=w*h,r=p.radius,depth=d.format==='rgb16'?16:8,layout=echoLayout(depth,r),capturedId=d.id,capturedRevision=d.revision;
  const current=()=>{checkAbort(signal);if(depth===16&&(image.surface.descriptor.id!==capturedId||image.surface.descriptor.revision!==capturedRevision||sourceSurface.descriptor.id!==sourceBinding.nativeSurfaceId||sourceSurface.descriptor.revision!==sourceBinding.nativeRevision||!isSourceCurrent?.()))throw new EngineError('SOURCE_CHANGED','Echo native Source authority is no longer current.');};
  if(depth===16){const b=sourceBinding,o=sourceSurface?.descriptor;requireValue(b&&typeof b.imageId==='string'&&typeof b.sourceSurfaceId==='string'&&Number.isSafeInteger(b.sourceRevision)&&typeof b.nativeSurfaceId==='string'&&Number.isSafeInteger(b.nativeRevision)&&/^[a-f0-9]{64}$/.test(b.sourceSha256??'')&&typeof b.profileIdentity==='string'&&typeof isSourceCurrent==='function'&&o?.format==='rgb16'&&o.id===b.nativeSurfaceId&&o.revision===b.nativeRevision&&JSON.stringify([o.color,o.provenance])===b.profileIdentity,'Echo16 requires the exact captured Original binding and profile authority.');sourceBinding=structuredClone(b);}
  current();const ioBytes=image.session?.backend==='indexeddb'||!image.session&&image.ensureTemporarySession?2*1024**2:0;
  const planOptions={rowsPerBlock,maxWorkers,mainHeapBytes:echoHeapBytes(),heldHeapBytes,ioBytes,readWindowPlan:image.surface.readWindowPlan?.bind(image.surface),readWindowInto:typeof image.surface.readWindowInto==='function'};
- const initial=echoExecutionPlan(d,p,planOptions),targetRows=initial.targetRows,heapRows=initial.heapRows,minimumRows=initial.minimumRows,maximum=initial.maximumWorkers;
+ const initial=echoExecutionPlan(d,p,planOptions),targetRows=initial.targetRows,heapRows=initial.heapRows,minimumRows=initial.minimumRows;
+ // Do not start a team for a single preview band and a short tail.
+ const maximum=interactiveEcho&&h<2*targetRows?1:initial.maximumWorkers;
  const execution=(count,availableBytes=Number.MAX_SAFE_INTEGER)=>echoExecutionPlan(d,p,{...planOptions,mainHeapBytes:echoHeapBytes(),count,availableBytes});
  const key=w+'/'+h+'/'+r+(depth===16?'/16':''),plan=adaptive.select(key,maximum,budget,c=>execution(c).minimum.additionalWorkingBytes),started=performance.now();
  // The legacy8 cache key is byte-identical. Native16 keys bind raw kind and the

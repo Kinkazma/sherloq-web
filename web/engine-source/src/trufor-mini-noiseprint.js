@@ -1,3 +1,4 @@
+import {resolveNativeGpuBackend} from './gpu-native-boundary.js';
 import {requireValue,checkAbort} from './errors.js';
 export function miniNppRuntimeCapacityPlan({width,height,manifest,windowBytes,workspaceBytes,maximumInputElements,windowWorkers,jobCount,budget,gpuRoute}){
  const MiB=1024**2,quantum=16*MiB,round=n=>Math.ceil(n/quantum)*quantum;
@@ -54,7 +55,8 @@ export async function truforMiniNoiseprint(surface,target,{budget,pool,signal,on
  // NPP windows are independent convolutions. Avoid oversubscribing the GPU
  // with more than four simultaneous window runtimes while leaving the shared
  // pool, broker, total budget and explicit CPU thread policy unchanged.
- const gpuRoute=backend==='webgpu'||backend==='auto'&&!pool.cpuOnly&&Boolean(globalThis.navigator?.gpu),windowWorkers=gpuRoute?Math.min(4,pool.profile.maxWorkers):pool.profile.maxWorkers;
+ backend=await resolveNativeGpuBackend(backend,signal);
+ const gpuRoute=backend==='webgpu'||backend==='auto'&&!pool.cpuOnly&&!pool.cpuGraphs?.has('noiseprint-plus'),windowWorkers=gpuRoute?Math.min(4,pool.profile.maxWorkers):pool.profile.maxWorkers;
  const available=Math.max(0,budget.limit-budget.total()),perWorker=Math.max(32*1024**2,Math.min(128*1024**2,Math.floor(available/Math.max(1,windowWorkers)/3))),step=Math.max(32,Math.floor(Math.sqrt(perWorker/800))-34),jobs=[],executions=[];
  let maximumInputElements=0;
  for(let y=0;y<height;y+=step)for(let x=0;x<width;x+=step){

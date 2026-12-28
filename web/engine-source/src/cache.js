@@ -2,6 +2,19 @@ import {EngineError,checkAbort,requireValue} from './errors.js';
 import {ResourceRegistry} from './resource-registry.js';
 import {createReservationTransaction} from './reservation-transaction.js';
 export class Budget {
+ // Scope generated LRU keys to the actual cache shared by all its clients,
+ // including clients imported from independently packaged module URLs.
+ #namespace=0;
+ // An optional idle program is cheaper to recompile than to displace an
+ // active session or deny a page loan. Only one such entry may be parked.
+ #idleKey=null;
+ parkIdle(key,entry){
+  if(this.#idleKey!==null||this.recovering||entry.byteLength+this.total()>this.limit||this.cache.has(key))return false;
+  if(!this.put(key,entry))return false;
+  this.#idleKey=key;return true;
+ }
+ discardIdle(){if(this.#idleKey!==null)this.remove(this.#idleKey);}
+ cacheNamespace(label){return label+'-'+(++this.#namespace)+'\0';}
  constructor(limit) {this.limit=limit;this._retained=0;this._active=0;this._recoveries=0;this.cacheBytes=0;this.peak=0;this.cache=new Map();this.dependencies=new Map();this.reclaimers=new Set();this.asyncReclaimers=new Set();this.reclaimerOptions=new WeakMap();this.lastAllocationReclaim=null;this.resourceProducers=new Set();this.resourceWaiters=new Map();this.unscopedResourceWaiters=new Map();this.resourceListeners=new Set();this.resourceAdmissionListeners=new Set();this.backingReleased=new Map();this.backingReusable=new Map();this.resourceCommits=new Map();this.resourceNotificationPending=false;this.reclaimableRevision=0;this.resources=new ResourceRegistry(this);this.reclaimPending=Promise.resolve();this.listeners=new Set();this.notificationPending=false;}
  // A caller holds this token from an actual allocation refusal through reclaim
  // and useful retry/commit, releasing it in finally on success or cancellation.
@@ -9,6 +22,7 @@ export class Budget {
  // reads, reclamation, useful allocations and the policy limit are unchanged.
  get recovering(){return this._recoveries>0;}
  beginRecovery(options){
+  this.discardIdle();
   const pressure=this.resources.beginPressure(options);this._recoveries++;this.changed();let released=false,listener;
   const release=()=>{if(released)return;released=true;if(listener)this.resourceListeners.delete(listener);pressure();this._recoveries--;this.changed();};
   Object.defineProperty(release,'released',{get:()=>released});
@@ -32,11 +46,12 @@ export class Budget {
  subscribe(listener){this.listeners.add(listener);return()=>this.listeners.delete(listener);}
  // Existing reservations remain owned and valid even above a new admission
  // target. Only future growth is deferred; releases wake admission immediately.
- setLimit(bytes){requireValue(Number.isSafeInteger(bytes)&&bytes>0,'Invalid live memory budget.');if(bytes===this.limit)return;this.limit=bytes;this.reclaimableRevision++;this.changed();this.resourceChanged();}
+ setLimit(bytes){requireValue(Number.isSafeInteger(bytes)&&bytes>0,'Invalid live memory budget.');if(bytes===this.limit)return;if(bytes<this.limit)this.discardIdle();this.limit=bytes;this.reclaimableRevision++;this.changed();this.resourceChanged();}
  changed(){if(this.notificationPending||!this.listeners.size)return;this.notificationPending=true;queueMicrotask(()=>{this.notificationPending=false;for(const listener of this.listeners)listener();});}
  total(){return this.retained+this.active+this.cacheBytes;}
  beginReservationScope(){return createReservationTransaction(this);}
  room(bytes,{onReclaim}={}) {
+  if(this.#idleKey!==null&&this.total()+bytes>this.limit)this.discardIdle();
   if(this.total()+bytes>this.limit)for(const reclaim of this.reclaimers){const before=this.total();reclaim(bytes);onReclaim?.({owner:this.reclaimerOptions.get(reclaim)?.owner??null,label:this.reclaimerOptions.get(reclaim)?.label??reclaim.name??null,kind:this.reclaimerOptions.get(reclaim)?.allocationKind??null,retiredBytes:0,accountedBytes:Math.max(0,before-this.total())});if(this.total()+bytes<=this.limit)break;}
   while(this.total()+bytes>this.limit&&this.cache.size) this.remove(this.cache.keys().next().value);
   if(this.total()+bytes>this.limit) throw new EngineError('MEMORY_LIMIT','Image or task exceeds the memory budget.',{details:{requestedBytes:bytes,availableBytes:Math.max(0,this.limit-this.total()),shortfallBytes:this.total()+bytes-this.limit,budgetBytes:this.limit}});
@@ -180,9 +195,10 @@ export class Budget {
    // The cache already owns and finances the entry if notification throws.
    this.changed();return true;
   }});
+  if(this.#idleKey===key)this.#idleKey=null;
   this.cache.delete(key);this.dependencies.delete(key);this.cacheBytes-=bytes;this._active+=bytes;return loan;
  }
- take(key){const v=this.cache.get(key);if(v){this.cacheBytes-=v.byteLength;this.cache.delete(key);this.dependencies.delete(key);this.changed();}return v;}
+ take(key){const v=this.cache.get(key);if(v){if(this.#idleKey===key)this.#idleKey=null;this.cacheBytes-=v.byteLength;this.cache.delete(key);this.dependencies.delete(key);this.changed();}return v;}
  remove(key){const v=this.take(key);v?.onEvict?.();}
  get(key){const v=this.cache.get(key);if(v){this.cache.delete(key);this.cache.set(key,v);}return v;}
  put(key,value,dependencies=[]){if(this.cache.get(key)===value){this.get(key);return true;}let accepted=false;try{this.remove(key);if(value.byteLength+this.retained+this.active>this.limit)return false;this.room(value.byteLength);this.cache.set(key,value);if(dependencies.length)this.dependencies.set(key,dependencies.slice());this.cacheBytes+=value.byteLength;this.peak=Math.max(this.peak,this.total());accepted=true;return true;}finally{if(!accepted)value.onEvict?.();}}

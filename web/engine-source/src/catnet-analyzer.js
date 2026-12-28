@@ -1,8 +1,9 @@
+import {retireM2Inputs} from './m2-runtime-retirement.js';
 import {catnetMapGeometry} from './catnet-map-geometry.js';
 import {createCatnetSegmentedAnalyzer,renderCatnetSegmented} from './catnet-segmented-analyzer.js';
 import {Budget} from './cache.js';import {resolveComputeProfile} from './profiles.js';
 import {NeuralGraphPool} from './neural-graph-pool.js';import {CatnetPreparation} from './catnet-preparation.js';
-import {EngineError,requireValue,checkAbort} from './errors.js';import {renderResearch} from './research-render.js';import {catnetNpz} from './npz.js';
+import {EngineError,requireValue,checkAbort} from './errors.js';import {renderResearch,sampleCatnetWindow} from './research-render.js';import {catnetNpz} from './npz.js';
 const hash=async data=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(x=>x.toString(16).padStart(2,'0')).join('');
 export function catnetCropOrient(padded,metadata){
  const {h,w,ph,pw,o,width,height}=catnetMapGeometry(metadata);
@@ -15,11 +16,11 @@ export function catnetCropOrient(padded,metadata){
  }
  return {width,height,data:out};
 }
-export function createCatnetAnalyzer({assets={},segments,runtimes,jpegFactory,budget,computeProfile='aggressive',resourceHints}={}){
+export function createCatnetAnalyzer({assets={},segments,runtimes,jpegFactory,budget,computeProfile='aggressive',resourceHints}={},routerPool){
   runtimes=structuredClone(runtimes);assets=structuredClone(assets);const configuration=JSON.stringify([assets,runtimes]);
  assets=Object.fromEntries(Object.entries(assets).map(([key,asset])=>[key,{...asset,preferredLayout:'NCHW'}]));
  const profile=resolveComputeProfile(computeProfile,resourceHints);budget??=new Budget(profile.memoryBudgetBytes);
- segments=segments?structuredClone(segments):null;const segmented=segments?createCatnetSegmentedAnalyzer({manifest:segments,runtimes,jpegFactory,budget,profile}):null;
+ segments=segments?structuredClone(segments):null;const segmented=segments?createCatnetSegmentedAnalyzer({manifest:segments,runtimes,jpegFactory,budget,profile},routerPool):null;
  const pool=new NeuralGraphPool(budget,profile,{assets,runtimes}),preparation=new CatnetPreparation(budget,jpegFactory),keys=new Set();let active,disposed=false;
  return {
   async analyze(image,{sourceBytes,memoryBounded}={},options={}){
@@ -54,9 +55,12 @@ export function createCatnetAnalyzer({assets={},segments,runtimes,jpegFactory,bu
     return {...result,metrics:{...result.execution,cache:{result:cached},memory:budget.snapshot(),preflightExecutions:0},release};
    }catch(e){release?.();throw e;}finally{cacheLease?.();output?.release();prepared?.release();companion?.release();inputLease?.();active=null;options.signal?.removeEventListener('abort',abort);}
   },
+  sampleWindow(image,result,mode,tile,options){return sampleCatnetWindow(image,result,mode,tile,{...options,budget});},
   renderWindow(image,result,mode,rect,options={}){requireValue(result.data.segmented,'Segmented result required.');return renderCatnetSegmented(image,result,mode,rect,{...options,budget});},
   render(image,result,mode=0,options={}){if(result.data.segmented)return renderCatnetSegmented(image,result,mode,null,{...options,budget});return renderResearch(image,result.data,mode,{...options,budget});},
   exportNpz(result){const bound=result.data.map.byteLength+result.data.native_map.byteLength+65536,release=budget.reserve(bound);try{return {...catnetNpz(result,bound),release};}catch(e){release();throw e;}},
+  releaseResultCache(){return segmented?.releaseResultCache();},
+  async retireResultsForReuse(){for(const k of keys)budget.remove(k);keys.clear();retireM2Inputs(pool);await segmented?.retireResultsForReuse();},
   async clearCache(){for(const k of keys)budget.remove(k);keys.clear();pool.clear();await segmented?.clearCache();},
   async dispose(){if(disposed)return;disposed=true;if(active?.abort)active.abort();await segmented?.dispose();await this.clearCache();pool.dispose();preparation.dispose();},
   memory(){return budget.snapshot();}

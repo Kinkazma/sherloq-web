@@ -33,27 +33,37 @@ async function prepare(payload){
   &&(admission.encodedInputMode!=='seekable'||typeof FileReaderSync==='function'),'The admitted encoded-input mode is unavailable; no unfinanced full-Blob fallback is allowed.');
  const verifier=await createSourcePrefixVerifier(sourceIntegrity,{expectedSha256:payload.sourceSha256});
 
+ let wasmBinary;
  if(admission.encodedInputMode==='seekable'){
   const reader=new FileReaderSync(),capacity=sourceIntegrity.chunkBytes;
   inputBudget=new Budget(Math.min(capacity,payload.blob.size)*2);
   input=createCachedEncodedSource({byteLength:payload.blob.size,budget:inputBudget,cacheBytes:capacity,
    readChunk:(offset,length)=>{const buffer=reader.readAsArrayBuffer(payload.blob.slice(offset,offset+length)),bytes=new Uint8Array(buffer);
     verifier.verifyRangeSync(offset,bytes,(at,n)=>new Uint8Array(reader.readAsArrayBuffer(payload.blob.slice(at,at+n))));return buffer;}});
+  checkAbort(signal());
+  try{wasmBinary=await readVerifiedMediaResource(pinnedResource.wasmResourceId,{signal:controller.signal});}
+  catch(error){checkAbort(signal());throw error;}
  }else{
-  // This explicitly admitted owned-array mode retains one encoded copy.
-  const bytes=new Uint8Array(await payload.blob.arrayBuffer());
-  verifier.verifyRangeSync(0,bytes,()=>{throw new Error('A complete owned array needs no second read.');});input=encodedBytesSource(bytes);
+  // Both independent reads are already funded. A failed source read
+  // aborts the resource fetch without masking the original failure.
+  checkAbort(signal());
+  const stop=new AbortController(),resourceSignal=AbortSignal.any([controller.signal,stop.signal]);
+  const openInput=async()=>{
+   const bytes=new Uint8Array(await payload.blob.arrayBuffer());
+   verifier.verifyRangeSync(0,bytes,()=>{throw new Error('A complete owned array needs no second read.');});
+   input=encodedBytesSource(bytes);
+  };
+  const [opened,wasm]=await Promise.allSettled([
+   openInput().catch(error=>{stop.abort();throw error;}),
+   readVerifiedMediaResource(pinnedResource.wasmResourceId,{signal:resourceSignal}),
+  ]);
+  if(opened.status==='rejected')throw opened.reason;
+  checkAbort(signal());
+  if(wasm.status==='rejected')throw wasm.reason;
+  wasmBinary=wasm.value;
  }
  checkAbort(signal());
- let wasmBinary;
- try {
-   wasmBinary = await readVerifiedMediaResource(pinnedResource.wasmResourceId, {signal: controller.signal});
- } catch (error) {
-   checkAbort(signal());
-   throw error;
- }
- checkAbort(signal());
- const module = await import(pinnedResource.moduleURL);
+ const module=await import(pinnedResource.moduleURL);
  checkAbort(signal());
  const moduleFactory=module.default;
  constructorStarted=true;decoder=await createNativeMagickDecoder({moduleFactory,wasmBinary,maximumMemoryBytes:admission.maximumMemoryBytes,

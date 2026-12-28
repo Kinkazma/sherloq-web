@@ -8,7 +8,7 @@ self.onmessage=async({data})=>{
  if(data.cancel){controller?.abort();for(const item of pending.values())item.reject(Object.assign(Error('Cancelled'),{code:'CANCELLED'}));pending.clear();return;}
  controller=new AbortController();const budget=new Budget(data.memoryBudgetBytes),exports=createRasterExports(budget,{onTemporarySession:session=>postMessage({temporarySession:session})});
  try{const surface={descriptor:{id:'presentation',revision:1,width:data.width,height:data.height,format:'rgb8',storage:'temporary'},async readWindow(rect){const release=budget.reserve(rect.width*rect.height*3);try{const {bytes}=await ask('pixels',rect);return{pixels:{width:rect.width,height:rect.height,format:'rgb8',data:bytes},release};}catch(error){release();throw error;}}};
-  const descriptor=await exports.create(surface,{...data.options,storage:'temporary'},{signal:controller.signal,onProgress:progress=>postMessage({progress})});
+  const descriptor=await exports.create(surface,{...data.options,storage:data.groupMemory&&['png','webp','avif','heic','tiff'].includes(data.options.format)?'auto':'temporary'},{signal:controller.signal,onProgress:progress=>postMessage({progress})});
   await ask('start',descriptor);
   for(let offset=0;offset<descriptor.byteLength;offset+=1024**2){const page=await exports.read({exportId:descriptor.id,revision:descriptor.revision,offset,length:Math.min(1024**2,descriptor.byteLength-offset)},{signal:controller.signal});await ask('chunk',page.bytes);}
   await exports.release(descriptor.id);await exports.clear();postMessage({done:true,descriptor});

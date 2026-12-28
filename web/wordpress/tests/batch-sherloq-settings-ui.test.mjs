@@ -53,34 +53,64 @@ test('batch choices preserve each option type, including native size and nullabl
 });
 
 test('legacy SHERLOQ batch preferences migrate without changing other operations or explicit settings',()=>{
- const params=normalizeBatchSherloqParams(legacy.params);assert.deepEqual(params,{computationMode:'fast',maxSide:512,revelation:76,micro:12,precision:'1e-2'});
- assert.equal(normalizeBatchSherloqParams({maxSide:NaN}).maxSide,512);assert.equal(normalizeBatchSherloqParams({maxSide:null}).maxSide,512);
- assert.equal(normalizeBatchSherloqParams({maxSide:'native',computationMode:'precision'}).maxSide,'native');
+ const params=normalizeBatchSherloqParams(legacy.params);assert.deepEqual(params,{computationMode:'mini',maxSide:'native',revelation:76,micro:12,precision:'1e-2'});
+ assert.equal(legacy.params.precision,'reference');
+ for(const [computationMode,expected] of [['mini','native'],['precision',512],['fast',1024]]){
+  for(const maxSide of [NaN,null,undefined])assert.equal(normalizeBatchSherloqParams({computationMode,maxSide}).maxSide,expected);
+  const saved={...legacy,operation,params:{computationMode,maxSide:'native',revelation:0,micro:2.375,precision:'1e-2'}};
+  assert.deepEqual(normalizeBatchSherloqRecipe(saved),saved);
+ }
+ assert.equal(normalizeBatchSherloqParams({maxSide:512,computationMode:'fast'}).maxSide,512);
  assert.throws(()=>normalizeBatchSherloqParams({maxSide:333}),{code:'INVALID_INPUT'});assert.throws(()=>normalizeBatchSherloqParams({computationMode:'wrong'}),{code:'INVALID_INPUT'});
  const other={operation:'ela.classic',params:{quality:85},backend:'webgpu'};assert.equal(normalizeBatchSherloqRecipe(other),other);
 });
 
-test('SHERLOQ controls migrate old preferences and retain the precision backend when Fast hides it',async()=>{
+test('SHERLOQ migrates old preferences and retains the backend and each mode’s own output size',async()=>{
  const f=await fixture();try{
-  assert.equal(f.parameter('computationMode').value,'fast');assert.equal(f.parameter('maxSide').value,'512');
+  assert.equal(f.parameter('computationMode').value,'mini');assert.equal(f.parameter('maxSide').value,'native');
   assert.equal(f.parameter('revelation').value,'76');assert.equal(f.parameter('micro').value,'12');
   const backendRow=()=>f.card().querySelector('[data-batch-sherloq-backend]'),backend=()=>backendRow().querySelector('select');
-  assert.equal(backendRow().hidden,true);assert.equal(backend().disabled,true);assert.equal(backend().value,'cpu');
-  f.parameter('computationMode').value='precision';f.parameter('computationMode').onchange();
+  const change=(key,value)=>{const input=f.parameter(key);input.value=String(value);input.onchange();};
+  const mode=(name,size)=>{
+   change('computationMode',name);
+   assert.equal(f.recipe.params.computationMode,name);assert.equal(f.recipe.params.maxSide,size);
+   assert.equal(f.parameter('maxSide').value,String(size));
+   assert.equal(backendRow().hidden,name==='fast');assert.equal(backend().disabled,name==='fast');
+  };
   assert.equal(backendRow().hidden,false);assert.equal(backend().disabled,false);assert.equal(backend().value,'cpu');
-  backend().value='webgpu';backend().onchange();f.parameter('computationMode').value='fast';f.parameter('computationMode').onchange();
-  assert.equal(backendRow().hidden,true);assert.equal(f.recipe.backend,'webgpu');
-  f.parameter('maxSide').value='native';f.parameter('maxSide').onchange();assert.equal(f.recipe.params.maxSide,'native');
-  f.parameter('maxSide').value='1024';f.parameter('maxSide').onchange();assert.equal(f.recipe.params.maxSide,1024);
+  change('maxSide',2048);mode('precision',512);assert.equal(backend().value,'cpu');
+  backend().value='webgpu';backend().onchange();change('maxSide','native');
+  mode('fast',1024);assert.equal(f.recipe.backend,'webgpu');change('maxSide',256);
+  mode('mini',2048);assert.equal(backend().value,'webgpu');
+  mode('precision','native');assert.equal(backend().value,'webgpu');
+  mode('fast',256);change('maxSide','native');assert.equal(f.recipe.params.maxSide,'native');
+  change('maxSide',1024);assert.equal(f.recipe.params.maxSide,1024);
   assert.equal(f.recipe.params.precision,'1e-2');assert.equal(f.recipe.params.revelation,76);assert.equal(f.recipe.params.micro,12);
   await f.confirm();await f.ui.run();assert.equal(f.runs.length,1);assert.equal(f.runs[0].recipes[0].params.maxSide,1024);
+  assert.equal(f.runs[0].recipes[0].params.computationMode,'fast');
  }finally{await f.dispose();}
+});
+
+test('batch execution receives saved modes, exact sizes, zeros and fractional adjustments',async()=>{
+ for(const [computationMode,maxSide] of [['mini',512],['fast','native'],['precision',1024]]){
+  const params={computationMode,maxSide,revelation:0,micro:14.625,precision:'1e-2'};
+  const f=await fixture({settings:saved([{...legacy,params}])});try{
+   assert.equal(f.parameter('computationMode').value,computationMode);
+   assert.equal(f.parameter('maxSide').value,String(maxSide));
+   await f.confirm();await f.ui.run();
+   assert.equal(f.runs.length,1);assert.equal(f.runs[0].recipes.length,1);
+   assert.deepEqual(f.runs[0].recipes[0].params,params);
+   assert.equal(f.runs[0].recipes[0].backend,'cpu');
+  }finally{await f.dispose();}
+ }
 });
 
 test('SHERLOQ labels follow the batch language without exposing French and English together',async()=>{
  for(const language of ['fr','en']){const f=await fixture({language});try{
   assert.equal(f.parameter('computationMode').closest('label').querySelector('span').textContent,language==='fr'?'Mode de calcul':'Computation mode');
-  assert.deepEqual([...f.parameter('computationMode').options].map(option=>option.textContent),language==='fr'?['Rapide','Précision']:['Fast','Precision']);
+  const options=[...f.parameter('computationMode').options];
+  assert.deepEqual(options.map(option=>option.value),['precision','fast','mini']);
+  assert.deepEqual(options.map(option=>option.textContent),language==='fr'?['Précision','Rapide','Mini']:['Precision','Fast','Mini']);
   assert.equal([...f.parameter('maxSide').options].find(option=>option.value==='native').textContent,language==='fr'?'Taille réelle':'Native size');
   f.parameter('maxSide').value='native';f.parameter('maxSide').onchange();await f.confirm();await f.ui.run();assert.equal(f.runs[0].recipes[0].params.maxSide,'native');
  }finally{await f.dispose();}}

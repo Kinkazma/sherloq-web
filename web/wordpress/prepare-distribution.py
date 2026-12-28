@@ -23,6 +23,9 @@ _spec.loader.exec_module(_delivery)
 _offline_spec = importlib.util.spec_from_file_location('offline_shell', Path(__file__).with_name('offline-shell.py'))
 _offline = importlib.util.module_from_spec(_offline_spec)
 _offline_spec.loader.exec_module(_offline)
+_online_spec = importlib.util.spec_from_file_location('online_shell', Path(__file__).with_name('online-shell.py'))
+_online = importlib.util.module_from_spec(_online_spec)
+_online_spec.loader.exec_module(_online)
 _feature_spec = importlib.util.spec_from_file_location('feature_catalog_builder', Path(__file__).parent/'scripts/generate-feature-catalog.py')
 _features = importlib.util.module_from_spec(_feature_spec)
 _feature_spec.loader.exec_module(_features)
@@ -226,7 +229,7 @@ def pack(output, source_revision=None, local_only=None, resource_policy=None):
     # Source and executable metadata keep their distinct reviewed identities.
     put(output / 'public/web/wordpress/runtime-source-lock.json', source_lock_bytes)
     put(output / 'public/web/wordpress/runtime-lock.json', delivered_lock_bytes)
-    for name in ['build.py', 'runtime-delivery.py', 'runtime-snapshot.py', 'runtime-extensions.py', 'runtime-rita.py', 'runtime-interactive.py', 'runtime-workspace.py', 'runtime-review.py', 'runtime-cumulative.py', 'offline-shell.py', 'prepare-distribution.py', 'restore-dependencies.py', 'DISTRIBUTION.md', 'package.json', 'package-lock.json']:
+    for name in ['build.py', 'runtime-delivery.py', 'runtime-snapshot.py', 'runtime-extensions.py', 'runtime-rita.py', 'runtime-interactive.py', 'runtime-workspace.py', 'runtime-review.py', 'runtime-cumulative.py', 'offline-shell.py', 'online-shell.py', 'prepare-distribution.py', 'restore-dependencies.py', 'DISTRIBUTION.md', 'package.json', 'package-lock.json']:
         put(output / 'public/web/wordpress' / name, source_bytes(ROOT / name))
     extensions_receipt = ROOT / 'runtime-patches/browser-extensions-20261015.json'
     if extensions_receipt.is_file():
@@ -339,6 +342,9 @@ def finalize(output, origin, *, offline=False, local_test=False, private_overlay
         return entry if name==worker and entry.is_file() else sources/'assets'/name
     worker = '\n'.join(re.sub(r'^import .*;\n', '', worker_source(name, 'dependency-sw.js').read_text(), flags=re.M).replace('export ', '')
                        for name in ['dependency-core.js', 'extension-resource-client.js', 'extension-resource-relay.js', 'dependency-store.js', 'dependency-tar.js', 'offline-kit-core.js', 'bootstrap-metadata.js', 'dependency-manifest.js', 'dependency-client-routing.js', 'dependency-sw.js'])
+    ui_identity = None
+    if not offline:
+        worker, ui_identity = _online.bind(plugin / 'assets', worker, version)
     put(plugin / 'assets/dependency-sw.js', worker.encode())
     offline_worker = '\n'.join(re.sub(r'^import .*;\n', '', worker_source(name, 'offline-browser-sw.js').read_text(), flags=re.M).replace('export ', '') for name in ['dependency-core.js', 'extension-resource-client.js', 'extension-resource-relay.js', 'dependency-store.js', 'dependency-tar.js', 'offline-kit-core.js', 'feature-catalog.js', 'local-update-store.js', 'offline-browser-store.js', 'offline-browser-sw.js'])
     put(plugin / 'assets/offline-browser-sw.js', offline_worker.encode())
@@ -350,7 +356,10 @@ def finalize(output, origin, *, offline=False, local_test=False, private_overlay
         if previous.stem != digest(previous.read_bytes()):
             raise ValueError('Compatibility manifest identity mismatch: ' + previous.name)
         put(plugin / ('assets/dependency-manifest-' + previous.name), previous.read_bytes())
-    put(plugin / 'assets/dependency-config.json', encode({'schema': 'sherloq.dependency-config/1', 'enabled': True, 'workerType': 'classic', 'workerVersion': version+'-'+hashlib.sha256(worker.encode()).hexdigest()[:16], 'manifest': identity}))
+    config = {'schema': 'sherloq.dependency-config/1', 'enabled': True, 'workerType': 'classic', 'workerVersion': version+'-'+hashlib.sha256(worker.encode()).hexdigest()[:16], 'manifest': identity}
+    if ui_identity:
+        config['uiIdentity'] = ui_identity
+    put(plugin / 'assets/dependency-config.json', encode(config))
     # The local helper serves this reserved name as the deployed manifest.
     # Bind the shell to those same bytes rather than the source-only template.
     put(plugin / 'assets/__manifest.json', encode(manifest))
@@ -372,6 +381,8 @@ def finalize(output, origin, *, offline=False, local_test=False, private_overlay
         app.write_text(app.read_text().replace('</body>', '<script type="module" src="private-report.js?v=' + version + '"></script></body>'))
     if (ROOT / 'runtime-patches/current-snapshot.json').is_file() or 'trufor-product/integration.json' in manifest['files']:
         check_finalized(plugin, manifest['remoteBase'])
+    if ui_identity:
+        _online.verify(plugin / 'assets', ui_identity, config['workerVersion'])
     names = sorted(p for p in plugin.rglob('*') if p.is_file())
     size = sum(p.stat().st_size for p in names)
     archive = output / 'private' / ('sherloq-browser-' + version + ('-offline' if offline else '-github') + '.zip')

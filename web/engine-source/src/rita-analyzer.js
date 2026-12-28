@@ -1,3 +1,6 @@
+import {linkResultStores} from './result-residency.js';
+import {retireM2Inputs} from './m2-runtime-retirement.js';
+import {resolveNativeGpuBackend} from './gpu-native-boundary.js';
 import {Budget} from './cache.js';
 import {resolveComputeProfile} from './profiles.js';
 import {NeuralGraphPool} from './neural-graph-pool.js';
@@ -15,7 +18,7 @@ async function retireRitaOwners(actions){
  const failures=[];for(const action of actions)try{await action();}catch(error){failures.push(error);}
  if(failures.length){const first=failures[0];if(failures.length>1&&first&&typeof first==='object'&&Object.isExtensible(first))first.details={...first.details,additionalCleanupErrors:failures.slice(1).map(error=>serializeEngineError(error))};throw first;}
 }
-const readonly=t=>Object.freeze({channels:t.channels,width:t.width,height:t.height,length:t.length,byteLength:t.byteLength,elementType:'Float32Array',get storage(){return t.storage;},readInto:t.readInto.bind(t),readBytes:t.readBytes.bind(t)});
+const readonly=t=>linkResultStores(Object.freeze({channels:t.channels,width:t.width,height:t.height,length:t.length,byteLength:t.byteLength,elementType:'Float32Array',get storage(){return t.storage;},readInto:t.readInto.bind(t),readBytes:t.readBytes.bind(t)}),t);
 /** Equal-logit ties preserve PyTorch argmax's lowest class index. The visual
  * score is a pairwise margin, not a calibrated probability of manipulation. */
 export function ritaDisplayScore(logits,excludedClass,predictedClass){
@@ -39,13 +42,20 @@ export function createRitaAnalyzer({segments,runtimes,budget,computeProfile='agg
    if(disposed)throw new EngineError('DISPOSED','RITA analyzer disposed.');if(active)throw new EngineError('BUSY','RITA analysis already running.');requireValue(image.surface&&Object.keys(params).every(k=>k==='threshold')&&(params.threshold===undefined||Number.isFinite(params.threshold)&&params.threshold>=0&&params.threshold<=1),'RITA requires an original source surface; threshold is a visual setting.');
    const d=image.surface.descriptor,immutable=options.immutableSource===true&&image.segmented&&/^[a-f0-9]{64}$/.test(image.sha256),identity=immutable?['original-blob',image.sha256,d.width,d.height,d.format??null]:[image.sha256,d.id,d.revision,d.width,d.height],key=JSON.stringify([...identity,options.backend??'auto',manifest.checkpointSha256]),controller=new AbortController(),abort=()=>controller.abort();let finish;const done=new Promise(resolve=>finish=resolve);active={abort,done};options.signal?.addEventListener('abort',abort,{once:true});if(options.signal?.aborted)abort();const signal=controller.signal;
    let session,sessionPending,committed=false,retainedStep,sessionCachePlan,primaryError;const tensors=new Set(),steps=new Set(),invariantFeatures=new Map();
-   const getTemporarySession=async()=>{if(session)return session;if(!sessionPending)sessionPending=createTemporarySession({budget,signal}).then(s=>session=s);return sessionPending;};
+   const getTemporarySession=async({signal:caller=signal}={})=>{
+    if(session)return session;
+    if(!sessionPending)sessionPending=createTemporarySession({budget,signal:caller}).then(value=>session=value,error=>{sessionPending=null;throw error;});
+    return sessionPending;
+   };
    const make=async(c,h,w)=>{const storage=c*h*w*4>Math.min(budget.limit/12,Math.max(0,budget.limit-budget.total())/4)?'temporary':'memory',t=await createNeuralTensor(c,h,w,{budget,signal,storage,getTemporarySession,owner:'rita',label:'rita-scientific-plane',cooperation:'bounded'});tensors.add(t);return t;};
    const drop=async t=>{if(tensors.delete(t))await t.dispose();};
    const dropStep=async step=>{if(steps.delete(step)){await retireRitaOwners([()=>step.network.release(),()=>drop(step.classes)]);}};
    try{
-    checkAbort(signal);if(cached?.key===key)return acquire(cached,true,image);await retireCachedResult();sessionCachePlan=ritaSessionCachePlan(manifest,{width:d.width,height:d.height,budgetBytes:budget.limit,backend:options.backend??'auto',cpuOnly:pool.cpuOnly});pool.modelCacheBytes=sessionCachePlan.modelCacheBytes;const source=ritaSourceTensors(image,{budget}),{paddedWidth:pw,paddedHeight:ph,width,height}=source,n=pw*ph,records=[];let previous,chosen,firstColumnEosStep;
-    const hints={manifest,pool,budget,getTemporarySession,signal,invariantFeatures,backend:options.backend??'auto',onProgress:options.onProgress};
+    checkAbort(signal);if(cached?.key===key)return acquire(cached,true,image);await retireCachedResult();
+    const backend=await resolveNativeGpuBackend(options.backend??'auto',signal);
+    if(backend!=='cpu')pool.beginGpuAnalysis?.();
+    sessionCachePlan=ritaSessionCachePlan(manifest,{width:d.width,height:d.height,budgetBytes:budget.limit,backend,cpuOnly:pool.cpuOnly});pool.modelCacheBytes=sessionCachePlan.modelCacheBytes;const source=ritaSourceTensors(image,{budget}),{paddedWidth:pw,paddedHeight:ph,width,height}=source,n=pw*ph,records=[];let previous,chosen,firstColumnEosStep;
+    const hints={manifest,pool,budget,getTemporarySession,signal,invariantFeatures,backend,onProgress:options.onProgress};
     for(let iteration=0;iteration<10;iteration++){
      checkAbort(signal);const result=await network(source.rgb,previous?.classes??ritaInitialMask(pw,ph,{budget}),iteration,hints),step={network:result,classes:null,index:iteration};steps.add(step);step.classes=await make(1,ph,pw);const eosCounts=new Uint32Array(pw),counts=[0,0,0,0],blockRows=Math.max(1,Math.floor(4*MiB/(pw*4*4)));
      for(let top=0;top<ph;top+=blockRows){await controlCheckpoint(signal);const rows=Math.min(blockRows,ph-top),part=await result.logits.readRows(top,rows,{signal}),release=budget.reserve(rows*pw*4);
@@ -75,11 +85,13 @@ export function createRitaAnalyzer({segments,runtimes,budget,computeProfile='agg
     const actions=committed?[]:[...[...steps].map(step=>()=>dropStep(step)),...[...tensors].map(t=>()=>drop(t)),...(retainedStep?[()=>retainedStep.network.release(),()=>retainedStep.classes.dispose()]:[])];
     actions.push(...[...new Set(invariantFeatures.values())].map(feature=>()=>feature.dispose()),()=>invariantFeatures.clear());if(!committed)actions.push(()=>session?.dispose());
     try{await retireRitaOwners(actions);}catch(cleanup){if(!primaryError)throw cleanup;if(primaryError&&typeof primaryError==='object'&&Object.isExtensible(primaryError))primaryError.details={...primaryError.details,cleanup:serializeEngineError(cleanup)};}
-    finally{active=null;options.signal?.removeEventListener('abort',abort);finish();}
+    finally{if(Array.isArray(pool.slots))retireM2Inputs(pool);active=null;options.signal?.removeEventListener('abort',abort);finish();}
    }
   },
   render(image,result,view,options={}){return renderRitaWindow(image,result,view,undefined,{...options,budget});},
   renderWindow(image,result,view,rect,options={}){return renderRitaWindow(image,result,view,rect,{...options,budget});},
+  releaseResultCache:retireCachedResult,
+  async retireResultsForReuse(){await retireCachedResult();retireM2Inputs(pool);},
   clearCache,
   async dispose(){if(disposed)return;disposed=true;active?.abort();await retireRitaOwners([()=>active?.done,clearCache,()=>pool.dispose()]);},
   memory(){return budget.snapshot();}

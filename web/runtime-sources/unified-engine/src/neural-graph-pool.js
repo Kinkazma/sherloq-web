@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {nativeGpuAdmission,resolveNativeGpuBackend,invalidateNativeGpuAdmission,noteNativeGpuExecution} from './gpu-native-boundary.js';
 // Shared by the generated neural pool and the small admission tests.
 function mobileMicro(pool){
  const form=pool.profile?.workingSet?.form;
@@ -111,7 +112,7 @@ async function retireMicro(pool,provider,name,stage,reason,bytes){
 
 function noteGpuRefusal(pool,name,error){
  // A failed graph is not evidence that the whole pool lost its device.
- const local=error.code!=='GPU_UNAVAILABLE'&&
+ const local=!['GPU_UNAVAILABLE','GPU_DEVICE_LOST'].includes(error.code)&&
    !error.details?.deviceLost&&!error.details?.deviceDestroyed;
  if(local)(pool.cpuGraphs??=new Set()).add(name);
  else pool.cpuOnly=true;
@@ -220,19 +221,21 @@ function registerGraphReclaimers(pool){
  };
 }
 
+const idleReloadMs=slot=>Number.isFinite(slot.initializationMs)?Math.max(1,slot.initializationMs):1;
+const idleOrder=(a,b)=>a.cost/a.bytes-b.cost/b.bytes||a.slot.lastUsed-b.slot.lastUsed;
+
 function createIdlePlan(budget){
  const pools=new Set();
- const cost=slot=>Math.max(1,slot.initializationMs??0)/slot.bytes;
  function reclaim(bytes){
   if(budget.total()+bytes<=budget.limit)return;
   const candidates=[];
   for(const pool of pools){
    if(pool.disposed)continue;
    for(const slot of pool.slots){
-    if(!slot.busy&&!slot.retiring&&slot.bytes>0)candidates.push({pool,slot});
+    if(!slot.busy&&!slot.retiring&&slot.bytes>0)candidates.push({pool,slot,bytes:slot.bytes,cost:idleReloadMs(slot)});
    }
   }
-  candidates.sort((a,b)=>cost(a.slot)-cost(b.slot)||a.slot.lastUsed-b.slot.lastUsed);
+  candidates.sort(idleOrder);
   for(const {pool,slot} of candidates){
    if(budget.total()+bytes<=budget.limit)break;
    if(!slot.busy&&!slot.retiring&&!pool.disposed)pool.drop(slot);
@@ -273,12 +276,90 @@ import {getExecutionScheduler} from './execution-scheduler.js';
 import {neuralGraphTransformAllowance} from './neural-scoped-model.js';
 const MiB=1024**2;
 const executionContexts=new WeakMap();
+export function idleNeuralThreadBytes(budget){
+ let bytes=0;
+ for(const pool of executionContexts.get(budget)?.pools??[])for(const slot of pool.slots){
+  if(slot.busy||slot.retiring||slot.reusableBytes||Object.keys(slot.reusableInputs??{}).length)return null;
+  for(const lease of slot.threadLeases??[]){
+   if(!Number.isSafeInteger(lease.bytes))return null;
+   bytes+=lease.bytes;
+  }
+ }
+ return bytes;
+}
+// A host with live results may retire an idle neural executor. Published
+// outputs and independent read/export leases belong to their callers.
+// Never count those bytes, unconfirmed retirements, or an active request.
+function idleSlotBytes(pool,slot){
+ if(pool.disposed||pool.retryableAlikedRetirement||slot.busy||slot.retiring||
+    slot.operation||slot.executionController||slot.protocol||slot.retirementState||
+    !Number.isSafeInteger(slot.bytes)||slot.bytes<=0)return 0;
+ let bytes=slot.bytes;
+ for(const lease of slot.threadLeases??[]){
+  if(!Number.isSafeInteger(lease.bytes)||lease.bytes<0)return 0;
+  bytes+=lease.bytes;
+ }
+ return Number.isSafeInteger(bytes)?bytes:0;
+}
+function idleCandidates(budget){
+ const list=[];
+ for(const pool of executionContexts.get(budget)?.pools??[])for(const slot of pool.slots){
+  const bytes=idleSlotBytes(pool,slot);
+  if(bytes)list.push({pool,slot,worker:slot.worker,last:slot.lastUsed,bytes,cost:idleReloadMs(slot)});
+ }
+ return list;
+}
+export async function coolIdleNeuralGraphs(budget,{cacheTargetBytes=0,signal,protectedGrant=false}={}){
+ const report={cacheReleasedBytes:0,idleGraphBytes:0,idleGraphCostMs:0};
+ if(protectedGrant||budget.recovering)return report;
+ let candidates=idleCandidates(budget);
+ if(cacheTargetBytes>0){
+  for(const {pool,slot,worker,last,bytes} of candidates.sort(idleOrder)){
+   checkAbort(signal);
+   if(report.cacheReleasedBytes>=cacheTargetBytes||budget.recovering)break;
+   if(!pool.slots.includes(slot)||slot.worker!==worker||slot.lastUsed!==last||
+      idleSlotBytes(pool,slot)!==bytes)continue;
+   const before=budget.total();
+   try{
+    await pool.dropGracefully(slot);
+    if(!pool.slots.includes(slot))report.cacheReleasedBytes+=Math.max(0,Math.min(bytes,before-budget.total()));
+   }catch(error){
+    // Leave the entire unconfirmed reservation with its original owner.
+    (report.cacheFailures??=[]).push(error?.code??'NEURAL_RETIREMENT_UNCONFIRMED');
+   }
+  }
+  checkAbort(signal);
+  candidates=idleCandidates(budget);
+ }
+ for(const item of candidates){report.idleGraphBytes+=item.bytes;report.idleGraphCostMs+=item.cost;}
+ return report;
+}
 export function neuralUsefulExecutionSnapshot(budget){return{observed:true,...(executionContexts.get(budget)?.usefulCompleted??{wasm:0,webgpu:0,unknown:0})};}
 const dataBytes=inputs=>Object.values(inputs).reduce((n,t)=>n+t.data.byteLength,0);
 function atomicAdmission(error,retryBytes){
   if(error?.code==='MEMORY_LIMIT')error.details={...error.details,admission:{...error.details?.admission,retryBytes,scope:'neural-job-and-resident-growth'}};
   return error;
 }
+// Never retain a completed request (its feeds, callbacks or operation)
+ // through the error listener of an idle worker. Guard both ownership and
+ // handler identity so a late callback cannot retire a reassigned worker.
+function observeGraphError(slot,protocol,describe){
+ const worker=slot.worker;
+ const handler=event=>{
+  if(slot.worker===worker&&slot.protocol===protocol&&worker.onerror===handler)protocol.fail(describe(event));
+ };
+ worker.onerror=handler;
+ return ()=>{if(worker.onerror===handler)worker.onerror=null;};
+}
+function observeIdleGraph(pool,slot){
+ const worker=slot.worker;
+ const handler=()=>{
+  if(slot.worker!==worker||worker.onerror!==handler||slot.busy||slot.protocol)return;
+  worker.onerror=null;pool.drop(slot);
+ };
+ worker.onerror=handler;
+}
+
 /** Real useful jobs only. Sessions are lazy and reclaimable. The caller owns
  * source/input allocations; returned arrays have a lease until release().
  * workspaceBytes is a graph-specific live activation bound, not a benchmark.
@@ -320,6 +401,13 @@ export class NeuralGraphPool {
   }
   async clearGracefully(options){const retired=await Promise.allSettled([...this.slots].map(slot=>this.dropGracefully(slot,options))),failures=retired.filter(value=>value.status==='rejected').map(value=>value.reason);if(failures.length)throw failures[0];forgetGpuRefusals(this);}
   disposeGracefully(options){if(this.gracefulDisposal)return this.gracefulDisposal;this.disposed=true;const task=(async()=>{let acknowledged=false;try{await this.clearGracefully(options);acknowledged=true;}finally{if(acknowledged||!this.retryableAlikedRetirement){this.unreclaim();this.wake();this.contexts.pools.delete(this);}}})();this.gracefulDisposal=task;if(this.retryableAlikedRetirement)void task.catch(()=>{if(this.gracefulDisposal===task)this.gracefulDisposal=null;});return task;}
+  // A fresh analysis may retry a failed device. Do not retry between its
+  // tiles, or forget an operator-specific failure after a different probe.
+  beginGpuAnalysis(){
+    if(this.lastGpuRefusal?.scope==='pool'&&this.cpuOnly&&!this.slots.some(s=>s.busy)&&nativeGpuAdmission().adapter===true){
+      this.cpuOnly=false;this.lastGpuRefusal=undefined;
+    }
+  }
   clear(){for(const s of [...this.slots])this.drop(s);forgetGpuRefusals(this);}
   preparePagedSift(){
     // L’extraction paginée peut reprendre le crédit de ces workers inactifs
@@ -343,6 +431,9 @@ export class NeuralGraphPool {
   dispose(){this.disposed=true;this.clear();this.unreclaim();this.wake();this.contexts.pools.delete(this);}
   async wait(signal,operation,refusal){
     checkAbort(signal);const busy=this.allSlots().filter(s=>s.slot.busy&&s.slot.operation!==operation);
+    // A worker with a refused terminal receipt can no longer wake a waiter.
+    const refused=busy.find(s=>!s.pool.retryableAlikedRetirement&&s.slot.retirementState==='unconfirmed');
+    if(refused)throw refused.slot.retirementError;
     operation?.setState('queued',{resource:'memory',dependencies:busy.map(s=>s.slot.operation??('owner:'+s.pool.resourceOwner))});
     const cycle=this.budget.resources?.dependencyCycleError(operation,'memory');if(cycle)throw cycle;
     // Shared contexts may be held by a different neural family. Wait only for
@@ -373,7 +464,13 @@ export class NeuralGraphPool {
       requireValue(queryBatch&&this.resourceOwner==='rita'&&queryBatch.input==='x'&&queryBatch.output==='result'&&Array.isArray(counts)&&counts.length>=2&&counts.length<=16&&counts.every(n=>Number.isSafeInteger(n)&&n>0)&&x?.data instanceof Float32Array&&x.dims.length===4&&x.dims[0]===1&&x.dims[2]===1&&counts.reduce((n,c)=>n+c,0)===x.dims[3]&&outputBytes===x.data.byteLength,'Invalid exact RITA query batch.');
       batchScratchBytes=Math.max(...counts)*x.dims[1]*4*2;
     }
-    const provider=cpuRequired||backend==='cpu'||this.cpuOnly||(backend==='auto'&&this.cpuGraphs?.has(name))||!globalThis.navigator?.gpu?'wasm':'webgpu';
+    const cpu=cpuRequired||backend==='cpu'||this.cpuOnly||(backend==='auto'&&this.cpuGraphs?.has(name));
+    let gpuState=cpu?null:nativeGpuAdmission();
+    if(!cpu&&gpuState.adapter!==true){
+      await resolveNativeGpuBackend(backend,signal);
+      gpuState=nativeGpuAdmission();
+    }
+    const provider=cpu||gpuState.adapter!==true?'wasm':'webgpu';
     if(backend==='webgpu'&&provider!=='webgpu'&&!cpuRequired)throw new EngineError('GPU_UNAVAILABLE','WebGPU unavailable.');
     if(cpuWorkspaceBytes!==undefined){requireValue(Number.isSafeInteger(cpuWorkspaceBytes)&&cpuWorkspaceBytes>=0,'Invalid CPU workspace bound.');if(provider==='wasm')workspaceBytes=cpuWorkspaceBytes;}
     const runtime=this.runtimes[provider];requireValue(runtime?.factoryUrl&&runtime?.wasmUrl&&(runtime?.ortUrl||['cfa','noiseprint-plus'].includes(runtime?.executor)),'Bounded neural runtime required.');
@@ -402,6 +499,11 @@ export class NeuralGraphPool {
     const modelCacheBytes=(!this.microSessionPlan||microSlot)?allowance:0;
     // Un slot de microscopie est réutilisable par ses couches, jamais par un
     // graphe d'une autre famille. Un worker sans suivi GPU reste sans cache.
+    // The native CPU executors allocate all activation scratch inside
+    // the already funded Wasm heap. A larger crop in the same heap tier
+    // still receives its own admission for input and output buffers.
+    const nativeWasm=provider==='wasm'&&(runtime.executor==='cfa'||runtime.executor==='noiseprint-plus')&&
+      _memoryScale===1&&!modelCacheBytes&&!reusableBytes&&!microSlot;
     const compatibleSlot=s=>!this.microSessionPlan||(s.modelCacheBytes??0)===modelCacheBytes;
     // Un tas existant peut encore financer la forme suivante. Réserver les
     // 19 graphes, y compris ceux jamais chargés, et tout le nouvel espace de
@@ -441,7 +543,7 @@ export class NeuralGraphPool {
       checkAbort(signal);if(this.disposed)throw new EngineError('DISPOSED','Neural pool disposed.');
       if(modelCacheBytes&&modelCacheBytes>microAllowance(this,provider))throw new EngineError('MEMORY_LIMIT','An opportunistic neural cache was retired after memory pressure.');
       if(!(this.microSessionPlan||this.alternationBytes?this.modelCacheBytes:modelCacheBytes))for(const idle of [...this.slots].filter(s=>!s.busy&&(s.modelCacheBytes??0)>0))this.drop(idle);
-      slot=this.slots.find(s=>!s.busy&&compatibleSlot(s)&&s.name===name&&s.provider===provider&&!(microSlot&&mobileMicro(this)&&retainedMicroGpu(s))&&fitsHeap(s)&&(s.modelCacheBytes??0)>=modelCacheBytes&&s.workspaceCap>=workspaceBytes&&(s.reusableBytes??0)>=reusableBytes);
+      slot=this.slots.find(s=>!s.busy&&compatibleSlot(s)&&s.name===name&&s.provider===provider&&!(microSlot&&mobileMicro(this)&&retainedMicroGpu(s))&&fitsHeap(s)&&(s.modelCacheBytes??0)>=modelCacheBytes&&(s.workspaceCap>=workspaceBytes||nativeWasm&&s.cap===memoryMaximumBytes&&!s.retiring&&!s.modelCacheBytes&&!s.reusableBytes&&!s.gpuBacking)&&(s.reusableBytes??0)>=reusableBytes);
       if(slot){slot.busy=true;slot.backing?.setReclaimable(false);slot.gpuBacking?.setReclaimable(false);reusedBytes=Object.entries(reusableInputs).reduce((n,[key,id])=>n+(slot.reusableInputs?.[key]===id?inputs[key].data.byteLength:0),0);try{if(modelCacheBytes&&!cacheFits(this,jobBytes-reusedBytes))throw new EngineError('MEMORY_LIMIT','Mobile session cache headroom.');releaseJob=this.budget.reserve(jobBytes-reusedBytes);
         if(slot.idleWorkspaceBytes){
           this.budget.retain(slot.idleWorkspaceBytes);
@@ -520,7 +622,7 @@ export class NeuralGraphPool {
       throw error;
     }
     slot.operation=operation;const abort=()=>this.drop(slot);signal?.addEventListener('abort',abort,{once:true});
-    let complete=false,executionLease,protocol,microRequest,threadReconfigured=false,peakCpuGranted=0,peakGpuGranted=0;
+    let complete=false,executionLease,protocol,detachError,microRequest,threadReconfigured=false,peakCpuGranted=0,peakGpuGranted=0;
     try{
       checkAbort(signal);
       operation?.setState('io');const started=performance.now();
@@ -528,7 +630,7 @@ export class NeuralGraphPool {
       const workerFailure=event=>new EngineError('WORKER_FAILED',event?.message||'Neural worker failed.',{cause:event?.error,details:{model:name,provider,workerReused,modelReconfigured,memoryMaximumBytes:slot.cap,pool:this.snapshot(),workerURL:new URL('./neural-graph-worker.js',import.meta.url).href,workerEvent:{type:event?.type,filename:event?.filename,line:event?.lineno,column:event?.colno}}});
       const observeStartup=()=>{
         protocol=installWorkerMessageProtocol(slot.worker,()=>{throw workerMessageFailure('neural/'+name,'message','response-before-job');},{label:'neural/'+name,onFailure:error=>{slot.startupError=error;executionController.abort();}});
-        slot.protocol=protocol;slot.worker.onerror=event=>protocol.fail(workerFailure(event));
+        slot.protocol=protocol;detachError=observeGraphError(slot,protocol,workerFailure);
       };
       // A script import may fail while CPU admission is queued. Observe it
       // before that first await, otherwise the event is lost and run hangs.
@@ -537,7 +639,7 @@ export class NeuralGraphPool {
         executionLease=await this.scheduler.acquire({cpu:cpuMaximum,minCpu:1,domains:{wasm:slot.cap,'array-buffer':jobBytes-reusedBytes},bytesForCpu:count=>Math.max(0,count-1-(slot.threadLeases?.length??0))*2*MiB,signal:executionController.signal,operation,resourceOwner:this.resourceOwner,label:'neural/'+name});
         checkAbort(signal);
         if(slot.threads!==undefined&&slot.threads!==executionLease.cpu){
-          protocol.dispose();
+          protocol.dispose();detachError?.();
           slot.worker.terminate();const retired=slot.backing?.();if(retired)this.budget.notifyBackingRelease?.('wasm',retired);slot.backing=this.budget.registerBacking?.('wasm',slot.cap,{owner:this.resourceOwner,label:'neural/'+name,state:'reserved'});slot.worker=this.factory(new URL('./neural-graph-worker.js',import.meta.url));this.workerStarts++;slot.reusableInputs={};threadReconfigured=true;
           observeStartup();
           // Inputs kept resident in the retired worker must be sent again.
@@ -595,7 +697,7 @@ export class NeuralGraphPool {
           if(!Number.isFinite(data.heapBytes)||!data.result||typeof data.result!=='object'||Array.isArray(data.result)||Object.values(data.result).some(t=>!t||!ArrayBuffer.isView(t.data)||!Array.isArray(t.dims)))throw workerMessageFailure('neural/'+name,'message','invalid-result-response');
           resolve(data);
         },{label:'neural/'+name,onFailure:error=>this.drop(slot,error)});
-        slot.protocol=protocol;slot.worker.onerror=event=>protocol.fail(workerFailure(event));
+        slot.protocol=protocol;detachError=observeGraphError(slot,protocol,workerFailure);
         // Keep caller-owned inputs available for another graph or a CPU retry.
         try{
           if(this.microGraphs){
@@ -643,9 +745,15 @@ export class NeuralGraphPool {
        if(mobileMicro(this))this.microGraphs?.recordBuffers?.(result.gpuMemory,false,null,slot.microObserver??={});
       }
       if(restored&&slot.modelCacheBytes)this.microGraphs?.readmitted?.(provider);
+      if(provider==='webgpu')noteNativeGpuExecution(gpuState.generation,result.gpuExecution);
       microRequest?.returned(result);this.microGraphs?.recordModel(name,result);return {...result,release:releaseOutput,metrics:{logicalExecutions:queryBatch?.counts.length??1,milliseconds:performance.now()-started,preflightExecutions:0,memoryMaximumBytes:slot.cap,wasmHeapBytes:result.heapBytes,provider,actualGpuWork:result.gpuExecution?.actualGpuWork===true,gpuExecution:result.gpuExecution,workers:1,threads:slot.threads??1,threadReconfigured,workerReused,modelReconfigured,pool:this.snapshot(),runtime:result.runtimeLifecycle,modelCacheHit:result.runtimeLifecycle?.sessionCache?.currentHit===true,sessionCacheBytes:slot.modelCacheBytes??0,gpuMemory:result.gpuMemory,...(this.resourceOwner==='rita'&&provider==='webgpu'&&result.gpuDeviceLimits?{gpuDeviceLimits:result.gpuDeviceLimits,minimumObservedGpuDeviceLimits:{...this.gpuDeviceLimits}}:{}),cpuGranted:peakCpuGranted,gpuGranted:peakGpuGranted,reusedInputBytes:reusedBytes,copiedOutputBytes:result.copiedOutputBytes??0}};
     }catch(error){
       microRequest?.close();error=slot.startupError??error;
+      if(provider==='webgpu'&&(error?.code==='GPU_UNAVAILABLE'||error?.code==='GPU_DEVICE_LOST'||
+         error?.details?.deviceLost||error?.details?.deviceDestroyed)){
+        invalidateNativeGpuAdmission(gpuState.generation);
+        this.gpuDeviceLimits=null;
+      }
       executionLease?.release();executionLease=null;operation?.setState('recovery');this.drop(slot,error);checkAbort(signal);
       if(modelCacheBytes&&['MEMORY_LIMIT','MEMORY_ALLOCATION','GPU_OUT_OF_MEMORY'].includes(error.code)){await retireMicro(this,provider,name,'worker',error.code);releaseJob?.();releaseJob=null;return this.run(name,inputs,{signal,onProgress,workspaceBytes,outputBytes,backend,cpuRequired,_memoryScale,reusableInputs,gpuWasmWorkspaceBytes,cpuWorkspaceBytes,resourceOperation,queryBatch,subdivideGpu});}
       if(error.code==='MEMORY_ALLOCATION'&&resourceAllocationKind(error)==='wasm'&&error.details?.executionPhase==='initialization'&&_initializationRecovery===0){
@@ -664,7 +772,7 @@ export class NeuralGraphPool {
         const retried=await this.run(name,inputs,{signal,onProgress,workspaceBytes,outputBytes,backend,cpuRequired,_memoryScale:2,reusableInputs,gpuWasmWorkspaceBytes,cpuWorkspaceBytes,resourceOperation,queryBatch,subdivideGpu});
         retried.metrics.retry={reason:'Larger admitted heap after allocation failure during useful inference',fromBytes:memoryMaximumBytes};return retried;
       }
-      if(provider==='webgpu'&&backend==='auto'&&(['NEURAL_EXECUTION','GPU_OUT_OF_MEMORY','GPU_UNAVAILABLE'].includes(error.code)||['MEMORY_LIMIT','MEMORY_ALLOCATION'].includes(error.code)&&(error.details?.allocationKind==='gpu'||resourceAllocationKind(error)==='gpu'))){
+      if(provider==='webgpu'&&backend==='auto'&&(['NEURAL_EXECUTION','GPU_OUT_OF_MEMORY','GPU_UNAVAILABLE','GPU_DEVICE_LOST'].includes(error.code)||['MEMORY_LIMIT','MEMORY_ALLOCATION'].includes(error.code)&&(error.details?.allocationKind==='gpu'||resourceAllocationKind(error)==='gpu'))){
         if(subdivideGpu===true&&
            ['MEMORY_LIMIT','MEMORY_ALLOCATION','GPU_OUT_OF_MEMORY'].includes(error.code)&&
            !error.details?.deviceLost&&!error.details?.deviceDestroyed)throw error;
@@ -673,7 +781,13 @@ export class NeuralGraphPool {
         retried.metrics.retry={from:'webgpu',reason:error.message};return retried;
       }
       throw error;
-    }finally{microRequest?.close();protocol?.dispose();if(slot.protocol===protocol)slot.protocol=null;executionLease?.release();signal?.removeEventListener('abort',abort);if(!complete)releaseJob?.();slot.operation=null;operation?.release();}
+     }finally{
+      microRequest?.close();protocol?.dispose();detachError?.();
+      if(slot.protocol===protocol){
+        slot.protocol=null;
+        if(complete&&!slot.busy&&!slot.worker.onerror)observeIdleGraph(this,slot);
+      }
+      executionLease?.release();signal?.removeEventListener('abort',abort);if(!complete)releaseJob?.();slot.operation=null;operation?.release();}
   }
 }
 

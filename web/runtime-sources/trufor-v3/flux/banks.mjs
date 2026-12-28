@@ -36,8 +36,13 @@ export function banks({budget,signal,workspace,storage}){
     observe(data);
     stats.parkedBytes=(stats.parkedBytes??0)+data.byteLength;
   }
-  function temporary(){
-    opening??=createTemporarySession({budget,signal}).then(s=>session=s);
+  function temporary({signal:caller=signal}={}){
+    // Published banks can outlive inference. Share a successful opening or
+    // an in-flight one, never a refusal from an earlier paging request.
+    opening??=createTemporarySession({budget,signal:caller}).then(s=>session=s,error=>{
+      opening=null;
+      throw error;
+    });
     return opening;
   }
   async function create(h,w,c=1,{cold=false}={}){

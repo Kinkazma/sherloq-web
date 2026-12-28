@@ -23,7 +23,7 @@ async function start(){
  if(running)return;running=true;if(app)app.inert=true;show('installing');
  let stage='modules';
  try{
-  const {prepareDependencies}=await startupPhase('bootstrap-modules',()=>import('./dependency-bootstrap.js?v=0.33.2'));
+  const {prepareDependencies,prepareImageResources}=await startupPhase('bootstrap-modules',()=>import('./dependency-bootstrap.js?v=0.33.2'));
   let config;
   stage='dependencies';
   for(let attempt=0;;attempt++){
@@ -38,7 +38,8 @@ async function start(){
    const {initializeLocalManagement}=await import('./local-management-ui.js?v=0.33.2');
    return initializeLocalManagement({config});
   });
-  await startupPhase('workspace-mount',()=>mountWorkspace(document,{localManagement}));if(app)app.inert=false;notice?.remove();document.documentElement.dataset.workspaceReady='true';
+  const workspace=await startupPhase('workspace-mount',()=>mountWorkspace(document,{localManagement}));if(app)app.inert=false;notice?.remove();document.documentElement.dataset.workspaceReady='true';
+  prepareImageResources?.(config,workspace);
  }catch(error){
   // A rejected ES module graph stays rejected for this document. Only the
   // dependency preparation can retry in place; import/mount failures need a

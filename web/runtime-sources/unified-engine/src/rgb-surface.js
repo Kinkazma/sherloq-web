@@ -1,5 +1,6 @@
 import "../../runtime-context.js?v=0.33.3";
-import {sampleStoredPixels} from './display-sampling.js';
+import {linkResultStores} from './result-residency.js';
+import {sampleStoredPixels,readBlockBytes} from './display-sampling.js';
 // Exact full-resolution window reads over un-oriented RGB8 or mask8 storage.
 // Presentation tiles are consumers; these coordinates never rescale analysis.
 import {EngineError,requireValue,checkAbort} from './errors.js';
@@ -26,7 +27,8 @@ function createByteSurface(store,{width:sw,height:sh,orientation=1,budget,ownsSt
    if(orientation===1&&x0===0&&x1===sw-1){
     // Whole rows need no intermediate row. Bounded reads retain the same output
     // extent; no new full-window allocation is hidden behind readWindowInto.
-    for(let offset=0;offset<out.length;offset+=4*1024**2){await cooperate();alive();await read.wait(()=>store.readInto(out.subarray(offset,Math.min(out.length,offset+4*1024**2)),y0*sw*channels+offset,{reserve,signal}));checkAbort(signal);}
+    const block=readBlockBytes(store,4*1024**2,channels);
+    for(let offset=0;offset<out.length;offset+=block){await cooperate();alive();await read.wait(()=>store.readInto(out.subarray(offset,Math.min(out.length,offset+block)),y0*sw*channels+offset,{reserve,signal}));checkAbort(signal);}
    }else{
     if(scratch!==undefined)requireValue(scratch instanceof Uint8Array&&scratch.byteLength>=rowBytes&&(scratch.buffer!==out.buffer||scratch.byteOffset+rowBytes<=out.byteOffset||out.byteOffset+out.byteLength<=scratch.byteOffset),'Pixel row scratch is too small or overlaps its destination.');
     if(orientation===1&&h>1&&format==='rgb8'&&rowBytes*2<=store.rgbRectLimit&&
@@ -43,7 +45,7 @@ function createByteSurface(store,{width:sw,height:sh,orientation=1,budget,ownsSt
    return {surfaceId:id,revision:1,origin:[x,y],pixels:{width:w,height:h,format,...metadata,data:out},release(){}};
   }finally{read.finish();rowOwner?.release();}
  }
- return {
+ return linkResultStores({
   descriptor:Object.freeze({id,revision:1,width,height,format,...metadata,sourceWidth:sw,sourceHeight:sh,orientation,coordinates:'full-resolution',storage:store.storage??'blob'}),
   readSampledWindow(tile,options={}){alive();return sampleStoredPixels(store,{width:sw,height:sh,format,orientation},tile,{budget,...options,alive});},
   async readWindow(rect={},options={}){
@@ -55,7 +57,7 @@ function createByteSurface(store,{width:sw,height:sh,orientation=1,budget,ownsSt
    return fill(g,target.subarray(0,g.w*g.h*channels),options);
   },
   dispose(){if(disposing)return disposing;disposed=true;const task=Promise.resolve(ownsStore?store.dispose():undefined);disposing=task;void task.catch(()=>{if(disposing===task)disposing=null;});return task;}
- };
+ },store);
 }
 
 export function createRgbSurface(store,options={}){return createByteSurface(store,{...options,channels:3,format:'rgb8'});}

@@ -1,6 +1,8 @@
 import "../../runtime-context.js?v=0.33.3";
+import {retireM2Inputs} from './m2-runtime-retirement.js';
 import {COMPOSITE_STATISTICS_POLICY,COMPOSITE_STATISTICS_REVISION,compositePolicyMetadata,resolveCompositeBackend} from './composite-policy.js';
 import {createCompositeSegmentedAnalyzer} from './composite-segmented-analyzer.js';
+import {sampleStoredPixels,samplePixels} from './display-sampling.js';
 import {renderCompositeSegmented} from './composite-segmented-display.js';
 import {Budget} from './cache.js';
 import {resolveComputeProfile} from './profiles.js';
@@ -13,11 +15,15 @@ import {EngineError,requireValue,checkAbort} from './errors.js';
 const bytesOf=value=>ArrayBuffer.isView(value)?value.byteLength:value&&typeof value==='object'?Object.values(value).reduce((n,v)=>n+bytesOf(v),0):64;
 /** Original Noiseprint models and Composite Splicing statistics; residual and
  * finished stages are cached separately so a failed map keeps useful work. */
-export function createCompositeAnalyzer({assets,runtimes,statisticsRuntime,segmentedStorage,budget,computeProfile='aggressive',resourceHints}={}){
+export function createCompositeAnalyzer({assets,runtimes,statisticsRuntime,segmentedStorage,budget,batchModelReuse=false,computeProfile='aggressive',resourceHints}={}){
   statisticsRuntime=structuredClone(statisticsRuntime);runtimes=structuredClone(runtimes);assets=structuredClone(assets);const configuration=JSON.stringify([assets,runtimes]);
  if(runtimes.webgpu)runtimes.webgpu.nativeWebGpuAdapter=true;
  const profile=resolveComputeProfile(computeProfile,resourceHints);budget??=new Budget(profile.memoryBudgetBytes);
- const pool=new NeuralGraphPool(budget,profile,{assets,runtimes}),statistics=new NativeStatistics(budget,statisticsRuntime),keys=new Set();let active,disposed=false,disposal,closing=false;const segmented=createCompositeSegmentedAnalyzer({assets,pool,statistics,profile,budget,storage:segmentedStorage??'auto'});
+ const pool=new NeuralGraphPool(budget,profile,{assets,runtimes}),statistics=new NativeStatistics(budget,statisticsRuntime,{
+  // A single funded slot for one batch pass. Mobile plans spend this
+  // headroom on their next source and keep the original disposal policy.
+  batchModelReuse:batchModelReuse===true&&!profile.workingSet
+ }),keys=new Set();let active,disposed=false,disposal,closing=false;const segmented=createCompositeSegmentedAnalyzer({assets,pool,statistics,profile,budget,storage:segmentedStorage??'auto'});
  return {
   async analyze(image,{quality=0,stage='map',memoryBounded}={},options={}){
    if(disposed||closing)throw new EngineError('DISPOSED','Composite analyzer disposed.');if(active)throw new EngineError('BUSY','Composite analysis already running.');
@@ -66,6 +72,16 @@ export function createCompositeAnalyzer({assets,runtimes,statisticsRuntime,segme
     return {...result,metrics:{cache:{result:cached},memory:budget.snapshot(),preflightExecutions:0},release};
    }catch(e){release?.();throw e;}finally{cacheLease?.();prepared?.release();residual?.release();display?.release();mapped?.release();inputLease?.();active=null;options.signal?.removeEventListener('abort',abort);}
   },
+  sampleWindow(_image,result,view='noise',tile,{signal}={}){
+   const d=result.data,field=d[view+'_rgb'],shape={width:d.width,height:d.height,format:'rgb8'};
+   requireValue(['noise','map'].includes(view)&&field?.length===d.width*d.height*3,'Requested Composite map is unavailable.');
+   if(d.segmented){
+    requireValue(field.elementType==='Uint8Array'&&field.readInto,'Requested segmented Composite view is unavailable.');
+    return sampleStoredPixels(field,shape,tile,{budget,signal});
+   }
+   requireValue(field instanceof Uint8Array,'Requested Composite map is unavailable.');
+   return samplePixels({...shape,data:field},tile,{budget,signal});
+  },
   renderWindow(image,result,view,rect,options={}){requireValue(result.data.segmented,'Segmented Composite result required.');return renderCompositeSegmented(result,view,rect,{...options,budget});},
   render(result,view='noise'){
    if(result.data.segmented)return renderCompositeSegmented(result,view,null,{budget});
@@ -73,6 +89,7 @@ export function createCompositeAnalyzer({assets,runtimes,statisticsRuntime,segme
    const release=budget.reserve(values.byteLength);try{return {width:result.data.width,height:result.data.height,format:'rgb8',data:values.slice(),release};}catch(e){release();throw e;}
   },
   exportNpz(result){const bound=bytesOf(result)+65536,release=budget.reserve(bound);try{return {...compositeNpz(result,bound),release};}catch(e){release();throw e;}},
+  async retireResultsForReuse(){for(const k of keys)budget.remove(k);keys.clear();retireM2Inputs(pool);if(!statistics.keepForBatch())statistics.clear();await segmented.clearCache();},
   async clearCache(){for(const k of keys)budget.remove(k);keys.clear();pool.clear();statistics.clear();await segmented.clearCache();},
   dispose(){if(disposed)return Promise.resolve();if(disposal)return disposal;closing=true;active?.abort();const task=(async()=>{await segmented.dispose();await this.clearCache();await pool.dispose();await statistics.dispose();disposed=true;})();disposal=task.finally(()=>{disposal=null;});return disposal;},
   memory(){return budget.snapshot();}

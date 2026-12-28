@@ -1,3 +1,4 @@
+import {resolveNativeGpuBackend} from './gpu-native-boundary.js';
 import {d2prlInputSide,d2prlSpatialConfig} from '../experiments/d2prl/input-side.js';
 import {noisesnifferOwnerRetirement as retirement} from './noisesniffer-owner-retirement.js';
 import {prepareNeuralScientificScope,emptyScopedNeuralResult,neuralScientificScopeIdentity} from './neural-scientific-scope.js';
@@ -61,7 +62,7 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
   // The graph is independent of the photo. Never share grids, projection
   // state, provenance or checkpoints between inputs, even on a failed run.
   async function releaseImage() {
-    if (!profile.batchModelReuse || !state || state.retirement) return clearState();
+    if (!profile?.batchModelReuse || !state || state.retirement) return clearState();
     const old = state;
     try {
       await disposeAll([old.strictSession, old.strictSpatial, old.session]);
@@ -116,9 +117,9 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
         if(state.lastContext.mode==='strict'&&params.exclusions!==undefined)requireValue(JSON.stringify(params.exclusions)===JSON.stringify(state.lastContext.strictExclusionsNative),'Refilter cannot change strict upstream RGB exclusions; a new scoped inference is required');
         requireValue(requested === 'auto' || requested === (state.backend === 'gpu' ? 'webgpu' : 'cpu'), 'Refilter backend differs');
       }
-      const backend = refilter ? state.backend : requested === 'cpu' ? 'cpu' : requested === 'webgpu' || globalThis.navigator?.gpu ? 'gpu' : 'cpu';
       checkAbort(signal); active = true; const started = performance.now(); let resident, result,scientificScope,strictPrepared,strictDomain,failure;
       try {
+        const backend = refilter ? state.backend : (await resolveNativeGpuBackend(requested,signal)) === 'cpu' ? 'cpu' : 'gpu';
         resident = budget.reserve(knownHeapBytes);
         const requestedZones=regions.length?regions:[{id:'whole-image',kind:'whole-image',bounds:[0,0,geometry.width,geometry.height]}];
         if(!refilter&&strictRequest){
@@ -170,7 +171,7 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
           checkAbort(signal);const data={width:result.width,height:result.height,metadata:result.metadata,...(ownedOutput?{layout:'segmented',stores:result.stores}:{})},delivered={id:task.id,imageId:task.imageId,operation:'ai.clones.d2prl',cloneWindowMode,status:'ok',data,layers:[],semantics:inputSide!==448?'Experimental spatial D2PRL grids at '+inputSide+' pixels with the pinned learned weights, upstream RGB exclusions and residual-sign role processing.':cloneWindowMode==='global'?'One common native bank from the union of declared windows, each Original pixel once; true exclusions removed before CNN/descriptor inputs. Native448 grids, matching and residual-sign processors retained.':'Native independent acquisition and explicitly declared envelope jobs; every genuine RGB exclusion removed before CNN/descriptor inputs. Native residual-sign processors retained.',provenance:{engine:version,operation:'ai.clones.d2prl',cloneWindowMode,originalSha256:image.sha256,decode:structuredClone(image.provenance),params:{inputSide,minimum},model:identity,modelSpatial,backend:backend==='gpu'?'webgpu-convolutions-patchmatch-dlf-wasm-auxiliaries':'cpu-wasm',strictSourceContext:structuredClone(data.metadata.strictSourceContext),regions:data.metadata.zones.map(z=>({id:z.id,kind:z.kind,bounds:z.bounds,originalBounds:z.originalBounds})),kernelParity:inputSide!==448?'Experimental spatial configuration; pinned learned weights and derived resizing grids. No native448 decision parity or MPS numerical identity qualification.':'Pinned model weights, native448 grids,40 iterations and numerical kernels; native fragment shapes intentionally differ when exclusions partition context. No universal inter-shape bit-identity claim.'},metrics:{totalMs:performance.now()-started,inferences:data.metadata.inferences,cache:{rawGrids:data.metadata.cache_hits},projection:result.metrics,memory:budget.snapshot()}};
           if(!ownedOutput){Object.assign(delivered,await publishNeuralResult(result,task.imageId,delivered.provenance,{budget,publishResult,signal}));result=null;}
           if(!temporary){state.lastContext={mode:'strict',cloneWindowMode,imageId:task.imageId,sha256:image.sha256,analysisId:data.metadata.analysisId,strictExclusionsNative:refilter?state.lastContext.strictExclusionsNative:structuredClone(exclusions),scopeIdentity:refilter?state.lastContext.scopeIdentity:params.scientificScope===undefined?undefined:neuralScientificScopeIdentity(params.scientificScope,{width:geometry.width,height:geometry.height,sourceSha256:image.sha256})};state.lastProvenance=structuredClone(delivered.provenance);}
-          if(profile.batchModelReuse)delivered.metrics.batchPipelineReused=retainedModel;
+          if(profile?.batchModelReuse)delivered.metrics.batchPipelineReused=retainedModel;
         if(ownedOutput){const owned=own(delivered,result);result=null;return owned;}return delivered;
         }
         state.project.setImage(image);
@@ -187,7 +188,7 @@ export function createD2prlAdapter({budget, profile, version, publishResult}) {
         state.session.rememberResultProvenance(result.metadata.resultId,delivered.provenance);
         if(image.segmented&&!ownedOutput){const bundle=await publishNeuralResult(result,task.imageId,{...delivered.provenance,layout:'segmented'},{budget,publishResult,signal});delivered.metrics.projection=result.metrics;result=null;Object.assign(delivered,bundle);delivered.provenance.layout='segmented';delivered.metrics.memory=budget.snapshot();}
         if(!temporary)state.lastProvenance = structuredClone(delivered.provenance);
-        if(profile.batchModelReuse)delivered.metrics.batchPipelineReused=retainedModel;
+        if(profile?.batchModelReuse)delivered.metrics.batchPipelineReused=retainedModel;
         if(ownedOutput){const owned=own(delivered,result);result=null;return owned;}
         return delivered;
       }catch(error){failure=error;throw error;}finally{try{await disposeAll([{dispose:()=>result?.release()},{dispose:()=>scientificScope?.release()},{dispose:()=>strictPrepared?.release()},{dispose:()=>resident?.()}],failure);}finally{active=false;}}

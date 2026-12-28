@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {nativeNeuralProvider} from './gpu-native-boundary.js';
 import {neuralWindowAck} from './neural-window-job-owner.js';
 import {createNeuralWindowTargetRunner} from './neural-window-target-runner.js';
 import {verifyM3Bytes} from './m3-asset.js';
@@ -23,7 +24,7 @@ export function createXfeatStrictWindowPool({budget,profile,model,backend='auto'
   async reserve(records){
    requireValue(!reserved&&!closed,'XFeat pool already reserved or closed.');checkAbort(signal);requireValue(model?.data instanceof Uint8Array&&model.sha256===XFEAT_PAGED_MODEL.sha256,'Strict XFeat requires the unchanged pinned local backbone.');await verifyM3Bytes(model.data,XFEAT_PAGED_MODEL,signal);checkAbort(signal);
    modelFree=budget.reserve(model.data.byteLength*3+8*MiB);for(const context of records)if(context.evaluable)for(let y=0;y<context.height;y+=coreSize)for(let x=0;x<context.width;x+=coreSize){extra.push(budget.reserve(512));jobs.push({context,x,y,cw:Math.min(coreSize,context.width-x),ch:Math.min(coreSize,context.height-y),x0:Math.max(0,x-256),y0:Math.max(0,y-256),x1:Math.min(context.width,x+coreSize+256),y1:Math.min(context.height,y+coreSize+256)});}
-   const pixels=jobs.reduce((n,j)=>Math.max(n,(j.x1-j.x0)*(j.y1-j.y0)),0);let provider=backend==='cpu'?'wasm':backend==='webgpu'||globalThis.navigator?.gpu?'webgpu':'wasm';for(let i=0;i<Math.min(profile.maxWorkers,jobs.length);i++){
+   const pixels=jobs.reduce((n,j)=>Math.max(n,(j.x1-j.x0)*(j.y1-j.y0)),0);let provider=await nativeNeuralProvider(backend,signal);for(let i=0;i<Math.min(profile.maxWorkers,jobs.length);i++){
     const rec={provider,pixels,heap:heap(pixels,provider),worker:null,reject:null,initialized:false,release:null};try{rec.release=budget.reserve(cost(rec));}catch(error){if(workers.length)break;if(provider==='webgpu'&&backend==='auto'){metrics.failures.push({provider,stage:'admission',code:error?.code});provider='wasm';rec.provider=provider;rec.heap=heap(pixels,provider);rec.release=budget.reserve(cost(rec));}else throw error;}workers.push(rec);
    }
    if(workers.some(r=>r.provider==='webgpu')){windowRunner=windowRunnerFactory({budget,binding:windowSource,hostMaximumBytes:Math.max(...workers.filter(r=>r.provider==='webgpu').map(r=>r.heap)),maximumModelBytes:model.data.byteLength,maximumInputBytes:pixels*4,maximumOutputBytes:Math.ceil(pixels*129/16),gpuWorkingBytes:pixels*384+64*MiB,signal,onFailure:error=>errorObserver?.(error),onOwner:o=>{windowRunner=o;}});await windowRunner.ready();checkAbort(signal);}

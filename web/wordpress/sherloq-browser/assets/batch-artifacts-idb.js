@@ -2,7 +2,7 @@
 // contexts may back IndexedDB with RAM; this is not a disk/mmap guarantee.
 const PREFIX='sherloq-batch-artifacts-v1-',CHUNK_BYTES=1024**2;
 const failure=error=>typeof error?.code==='string'?error:Object.assign(Error(error?.name==='QuotaExceededError'?'Stockage temporaire plein : les sorties précédentes restent disponibles.':'Stockage temporaire du lot (IndexedDB) indisponible : '+(error?.message??String(error))),{code:error?.name==='QuotaExceededError'?'STORAGE_QUOTA':'STORAGE_IO',cause:error});
-export async function createIndexedDbBatchArtifactStore({indexedDB=globalThis.indexedDB,fallback}={}){
+export async function createIndexedDbBatchArtifactStore({indexedDB=globalThis.indexedDB,fallback,scientificWriter}={}){
  if(!indexedDB)throw failure(Error('IndexedDB unavailable.'));const name=PREFIX+crypto.randomUUID(),records=new Map();let disposed=false,disposing,tail=Promise.resolve(),serial=0,activeTransactions=0,startedTransactions=0,completedTransactions=0,failedTransactions=0;
  const db=await new Promise((resolve,reject)=>{const request=indexedDB.open(name,1);request.onupgradeneeded=()=>request.result.createObjectStore('chunks');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(failure(request.error));request.onblocked=()=>reject(failure(Error('Owned temporary database creation blocked.')));});
  let closed=false,deleted=false,clearing;
@@ -16,7 +16,44 @@ export async function createIndexedDbBatchArtifactStore({indexedDB=globalThis.in
   try{tx=db.transaction('chunks',mode);counted=true;activeTransactions++;startedTransactions++;tx.oncomplete=()=>settle();tx.onabort=()=>settle(cause??tx.error??Error('Transaction aborted.'));tx.onerror=()=>{};action(tx.objectStore('chunks'),result=>value=result,error=>{cause=error;tx.abort();});}catch(error){try{tx?.abort();}catch{}settle(error);}
  });
  const remove=record=>transaction('readwrite',store=>{for(let i=0;i<record.chunks;i++)store.delete([record.id,i]);});
+ // Commit pages to a fresh record. The index never points at a partial
+ // transaction sequence. Keep at most one short page between producer calls.
+ function stage(path,type,produce,trace,check){
+  alive();return queue(async()=>{
+   alive();check();
+   const record={id:++serial,size:0,type,chunks:0};let page,used=0;
+   async function append(bytes){
+    check();alive();trace.phase='write';
+    await transaction('readwrite',store=>store.put(bytes,[record.id,record.chunks]));
+    record.chunks++;record.size+=bytes.byteLength;
+   }
+   try{
+    trace.cleanup='pending';
+    await produce({async write(bytes){
+     for(let at=0;at<bytes.byteLength;){
+      const n=Math.min(CHUNK_BYTES-used,bytes.byteLength-at),part=bytes.subarray(at,at+n);
+      if(n===CHUNK_BYTES)await append(part);
+      else{
+       page??=new Uint8Array(CHUNK_BYTES);page.set(part,used);used+=n;
+       if(used===CHUNK_BYTES){await append(page);used=0;}
+      }
+      at+=n;
+     }
+    }});
+    if(used)await append(page.slice(0,used));
+    trace.closedBytes=record.size;
+    if(record.size!==trace.writtenBytes)throw failure(Error('Stored archive length differs.'));
+    check();alive();trace.phase='commit';
+    const previous=records.get(path);if(previous)await remove(previous);records.set(path,record);
+   }catch(error){
+    try{if(record.chunks)await remove(record);trace.cleanup='removed';}
+    catch(cleanup){if(error&&typeof error==='object'&&Object.isExtensible(error))error.cleanupError??=cleanup;}
+    throw error;
+   }
+  });
+ }
  return {
+  ...(scientificWriter?{writeScientific:scientificWriter('indexeddb',stage)}:{}),
   get size(){return records.size;},has:path=>records.has(path),keys:()=>records.keys(),
   snapshot:()=>({kind:'indexeddb-chunks',backend:'indexeddb',backingMedium:'browser-managed; not guaranteed disk',files:records.size,bytes:[...records.values()].reduce((n,r)=>n+r.size,0),retainedResultBlobBytes:0,maximumChunkBytes:CHUNK_BYTES,activeTransactions,transactions:{started:startedTransactions,completed:completedTransactions,failed:failedTransactions},...fallback?{fallback}:{}}),
   get(path){alive();return queue(async()=>{

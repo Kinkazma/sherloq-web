@@ -40,7 +40,19 @@ export async function createIndexedDbSession({signal,maximumBytes=Infinity,budge
    alive();checkAbort(signal);requireValue(Number.isSafeInteger(byteLength)&&byteLength>=0,'Invalid temporary array length.');if(byteLength>limit-reserved)throw new EngineError('STORAGE_QUOTA','Planned temporary arrays exceed the explicit storage allowance.');
    reserved+=byteLength;peak=Math.max(peak,reserved);const record={id:++serial,byteLength,closed:false,cacheKeys:cacheEnabled&&Number.isFinite(readCachePages)?new Set():null};arrays.set(record.id,record);
    return {
-    byteLength,stagingBytes:2*Math.min(pageBytes,byteLength),
+    byteLength,stagingBytes:2*Math.min(pageBytes,byteLength),hasReadCache:cacheEnabled,
+    // These are clean copies of committed pages. Release only this array's
+    // entries, leaving other readers and the session itself untouched.
+    releaseReadCache(){
+     if(!cacheEnabled||disposed||record.closed)return 0;
+     const before=budget.cacheBytes;
+     if(record.cacheKeys){
+      for(const key of record.cacheKeys)budget.remove(key);
+      record.cacheKeys.clear();
+     }else budget.clearPrefix(arrayPrefix(record));
+     const bytes=before-budget.cacheBytes;
+     return Number.isSafeInteger(bytes)&&bytes>0?bytes:0;
+    },
     readInto(target,offset=0,{reserve=bytes=>budget.reserve(bytes)}={}){const original=target;target=byteRange(target);const length=rangeLength(target);range(record,offset,length);return queue(async()=>{let done=0;reads.requestedBytes+=length;while(done<length){
      const at=offset+done,index=Math.floor(at/pageBytes),within=at%pageBytes,size=Math.min(pageBytes,byteLength-index*pageBytes),n=Math.min(length-done,size-within),key=pageKey(record,index);let data=cacheEnabled?budget.get(key):undefined;
      if(data)reads.cacheHits++;

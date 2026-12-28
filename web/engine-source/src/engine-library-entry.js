@@ -1,2 +1,2 @@
 // Generated only after build-time input/closure checks. Pure engine exports; no Worker endpoint.
-export const engineLibraryURL=base=>new URL("./engine-library-bundle-8c27254eefee86a7143b.mjs",base);
+export const engineLibraryURL=base=>new URL("./engine-library-bundle-c279bb29bb815f75e169.mjs",base);

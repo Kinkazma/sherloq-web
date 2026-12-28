@@ -10,10 +10,12 @@ export async function createComprintTemporarySession({budget}={}){
  const failed=e=>{terminalError=Object.assign(new Error(e.message??'Comprint storage worker failed'),{code:'STORAGE_IO'});for(const p of pending.values())p.reject(terminalError);pending.clear();};worker.onerror=failed;worker.onmessageerror=failed;
  try{
   const initialized=await call('init');
-  return {backend:initialized.backend,async create(byteLength){const {key}=await call('create',{bytes:byteLength});let removed=false;return {byteLength,
+  return {backend:initialized.backend,async create(byteLength){const {key}=await call('create',{bytes:byteLength});let removed=false;return {get byteLength(){return byteLength;},
+   verifyWritable:expected=>call('verifyWritable',{key,expected}),
+   async shrinkToPrefix(length){const actual=await call('shrinkToPrefix',{key,length});if(actual===length)byteLength=length;return actual;},
    async write(source,offset=0){const bytes=new Uint8Array(source.buffer,source.byteOffset,source.byteLength).slice();await call('write',{key,offset,bytes},[bytes.buffer]);},
-   async readInto(target,offset=0){const {bytes}=await call('read',{key,offset,length:target.byteLength});new Uint8Array(target.buffer,target.byteOffset,target.byteLength).set(bytes);return target;},
-   flush:()=>call('flush',{key}),async dispose(){if(removed||disposed)return;removed=true;await call('remove',{key});}};},
+   async readInto(target,offset=0){const {bytes}=await call('read',{key,offset,length:target.byteLength});if(!(bytes instanceof Uint8Array)||bytes.byteLength!==target.byteLength)throw Object.assign(Error('Incomplete Comprint temporary read'),{code:'STORAGE_IO'});new Uint8Array(target.buffer,target.byteOffset,target.byteLength).set(bytes);return target;},
+   flush:()=>call('flush',{key}),async dispose(){if(removed||disposed)return;await call('remove',{key});removed=true;}};},
    dispose(){if(disposal)return disposal;disposal=(async()=>{try{await call('dispose');}finally{disposed=true;for(const p of pending.values())p.reject(terminalError??new DOMException('Comprint storage disposed','AbortError'));pending.clear();worker.terminate();release?.();}})();return disposal;}
   };
  }catch(e){worker.terminate();release?.();throw e;}

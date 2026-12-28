@@ -68,6 +68,10 @@ export function phoneAccount(profile,notify){
         const value=await work();
         if(method==='reserveExternalMemory'&&value?.id)
           loans.set(value.id,{bytes:value.bytes,generation:epoch,captured});
+        if(method==='resizeExternalMemory'&&value?.id){
+          const loan=loans.get(value.id);
+          if(loan?.generation===epoch)loan.bytes=value.bytes;
+        }
         if(method==='releaseExternalMemory'&&value!==0&&value!==false)loans.delete(args[0]);
         return value;
       });
@@ -106,23 +110,42 @@ export function phoneSlot(){
   const key={};
   let held=0,limit=0,pending=0,closed=false;
   return {
-    acquire(maximum,margin=0){
-      return serial(async()=>{
+    acquire(maximum,margin=0,{minimumBytes=0,reclaimIdleGraphs}={}){
+      const attempt=ask=>serial(async()=>{
+        if(closed)throw new EngineError('CANCELLED','Phone owner retired');
         if(!pending){
           const free=await available(key);
-          limit=Math.max(held,Math.min(maximum,free-margin));
+          const offered=Math.max(held,Math.min(maximum,free-margin));
+          if(closed)throw new EngineError('CANCELLED','Phone owner retired');
+          if(ask&&offered<minimumBytes)
+            return {missing:minimumBytes+margin-free};
+          limit=offered;
         }
-        if(closed)throw new EngineError('CANCELLED','Phone owner retired');
         if(!(limit>0))throw new EngineError('MEMORY_LIMIT','No phone credit available');
         pending++;accounts.set(key,limit);revision++;
         return limit;
+      });
+      if(!reclaimIdleGraphs||!(minimumBytes>0&&minimumBytes<=maximum))return attempt(false);
+      return attempt(true).then(async first=>{
+        if(typeof first==='number')return first;
+        // A graph retirement changes another phone account. Its acknowledgement
+        // needs this same serial queue. Never wait for it inside the queue,
+        // never issue a speculative loan, and never retry a posted command.
+        if(!closed)try{await reclaimIdleGraphs(first.missing);}catch{}
+        return attempt(false);
       });
     },
     settle(bytes){
       if(closed||!pending)return;
       // Missing or malformed ownership evidence never returns credit.
-      held=Number.isSafeInteger(bytes)&&bytes>=0?bytes:limit;
-      if(--pending===0){accounts.set(key,held);revision++;}
+      const before=held,known=Number.isSafeInteger(bytes)&&bytes>=0;
+      held=known?bytes:limit;
+      if(--pending===0){
+        accounts.set(key,held);revision++;
+        // Only the former standing charge can count as a net repayment.
+        // An offer made for the duration of a command is not resident RAM.
+        if(known&&before>held)return before-held;
+      }
     },
     unsent(){this.settle(held);},
     retire(){closed=true;accounts.delete(key);revision++;}
@@ -147,8 +170,16 @@ export async function independentPhoneWorker(create,options,resolve,readsOrigina
   }catch(error){slot.retire();throw error;}
 }
 
+// The UI and the worker must agree on the minimum for a first command.
+// This is the existing ELA admission, not another grant or fixed ceiling.
+export function phonePanelEnvelope(options,maximum){
+  const consumerBytes=Math.min(Math.max(0,options?.uiRGBBudgetBytes||0),Math.floor(maximum/3));
+  const uiBytes=consumerBytes+Math.max(0,options?.uiReserveBytes||0);
+  return {consumerBytes,uiBytes,minimumBytes:uiBytes+32*1024**2};
+}
+
 const panels=new WeakMap();
-export function postPhonePanel(peer,id,options,maximum,send,fail){
+export function postPhonePanel(peer,id,options,maximum,send,fail,reclaimIdleGraphs){
   let slot=panels.get(peer);
   if(!slot){
     slot=phoneSlot();panels.set(peer,slot);
@@ -156,7 +187,19 @@ export function postPhonePanel(peer,id,options,maximum,send,fail){
   }
   // The Original needs its borrowed-window headroom during the child's
   // command. It remains free for other work until actually requested.
-  slot.acquire(maximum,providerMargin).then(bytes=>{
+  const initial=slot.initial??phonePanelEnvelope(options,maximum).minimumBytes;
+  const minimumBytes=Math.max(initial,slot.wakeBytes??0);
+  slot.acquire(maximum,providerMargin,{minimumBytes,reclaimIdleGraphs}).then(bytes=>{
+    // A previous command may have parked the consumer while this request
+    // was queued. Never send a read or start an export on a sleeping loan.
+    if(slot.wakeBytes&&bytes<slot.wakeBytes){
+      slot.unsent();
+      fail(new EngineError('MEMORY_LIMIT','Insufficient page credit to resume the result.',{
+        details:{stage:'resume-consumer',availableBytes:bytes,requiredBytes:slot.wakeBytes}
+      }));
+      return;
+    }
+    slot.initial??=initial;
     slot.ids.add(id);
     try{send({...options,phoneCredit:bytes});}
     catch(error){slot.ids.delete(id);slot.unsent();fail(error);}
@@ -166,9 +209,55 @@ export function postPhonePanel(peer,id,options,maximum,send,fail){
 // Account the acknowledgement inside the protocol, before resolving the
 // caller. Browser microtasks may run between listeners on the same Worker.
 export function settlePhonePanel(peer,data){
-  if(!Object.hasOwn(data,'phoneOwned'))return;
+  if(data.progress!==undefined||data.chunk!==undefined)return;
+  if(!Object.hasOwn(data,'phoneOwned')&&!Object.hasOwn(data,'result')&&!Object.hasOwn(data,'error'))return;
   const slot=panels.get(peer);
-  if(slot?.ids.delete(data.id))slot.settle(data.phoneOwned);
+  if(!slot?.ids.delete(data.id))return;
+  const owned=data.phoneOwned,minimum=data.phoneConsumerMinimum;
+  if(Object.hasOwn(data,'phoneConsumerMinimum')){
+    if(slot.ids.size||!Number.isSafeInteger(owned)||owned<0||
+       !Number.isSafeInteger(minimum)||minimum<owned||minimum<slot.initial){
+      // Never infer any available capacity from an inconsistent reply.
+      slot.wakeBytes=Math.max(slot.initial,slot.wakeBytes??0);
+      slot.settle(undefined);
+      return;
+    }
+    slot.wakeBytes=minimum;
+  }else if(Number.isSafeInteger(owned)&&owned>=0)slot.wakeBytes=0;
+  const returned=slot.settle(owned);
+  if(data.result?.parked===true)return returned;
+}
+
+// Optional ELA previews use the same ledger as the final result. An abort
+// before posting leaves no work to cancel in the real worker. Once sent, the
+// ordinary terminal response remains responsible for settling its credit.
+export function postPhonePreview({worker,currentWorker,pending,nextId,options,resolveProfile,reclaimIdleGraphs},action,payload,{signal}={}){
+  if(!worker||currentWorker()!==worker)return Promise.resolve({prepared:false,parked:true,reason:'worker-retired'});
+  const cancelled=()=>new EngineError('CANCELLED','Preview cancelled.');
+  if(signal?.aborted)return Promise.reject(cancelled());
+  return new Promise((resolve,reject)=>{
+    const id=nextId();
+    const settle=fn=>value=>{signal?.removeEventListener('abort',abort);fn(value);};
+    const request={resolve:settle(resolve),reject:settle(reject),action,provisionalPreview:action==='prepare-visible-preview',
+      waitingForCredit:true,chunkSequence:0,chunkBusy:false};
+    const abort=()=>{
+      if(pending.get(id)!==request||request.cancelRequested)return;
+      request.cancelRequested=true;
+      if(!request.waitingForCredit)try{worker.postMessage({id,action:'cancel-preview'});}catch{}
+    };
+    const valid=()=>pending.get(id)===request&&!request.cancelRequested&&worker===currentWorker();
+    const failed=error=>{if(pending.get(id)===request){pending.delete(id);request.reject(error);}};
+    pending.set(id,request);
+    signal?.addEventListener('abort',abort,{once:true});
+    try{
+      const opt=options(),maximum=resolveProfile(opt.computeProfile,opt.resourceHints).memoryBudgetBytes;
+      postPhonePanel(worker,id,opt,maximum,limits=>{
+        if(!valid())throw cancelled();
+        request.waitingForCredit=false;
+        worker.postMessage({id,action,payload,options:limits});
+      },failed,reclaimIdleGraphs?bytes=>valid()?reclaimIdleGraphs(bytes):0:undefined);
+    }catch(error){failed(error);}
+  });
 }
 
 export function terminatePanel(peer){

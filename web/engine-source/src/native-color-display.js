@@ -27,35 +27,73 @@ export async function createNativeColorDisplay({backend='auto',transform,colorCa
  function assessCpuRemaining(){if(!canConsiderCpu||cpuTried||cpuRate===undefined)return;const remaining=Math.max(0,totalPixels-cpuPixels-gpuPixels),estimatedCpuMs=remaining*cpuRate,estimate=cpuCost.preparationMs+remaining/1e6*cpuCost.millisecondsPerMegapixel+Math.ceil(remaining/maximumPixels)*cpuCost.millisecondsPerBand;cpuCandidate=remaining>0&&estimatedCpuMs>estimate*cpuCost.margin;cpuAssessment={decision:!remaining?'cpu-complete':cpuCandidate?'cpu-stages-profitable':'canonical-cpu-faster',usefulCpuPixels:canonicalCpuPixels,cpuMillisecondsPerPixel:cpuRate,remainingPixels:remaining,estimatedRemainingCanonicalMs:estimatedCpuMs,estimatedRemainingStagesMs:estimate};}
  async function prepareGpu(currentSignal,assemblyBytes=0){
   tried=true;candidate=false;const began=now();
-  try{const remaining=maximumMemoryBytes-colorCache.snapshot().heapCapacityBytes-assemblyBytes;
-   if(remaining>0){let pipeline=transform.exportDisplayPipeline({maximumBytes:Math.min(8*MiB,Math.floor(remaining/3)),signal:currentSignal});if(pipeline){const {createLcmsDisplayGpu}=await import('./lcms-display-gpu.js');gpuOwner=await(hooks.createGpu??createLcmsDisplayGpu)({pipeline,maximumPixels,maximumMemoryBytes:maximumMemoryBytes-colorCache.snapshot().heapCapacityBytes-assemblyBytes,signal:currentSignal,gpu});if(gpuOwner)numerics=gpuOwner.numerics;else fallbackReason={code:'GPU_UNAVAILABLE',message:'The color GPU device or its required workspace is unavailable.'};pipeline=null;}else fallbackReason={code:'PIPELINE_NOT_ADMITTED',message:'The exact color pipeline remains on its existing CPU transform.'};}else fallbackReason={code:'MEMORY_LIMIT',message:'The existing color owner has no free GPU workspace.'};
+  let pipeline;
+  try{
+   const remaining=maximumMemoryBytes-colorCache.snapshot().heapCapacityBytes-assemblyBytes;
+   if(remaining>0){
+    pipeline=transform.exportDisplayPipeline({maximumBytes:Math.min(8*MiB,Math.floor(remaining/3)),signal:currentSignal});
+    if(pipeline){
+     const {createLcmsDisplayGpu}=await import('./lcms-display-gpu.js');
+     gpuOwner=await(hooks.createGpu??createLcmsDisplayGpu)({pipeline,maximumPixels,maximumMemoryBytes:maximumMemoryBytes-colorCache.snapshot().heapCapacityBytes-assemblyBytes,signal:currentSignal,gpu});
+     if(gpuOwner)numerics=gpuOwner.numerics;
+     else fallbackReason={code:'GPU_UNAVAILABLE',message:'The color GPU device or its required workspace is unavailable.'};
+    }else fallbackReason={code:'PIPELINE_NOT_ADMITTED',message:'The exact color pipeline remains on its existing CPU transform.'};
+   }else fallbackReason={code:'MEMORY_LIMIT',message:'The existing color owner has no free GPU workspace.'};
    assessment={...assessment,decision:gpuOwner?'gpu-active':'cpu-fallback'};
   }catch(error){if(error?.cleanupOwner){gpuOwner=error.cleanupOwner;retirementFailure=error;}if(error?.code==='CANCELLED'||error?.cleanupErrors?.length||error?.cleanupOwner)throw error;fallbackReason={code:error?.code??'GPU_UNAVAILABLE',message:error?.message??String(error)};assessment={...assessment,decision:'cpu-fallback'};}
   finally{preparationMs+=Math.max(0,now()-began);}
+  // Single-use handoff after a declined device, never retained across bands,
+  // profiles or owners. Do not pay for a second export of all six curves.
+  return gpuOwner?undefined:pipeline;
  }
- async function prepareCpu(currentSignal,assemblyBytes=0){
+ async function prepareCpu(currentSignal,assemblyBytes=0,prepared){
   cpuTried=true;cpuCandidate=false;const began=now();
   try{
    // Metadata inspection neither exports the LUT arrays nor imports the new
    // runtime. Unsupported pipelines retain their canonical transform.
-   if(!linearDescription(transform.describeDisplayPipeline({signal:currentSignal}))){cpuAssessment={...cpuAssessment,decision:'pipeline-not-admitted'};return;}
+   checkAbort(currentSignal);
+   if(!linearDescription(prepared??transform.describeDisplayPipeline({signal:currentSignal}))){cpuAssessment={...cpuAssessment,decision:'pipeline-not-admitted'};return;}
    const remaining=maximumMemoryBytes-colorCache.snapshot().heapCapacityBytes-assemblyBytes;
    if(remaining<=0)throw new EngineError('MEMORY_LIMIT','The existing color owner has no free CPU stages workspace.');
-   const pipeline=transform.exportDisplayPipeline({maximumBytes:Math.min(8*MiB,Math.floor(remaining/3)),signal:currentSignal});
+   const maximumBytes=Math.min(8*MiB,Math.floor(remaining/3));
+   const pipeline=prepared?.byteLength<=maximumBytes?prepared:transform.exportDisplayPipeline({maximumBytes,signal:currentSignal});
    const create=hooks.createCpu??(await(hooks.loadCpu?.()??import('./lcms-display-cpu.js'))).createLcmsDisplayCpu;
    cpuOwner=await create({pipeline,maximumPixels,maximumMemoryBytes:maximumMemoryBytes-colorCache.snapshot().heapCapacityBytes-assemblyBytes,signal:currentSignal});
    if(cpuOwner){cpuNumerics=cpuOwner.numerics;cpuAssessment={...cpuAssessment,decision:'cpu-stages-active'};}else cpuAssessment={...cpuAssessment,decision:'canonical-cpu-fallback'};
   }catch(error){if(error?.cleanupOwner){cpuOwner=error.cleanupOwner;retirementFailure=error;}if(error?.code==='CANCELLED'||error?.cleanupErrors?.length||error?.cleanupOwner)throw error;cpuFallback={code:error?.code??'CPU_STAGES_UNAVAILABLE',message:error?.message??String(error)};cpuAssessment={...cpuAssessment,decision:'canonical-cpu-fallback'};}
   finally{cpuPreparationMs+=Math.max(0,now()-began);}
  }
- async function prepareSelected(currentSignal,assemblyBytes=0){if(candidate&&!tried)await prepareGpu(currentSignal,assemblyBytes);assessCpuRemaining();if(!gpuOwner&&canConsiderCpu&&cpuCandidate&&!cpuTried&&(!canConsiderGpu||tried))await prepareCpu(currentSignal,assemblyBytes);}
- function cpuConvert(samples,currentSignal){const started=now(),output=transform.convert(samples,{signal:currentSignal}),elapsed=Math.max(0,now()-started),pixels=output.length/3;cpuMs+=elapsed;cpuPixels+=pixels;canonicalCpuPixels+=pixels;assessUsefulCpuBand(pixels,elapsed);return output;}
+ async function prepareSelected(currentSignal,assemblyBytes=0){
+  const prepared=candidate&&!tried?await prepareGpu(currentSignal,assemblyBytes):undefined;
+  assessCpuRemaining();
+  if(!gpuOwner&&canConsiderCpu&&cpuCandidate&&!cpuTried&&(!canConsiderGpu||tried))
+   await prepareCpu(currentSignal,assemblyBytes,prepared);
+ }
+ function cpuConvert(samples,currentSignal){
+  const started=now(),pixels=samples.length/channels,limit=transform.maximumBandPixels??pixels;
+  let output;
+  if(pixels<=limit)output=transform.convert(samples,{signal:currentSignal});
+  else{
+   // A GPU-sized loan can also land here after two independent fallbacks.
+   // LCMS still admits only one native transform strip at a time.
+   requireValue(Number.isSafeInteger(limit)&&limit>0,'Invalid canonical display band.');
+   output=new Uint8Array(pixels*3);
+   for(let i=0;i<pixels;i+=limit){
+    checkAbort(currentSignal);
+    output.set(transform.convert(samples.subarray(i*channels,(i+limit)*channels),{signal:currentSignal}),i*3);
+   }
+  }
+  const elapsed=Math.max(0,now()-started);
+  cpuMs+=elapsed;cpuPixels+=pixels;canonicalCpuPixels+=pixels;assessUsefulCpuBand(pixels,elapsed);
+  return output;
+ }
  async function selectedConvert(samples,currentSignal,assemblyBytes=0){
   if(gpuOwner){const started=now();try{const output=await gpuOwner.convert(samples,{signal:currentSignal});submissionMs+=Math.max(0,now()-started);gpuPixels+=output.length/3;return output;}catch(error){if(error?.code==='CANCELLED'||!gpuFallbackError(error))throw error;const previous=gpuOwner;gpuMetrics=previous.metrics();try{await previous.dispose();}catch(cleanup){await retireCompositeOwners([()=>{throw cleanup;}],{primary:error});throw error;}gpuOwner=null;fallbackReason={code:error.code,message:error.message};assessment={...assessment,decision:'cpu-fallback'};assessCpuRemaining();if(canConsiderCpu&&cpuCandidate&&!cpuTried)await prepareCpu(currentSignal,assemblyBytes);}}
   if(cpuOwner){const started=now();try{const output=await cpuOwner.convert(samples,{signal:currentSignal});fastCpuMs+=Math.max(0,now()-started);fastCpuPixels+=output.length/3;cpuPixels+=output.length/3;return output;}catch(error){if(error?.code==='CANCELLED'||!['MEMORY_ALLOCATION','MEMORY_LIMIT','CODEC_UNAVAILABLE'].includes(error?.code))throw error;const previous=cpuOwner;cpuMetrics=previous.metrics?.();try{await previous.dispose();}catch(cleanup){retirementFailure=error;await retireCompositeOwners([()=>{throw cleanup;}],{primary:error});throw error;}cpuOwner=null;cpuFallback={code:error.code,message:error.message};cpuAssessment={...cpuAssessment,decision:'canonical-cpu-fallback'};}}
   return cpuConvert(samples,currentSignal);
  }
  const api={
+  get gpuActive(){return !!gpuOwner;},
   convert(samples,{signal:currentSignal=signal}={}){
    const run=async()=>{checkAbort(currentSignal);if(retirementFailure)throw retirementFailure;if(closing||closed)throw new EngineError('CLOSED','The native color display owner is closed.');requireValue(samples instanceof Uint16Array&&samples.length>0&&samples.length%channels===0&&samples.length/channels<=maximumPixels,'Native samples exceed the admitted color band.');
     if(((canConsiderGpu&&!tried)||(canConsiderCpu&&!cpuTried))&&cpuPixels===0&&samples.length/channels>FIRST_USEFUL_CPU_PIXELS){

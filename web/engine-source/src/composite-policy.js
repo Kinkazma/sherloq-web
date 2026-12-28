@@ -1,3 +1,5 @@
+export {resolveNativeGpuBackend as resolveCompositeBackend} from './gpu-native-boundary.js';
+
 // Scientific policy shared with the pinned native Python assets. No UI tuning.
 export const COMPOSITE_STATISTICS_POLICY='covariance-floor-v1';
 export const COMPOSITE_STATISTICS_REVISION='covariance-floor-v1/banked-global-scale-1';

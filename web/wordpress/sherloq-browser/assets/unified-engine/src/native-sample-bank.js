@@ -73,6 +73,7 @@ export async function createNativeSampleBank({width: sw, height: sh, sampleType,
   channels, channelMap, sourceDepth = null, domain, sampleModel, sampleSemantics = null, valueEncoding = null,
   bindingOriginal, orientation = 1, color = null, provenance = null,
   budget, signal, temporarySession, getTemporarySession, ...storageOptions} = {}) {
+  let directTemporary=temporarySession?.backend==='opfs';
   const Type = TYPES[sampleType], sampleBytes = Type?.BYTES_PER_ELEMENT;
   requireValue(Type && [sw, sh, channels].every(value => Number.isSafeInteger(value) && value > 0)
     && Number.isSafeInteger(sw * sh * channels * sampleBytes)
@@ -139,7 +140,16 @@ export async function createNativeSampleBank({width: sw, height: sh, sampleType,
         let row;
         try {
           const out = bytesOf(output.data);
-          if (orientation === 1 || orientation === 4) {
+          if (orientation === 1 && x === 0 && w === sw && (store.storage === 'memory' || directTemporary)) {
+            // Complete rows are contiguous in source order. The caller already
+            // owns this output and RAM or synchronous OPFS need no extra staging.
+            const offset = y * sw * pixelBytes, limit = 4 * 1024 ** 2;
+            for (let at = 0; at < out.byteLength; at += limit) {
+              alive(); checkAbort(readSignal);
+              await ack(() => store.readInto(out.subarray(at, at + limit),
+                offset + at, {...hooks, signal: readSignal}));
+            }
+          } else if (orientation === 1 || orientation === 4) {
             for (let dy = 0; dy < h; ++dy) {
               alive(); checkAbort(readSignal); const sy = orientation === 1 ? y + dy : sh - 1 - y - dy;
               await ack(() => store.readInto(out.subarray(dy * w * pixelBytes, (dy + 1) * w * pixelBytes),
@@ -279,7 +289,11 @@ export async function createNativeSampleBank({width: sw, height: sh, sampleType,
   try {
     store = await createSegmentedBytes(byteLength, {...storageOptions, budget, signal,
       temporarySession: retirementCheckedSession(temporarySession),
-      ...(getTemporarySession ? {getTemporarySession: async hooks => retirementCheckedSession(await getTemporarySession(hooks))} : {}),
+      ...(getTemporarySession ? {getTemporarySession: async hooks => {
+        const session = await getTemporarySession(hooks);
+        directTemporary = session?.backend === 'opfs';
+        return retirementCheckedSession(session);
+      }} : {}),
       owner: 'native-sample-source', label: 'native-source-' + sampleType});
     checkAbort(signal); return owner;
   } catch (primary) {

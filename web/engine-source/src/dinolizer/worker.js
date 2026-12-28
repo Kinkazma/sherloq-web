@@ -60,7 +60,7 @@ async function analyze({method,blob,expectedSourceSha256,budget,canonical,canRea
   if(signal.aborted)throw cancellation();
   model.budget.setLimit(budget);
   const r=await model.run({rgb,width,height,signal,onProgress:({done,total})=>
-    postMessage({id,progress:{phase:'inference',completed:done,total}})});
+    postMessage({id,progress:{phase:'inference',completed:done,total,groupSize:model.graph.batch}})});
   let payload;
   try{
     if(r.operation!=='m2.'+method||r.provenance.layout!==identity.weights||

@@ -1,7 +1,7 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
+import test from 'node:test';import assert from 'node:assert/strict';
 import {Budget} from '../src/cache.js';import {createSegmentedBytes} from '../src/segmented-bytes.js';import {createRgbSurface} from '../src/rgb-surface.js';
 import {initEchoWasm,echoDerivatives,echoRender} from '../src/echo-math.js';import {segmentedEcho} from '../src/segmented-echo.js';import {AdaptiveConcurrency} from '../src/adaptive-concurrency.js';
-await initEchoWasm({wasmBinary:await readFile(new URL('../vendor/echo/echo.wasm',import.meta.url))});
+await initEchoWasm();
 // Scheduling/transfer fault injection; real browser workers are checked separately.
 class WorkerFixture{
  static instances=[];static failure=null;

@@ -1,5 +1,13 @@
 import {allocateBuffer,allocateTypedArray,allocateOwnedTypedArray,readBlobBytes} from './allocation.js';
 import {byteRange,byteLength as rangeLength,byteView} from './memory-range.js';
+// A private decoded copy can become eligible after publication, without
+// changing the original decode plan or registering an eager reclaimer.
+// Scoping by object identity prevents descriptors from claiming an owner.
+const idleStorage=new WeakMap();
+export function allowIdleStorage(bank,getSession){
+ if(bank&&typeof bank==='object'&&typeof getSession==='function'&&!bank.canSpill)
+  idleStorage.set(bank,getSession);
+}
 // Lossless shared-budget storage for qualified segmented image adapters.
 import {EngineError,requireValue,checkAbort,controlCheckpoint} from './errors.js';
 import {acquireMigrationWorkspace,missingMigrationWorkspaceBytes,migrationWorkspaceBytes} from './migration-workspace.js';
@@ -19,7 +27,7 @@ export async function createSegmentedBytes(byteLength,{budget,chunkBytes=4*1024*
  const pinBanks=()=>{if(directPins!==1)return;for(const entry of backings.values())entry.unpin=entry.release?.pin();};
  const unpinBanks=()=>{if(directPins)return;for(const entry of backings.values()){entry.unpin?.();entry.unpin=null;}};
  const diskWorkspace=()=>migrationWorkspace??ioWorkspaces.values().next().value;
- const sessionFor=async signal=>{const session=temporarySession??await getTemporarySession?.({signal});if(!session)throw new EngineError('STORAGE_UNAVAILABLE','Temporary storage is required for this execution plan.');checkAbort(signal);return session;};
+ const sessionFor=async(signal,bank)=>{const session=temporarySession??await (getTemporarySession??idleStorage.get(bank))?.({signal});if(!session)throw new EngineError('STORAGE_UNAVAILABLE','Temporary storage is required for this execution plan.');checkAbort(signal);return session;};
  try{
  if(selected==='memory'&&migrationBytes)migrationWorkspace=acquireMigrationWorkspace(budget,migrationBytes,{reserve:migrationReserve});
  if(adoption){
@@ -29,6 +37,18 @@ export async function createSegmentedBytes(byteLength,{budget,chunkBytes=4*1024*
  }else if(selected==='memory'){budget.retain(byteLength);residentRelease=()=>{budget.retained-=byteLength;};retained=true;}
  else disk=await (await sessionFor(signal)).create(byteLength,{signal});
  }catch(error){segments.clear();for(const entry of backings.values()){entry.unpin?.();entry.release?.();}backings.clear();await migrationWorkspace?.release();throw error;}
+ // One provisional and one promoted file can await cleanup. A failed
+ // removal after a completed promotion must not prevent an emergency spill
+ // of the authoritative RAM copy. Each slot drains before it can be reused.
+ const retiringFiles={provisional:null,promoted:null};
+ function confirm(value){
+  if(value===false||value===0)throw new EngineError('STORAGE_IO','Temporary array operation refused.');
+ }
+ async function removeFile(file,slot){
+  retiringFiles[slot]=file;
+  confirm(await file.dispose());
+  retiringFiles[slot]=null;
+ }
  function alive(){if(disposed)throw new EngineError('DISPOSED','Segmented array disposed.');}
  function range(offset,length){alive();requireValue(Number.isSafeInteger(offset)&&Number.isSafeInteger(length)&&offset>=0&&length>=0&&offset<=byteLength-length,'Invalid segmented byte range.');}
  function idle(){alive();if(migration||pending.size||pins)throw new EngineError('BUSY','Segmented array has active readers, I/O or migration.');}
@@ -43,14 +63,46 @@ export async function createSegmentedBytes(byteLength,{budget,chunkBytes=4*1024*
  function track(value){if(!value||typeof value.then!=='function')return value;const task=Promise.resolve(value);pending.add(task);task.then(()=>pending.delete(task),()=>pending.delete(task));return task;}
  function readRam(target,offset,map=segments){const length=rangeLength(target);let done=0;while(done<length){const at=offset+done,index=Math.floor(at/chunkBytes),within=at%chunkBytes,n=Math.min(length-done,chunkBytes-within),source=map.get(index);if(source)byteView(target,done,n).set(source.subarray(within,within+n));else byteView(target,done,n).fill(0);done+=n;}return target;}
  const store={
-  byteLength,chunkBytes,
+  get byteLength(){return byteLength;},chunkBytes,
+  // Optional destructive compaction for private, idle temporary banks. Use
+  // the existing migration lock for asynchronous storage-worker replies.
+  verifyWritableTemporary(){
+   idle();
+   if(!disk?.verifyWritable||!disk.shrinkToPrefix||revocation||publicationGate)return false;
+   return track(disk.verifyWritable(byteLength));
+  },
+  shrinkTemporaryToPrefix(length){
+   idle();requireValue(Number.isSafeInteger(length)&&length>=0&&length<byteLength,'Invalid segmented prefix.');
+   if(!disk?.shrinkToPrefix||revocation||publicationGate)throw new EngineError('BUSY','Temporary bank cannot be reduced.');
+   const operation=Promise.resolve().then(()=>disk.shrinkToPrefix(length)).then(actual=>{
+    if(actual!==length)throw new EngineError('STORAGE_IO','Incomplete temporary bank reduction.');
+    byteLength=length;
+   }).finally(()=>{migration=null;});
+   migration=operation;return operation;
+  },
   pinIoWorkspace(){alive();if(!disk?.stagingBytes)return null;const owner=acquireMigrationWorkspace(budget,disk.stagingBytes);ioWorkspaces.add(owner);let closed=false;return {async release(){if(closed)return;closed=true;ioWorkspaces.delete(owner);await owner.release();}};},
-  get storage(){return selected;},get shared(){return selected==='memory'&&shareable;},
+  get canSpill(){return canMigrate||idleStorage.has(store);},get storage(){return selected;},get shared(){return selected==='memory'&&shareable;},
+  get hasReadCache(){return disk?.hasReadCache===true;},
+  releaseReadCache(){
+   if(disposed||pending.size||migration||pins)return 0;
+   return disk?.releaseReadCache?.()??0;
+  },
   // The logical reservation includes sparse zero banks that were never created.
   // Only materialized banks can make backing available when this owner retires.
   get allocatedBackingBytes(){return allocatedBankBytes();},
   get allocationRecovery(){return allocationRecovery?{...allocationRecovery}:null;},
-  readInto(target,offset=0,options){const bytes=byteRange(target);range(offset,rangeLength(bytes));if(migration)return migration.then(()=>{byteView(bytes);return store.readInto(target,offset,options);});return disk?track(diskWorkspace()&&disk.stagingBytes&&!options?.reserve?diskWorkspace().run(reserve=>disk.readInto(target,offset,{...options,reserve}),options):disk.readInto(target,offset,options)):(readRam(bytes,offset),target);},
+  readInto(target,offset=0,options){const bytes=byteRange(target);range(offset,rangeLength(bytes));if(migration){
+    // Readers waiting for an optional spill can still use the intact RAM
+    // bank if the write failed. A failed allocation recovery is different:
+    // it was required to commit a write, so readers must see that error.
+    const optional=selected==='memory'&&!recoveringAllocation;
+    const resume=()=>{checkAbort(options?.signal);byteView(bytes);return store.readInto(target,offset,options);};
+    return migration.then(resume,error=>{
+     if(!optional||disposed||selected!=='memory')throw error;
+     return resume();
+    });
+   }
+   return disk?track(diskWorkspace()&&disk.stagingBytes&&!options?.reserve?diskWorkspace().run(reserve=>disk.readInto(target,offset,{...options,reserve}),options):disk.readInto(target,offset,options)):(readRam(bytes,offset),target);},
   write(source,offset=0,options){
    const original=source;source=byteRange(source);const length=rangeLength(source);range(offset,length);
    if(migration&&recoveringAllocation)return migration.then(()=>{checkAbort(options?.signal??signal);return store.write(source,offset,options);});
@@ -110,22 +162,38 @@ export async function createSegmentedBytes(byteLength,{budget,chunkBytes=4*1024*
    let acquiredWorkspace=false;
    if(target==='memory'&&!migrationWorkspace&&migrationBytes){migrationWorkspace=acquireMigrationWorkspace(budget,migrationBytes,{reserve:migrationReserve});acquiredWorkspace=true;}
    const execute=async staging=>{
-    let candidate,ramReserved=false,committed=false,nextOwners,next;
+    let candidate,ramReserved=false,committed=false,nextOwners,next,primary;
     try{
+     const slot=target==='temporary'?'provisional':'promoted';
+     if(retiringFiles[slot]){await removeFile(retiringFiles[slot],slot);alive();checkAbort(signal);}
      if(target==='temporary'){
-      candidate=await (await sessionFor(signal)).create(byteLength,{signal});
+      candidate=await (await sessionFor(signal,store)).create(byteLength,{signal});
       // Borrow already-accounted chunks. Sparse holes remain zero in both stores.
-      for(const [index,data] of segments){alive();await controlCheckpoint(signal);await candidate.write(data,index*chunkBytes,{reserve:staging});}
-      if(source){alive();checkAbort(signal);await candidate.write(source,offset,{reserve:staging});}
-      await candidate.flush?.();alive();checkAbort(signal);
+      for(const [index,data] of segments){alive();await controlCheckpoint(signal);confirm(await candidate.write(data,index*chunkBytes,{reserve:staging}));}
+      if(source){alive();checkAbort(signal);confirm(await candidate.write(source,offset,{reserve:staging}));}
+      confirm(await candidate.flush?.());alive();checkAbort(signal);
       disk=candidate;candidate=null;selected='temporary';committed=true;retireBanks();
      }else{
       budget.retain(byteLength);ramReserved=true;next=new Map();nextOwners=new Map();
       for(let index=0;index<Math.ceil(byteLength/chunkBytes);index++){alive();await controlCheckpoint(signal);const data=allocate(index,nextOwners);next.set(index,data);await disk.readInto(data,index*chunkBytes,{reserve:staging});}
-      alive();checkAbort(signal);const previous=disk;disk=null;segments=next;backings=nextOwners;selected='memory';residentRelease=()=>{budget.retained-=byteLength;};retained=true;ramReserved=false;committed=true;await previous.dispose();
+      alive();checkAbort(signal);const previous=disk;disk=null;segments=next;backings=nextOwners;selected='memory';residentRelease=()=>{budget.retained-=byteLength;};retained=true;ramReserved=false;committed=true;await removeFile(previous,'promoted');
      }
      return true;
-    }finally{if(ramReserved)budget.retained-=byteLength;if(!committed){next?.clear();for(const entry of nextOwners?.values()??[]){entry.unpin?.();entry.release?.();}await candidate?.dispose();}}
+    }catch(error){primary=error;throw error;}
+    finally{
+     if(ramReserved)budget.retained-=byteLength;
+     if(!committed){
+      next?.clear();
+      for(const entry of nextOwners?.values()??[]){entry.unpin?.();entry.release?.();}
+      if(candidate)try{await removeFile(candidate,'provisional');}
+      catch(cleanup){
+       // Keep the original incident even if it is frozen or is a primitive.
+       if(primary&&typeof primary==='object')try{
+        (primary.cleanupErrors??=[]).push({code:cleanup?.code??'STORAGE_IO'});
+       }catch{}
+      }
+     }
+    }
    };
    const execution=migrationWorkspace&&!reserve?migrationWorkspace.run(execute,{signal}):execute(reserve);
    const operation=execution.catch(async error=>{if(acquiredWorkspace&&selected!=='memory'){const workspace=migrationWorkspace;migrationWorkspace=null;await workspace.release();}throw error;});
@@ -160,7 +228,7 @@ export async function createSegmentedBytes(byteLength,{budget,chunkBytes=4*1024*
   markCold(value=true){alive();cold=!!value;for(const entry of backings.values())entry.release?.setReclaimable(cold);return this;},
   dispose(){
    if(disposing)return disposing;disposed=true;unregisterReclaimer?.();
-   const task=(async()=>{if(migration)await Promise.allSettled([migration]);if(pending.size)await Promise.allSettled([...pending]);if(pins)await new Promise(resolve=>{pinsReleased=resolve;});let failed=false,failure;for(const retire of[()=>retireBanks(),async()=>{if(disk){await disk.dispose();disk=null;}},async()=>{if(migrationWorkspace){await migrationWorkspace.release();migrationWorkspace=null;}}])try{await retire();}catch(error){if(!failed){failed=true;failure=error;}else if(failure&&typeof failure==='object')try{(failure.cleanupErrors??=[]).push({code:error?.code,message:String(error?.message??error)});}catch{}}if(failed)throw failure;})();disposing=task;void task.catch(()=>{if(disposing===task)disposing=null;});return task;
+   const task=(async()=>{if(migration)await Promise.allSettled([migration]);if(pending.size)await Promise.allSettled([...pending]);if(pins)await new Promise(resolve=>{pinsReleased=resolve;});let failed=false,failure;for(const retire of[()=>retireBanks(),...['provisional','promoted'].map(slot=>()=>retiringFiles[slot]&&removeFile(retiringFiles[slot],slot)),async()=>{if(disk){confirm(await disk.dispose());disk=null;}},async()=>{if(migrationWorkspace){await migrationWorkspace.release();migrationWorkspace=null;}}])try{await retire();}catch(error){if(!failed){failed=true;failure=error;}else if(failure&&typeof failure==='object')try{(failure.cleanupErrors??=[]).push({code:error?.code,message:String(error?.message??error)});}catch{}}if(failed)throw failure;})();disposing=task;void task.catch(()=>{if(disposing===task)disposing=null;});return task;
   }
  };
  // Finished result planes may leave RAM without giving up their ownership or
@@ -174,8 +242,8 @@ export function adoptSharedSegmentedBytes(descriptor,{reservation,...options}){
  return createSegmentedBytes(descriptor.byteLength,{...options,chunkBytes:descriptor.chunkBytes,storage:'memory',shared:true,[ADOPT_SHARED]:{segments:descriptor.segments,reservation}});
 }
 
-export function markColdStoredResults(value){
- const seen=new Set(),visit=item=>{if(!item||typeof item!=='object'||seen.has(item)||ArrayBuffer.isView(item)||item instanceof ArrayBuffer||(typeof SharedArrayBuffer==='function'&&item instanceof SharedArrayBuffer))return;seen.add(item);if(typeof item.markCold==='function'){item.markCold();return;}for(const child of Object.values(item))visit(child);};visit(value);
+export function markColdStoredResults(value,onBank){
+ const seen=new Set(),visit=item=>{if(!item||typeof item!=='object'||seen.has(item)||ArrayBuffer.isView(item)||item instanceof ArrayBuffer||(typeof SharedArrayBuffer==='function'&&item instanceof SharedArrayBuffer))return;seen.add(item);if(typeof item.markCold==='function'){item.markCold();onBank?.(item);return;}for(const child of Object.values(item))visit(child);};visit(value);
 }
 export async function copyBlobToSegments(blob,store,{budget,signal,onProgress}={}){
  requireValue(blob instanceof Blob&&blob.size===store.byteLength,'Blob and storage lengths differ.');

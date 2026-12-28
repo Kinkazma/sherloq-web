@@ -23,10 +23,10 @@ export async function compositeConfiguration(){
 export async function createCompositeClient(options){
  const {deployment,methods}=await compositeConfiguration(),client=await createM2WorkerClient({...options,methods});
  let disposed=false,closing=false,disposal,gracefulRegional=false;const regionalResults=new Map();
- async function readWindow(id,view,rect){
+ async function readWindow(owner,id,view,rect){
   if(disposed)throw Object.assign(Error('Composite disposed'),{code:'CANCELLED'});
-  const frame=await client.renderWindow(id,view,rect);
-  try{const data=new Uint8Array(frame.bytes);for(let at=0;at<data.length;at+=client.ready.windowBytes)data.set(await client.readExport(frame.id,at,Math.min(client.ready.windowBytes,data.length-at)),at);return {width:frame.width,height:frame.height,data};}
+  const frame=await owner.renderWindow(id,view,rect);
+  try{const data=new Uint8Array(frame.bytes);for(let at=0;at<data.length;at+=client.ready.windowBytes)data.set(await owner.readExport(frame.id,at,Math.min(client.ready.windowBytes,data.length-at)),at);return {width:frame.width,height:frame.height,data};}
   finally{await client.releaseExport(frame.id);}
  }
  return {...client,deployment,
@@ -46,8 +46,10 @@ export async function createCompositeClient(options){
   async release(id){await client.release(id);regionalResults.delete(id);},
   surface(result,view,cache,changed,onError){
    return createRemoteSurface({id:result.id,view,width:result.width,height:result.height},cache,async(action,{tile,rect})=>{
-    if(action==='read-window')return {pixels:await readWindow(result.id,view,rect)};
-    return client.readDisplay(result.id,view,tile);
+    // Keep late frame reads inside the funded wrapper so a refused partial
+    // grant is reconsidered on the next read, just like exports.
+    if(action==='read-window')return {pixels:await readWindow(this,result.id,view,rect)};
+    return this.readDisplay(result.id,view,tile);
    },changed,onError);
   },
   dispose(){if(disposed)return Promise.resolve();if(disposal)return disposal;closing=true;const task=(async()=>{await(gracefulRegional?client.disposeGracefully():client.dispose());regionalResults.clear();disposed=true;})();disposal=task.finally(()=>{disposal=null;});return disposal;}

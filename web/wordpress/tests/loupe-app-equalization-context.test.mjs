@@ -6,6 +6,8 @@ import vm from 'node:vm';
 import {equalizationMethods,equalizationState} from '../sherloq-browser/assets/equalization-menu.js';
 import {effectDefaults,hasLoupeEffects,validateLoupeEffects} from '../sherloq-browser/assets/loupe-effects-settings.js';
 import {EngineError} from '../sherloq-browser/assets/unified-engine/src/errors.js';
+import {createProgressDisplay} from '../sherloq-browser/assets/analysis-progress.js';
+import {timingOperation} from '../sherloq-browser/assets/progress-costs.js';
 import {createFirstSourceFrameGate} from '../sherloq-browser/assets/first-source-frame-gate.js';
 const appPath=new URL('../sherloq-browser/assets/app.js',import.meta.url),source=await readFile(appPath,'utf8');
 const clone=value=>JSON.parse(JSON.stringify(value));
@@ -38,9 +40,16 @@ function wholeImageFixture({restricted=false,bounds=null,firstSourcePending=fals
  Object.assign(c.source,{width,height});c.pointerLoupe.prepareImage=async(input,effects)=>{prepared.push({input,effects:clone(effects)});return{width,height,metrics:{protocolPrepared:true},close(){}};};
  c.jpegDctFormatNotice=()=>null;c.zeroViewCurrent=()=>false;c.EngineError=EngineError;c.publishCalculationError=(error,details)=>refusals.push({error,details});
  c.presentedFrameOwners=new WeakMap();c.presentedSurface=null;c.preparedMagnifierPaintTicket=null;c.acknowledgedToolFrames=new WeakSet();c.requestAnimationFrame=callback=>{frames.set(++frameId,callback);return frameId;};c.cancelAnimationFrame=id=>frames.delete(id);
- new vm.Script(section('function queueAnalysis(', '\nlet layouts=')+'\n'+functionText('reportPreparedMagnifierPainted','beginSourceFrame')+'\n'+section('async function run(', '\nlet localDownloadShelf;')+'\n'+section('async function runIndividual(', '\n function translateTaskActions(')+'\nglobalThis.__whole={queueAnalysis,runIndividual,reportPreparedMagnifierPainted};',{filename:appPath.pathname+'#actual-whole-image-auto'}).runInContext(c);
+ // The real progress helpers and timeline run without a browser animation loop.
+ // Keep their ticks separate from the compositor callbacks exercised below.
+ const readings=[];
+ Object.assign(c,{destroyed:false,individualClient:null,timingOperation,
+  progressDisplay:createProgressDisplay({bar:c.$('progress'),publish:value=>readings.push(value),request:()=>null,now:()=>0})});
+ const progress=section('function startProgress(', '\nlet experimentalToolsEnabled=');
+ const prepareSpace=section('async function prepareResultSpace(', '\npanelResidency=');
+ new vm.Script(progress+'\n'+prepareSpace+'\n'+section('function queueAnalysis(', '\nlet layouts=')+'\n'+functionText('reportPreparedMagnifierPainted','beginSourceFrame')+'\n'+section('async function run(', '\nlet localDownloadShelf;')+'\n'+section('async function runIndividual(', '\n function translateTaskActions(')+'\nglobalThis.__whole={queueAnalysis,runIndividual,reportPreparedMagnifierPainted};',{filename:appPath.pathname+'#actual-whole-image-auto'}).runInContext(c);
  let gate,sourcePresentations=0;if(firstSourcePending){gate=createFirstSourceFrameGate({isCurrent:owner=>h.state.sourceCurrent&&owner.source===c.source,onReady:owner=>{if(owner.analysisRequested)c.__whole.queueAnalysis();},onPresented:()=>sourcePresentations++});gate.begin({source:c.source});c.firstSourceFrame=gate;}
- return{...h,timers,frames,prepared,rendered,errors,statuses,refusals,gate,get sourcePresentations(){return sourcePresentations;},paintPrepared(){c.presentedSurface=c.result;c.presentedFrameOwners.set(c.result,()=>h.state.sourceCurrent);c.__whole.reportPreparedMagnifierPainted(c.result);},paintFrame(){const pending=[...frames.values()];frames.clear();for(const callback of pending)callback();},paintPost(){for(const [id,timer]of timers)if(timer.delay===0){timers.delete(id);timer.callback();}},run:()=>c.__whole.runIndividual(),async flush(){const pending=[...timers.values()];timers.clear();for(const timer of pending){assert.equal(timer.delay,250);await timer.callback();}for(let i=0;i<4;i++)await new Promise(resolve=>setImmediate(resolve));assert.equal(c.busy,false);assert.equal(errors.length,0,errors[0]?.stack);},setRestricted(value){restricted=value;},setBounds(value){bounds=value;}};
+ return{...h,readings,timers,frames,prepared,rendered,errors,statuses,refusals,gate,get sourcePresentations(){return sourcePresentations;},paintPrepared(){c.presentedSurface=c.result;c.progressDisplay.presented(c.result);c.presentedFrameOwners.set(c.result,()=>h.state.sourceCurrent);c.__whole.reportPreparedMagnifierPainted(c.result);},paintFrame(){const pending=[...frames.values()];frames.clear();for(const callback of pending)callback();},paintPost(){for(const [id,timer]of timers)if(timer.delay===0){timers.delete(id);timer.callback();}},run:()=>c.__whole.runIndividual(),async flush(){const pending=[...timers.values()];timers.clear();for(const timer of pending){assert.equal(timer.delay,250);await timer.callback();}for(let i=0;i<4;i++)await new Promise(resolve=>setImmediate(resolve));assert.equal(c.busy,false);assert.equal(errors.length,0,errors[0]?.stack);},setRestricted(value){restricted=value;},setBounds(value){bounds=value;}};
 }
 
 test('actual app context roundtrips every equalization method and all remembered values',()=>{
@@ -135,6 +144,40 @@ test('explicit scoped execution refuses extra effects before replacing the curre
 test('full-frame bounds use the same automatic composition as absent bounds',async()=>{
  for(const [width,height]of [[1376,774],[700,500]]){const h=wholeImageFixture({width,height,bounds:[0,0,width,height]}),next=clone(h.get());next.adjust.enabled=true;next.adjust.brightness=50;h.set(next);await h.flush();assert.equal(h.prepared.length,1);assert.equal(h.refusals.length,0);assert.equal(h.context.resultMeta.provenance.effects.adjust.brightness,50);assert.deepEqual(clone(h.context.resultMeta.provenance.params.bounds),[0,0,width,height]);h.assertGlobal();}
  const h=wholeImageFixture({bounds:[0,0,1376,774],restricted:true}),next=clone(h.get());next.adjust.enabled=true;h.set(next);await h.flush();assert.equal(h.prepared.length,0,'full-frame bounds cannot override a restricted source membership');await h.run();assert.equal(h.refusals[0].error.code,'SOURCE_SCOPE_UNSUPPORTED');h.assertGlobal();
+});
+
+test('whole-image progress waits for the current prepared surface and ignores an earlier one',async()=>{
+ const draw=functionText('draw','rememberSourceRegionPresentationSpace');
+ const paint=draw.indexOf('nextSurface.draw(');
+ assert.ok(paint>=0&&draw.indexOf('progressDisplay.presented(nextSurface)')>paint);
+ const h=wholeImageFixture(),next=clone(h.get()),c=h.context;
+ next.adjust.enabled=true;next.adjust.brightness=160;h.set(next);await h.flush();
+ const first=c.result;
+ assert.ok(first&&c.progressDisplay.current);
+ assert.ok(c.$('progress').value>0&&c.$('progress').value<1);
+ next.adjust.brightness=50;h.set(next);await h.flush();
+ assert.notEqual(c.result,first);
+ c.progressDisplay.presented(first);
+ assert.ok(c.progressDisplay.current);
+ assert.ok(h.readings.every(value=>value>=0&&value<1),'an earlier surface cannot finish the current run');
+ h.paintPrepared();
+ assert.equal(c.$('progress').value,1);
+ assert.equal(c.progressDisplay.current,undefined);
+ h.assertGlobal();
+});
+
+test('cancellation while preparing a whole-image magnifier never reports completion',async()=>{
+ const h=wholeImageFixture(),next=clone(h.get()),c=h.context;
+ let closed=0;
+ c.pointerLoupe.prepareImage=async()=>{c.individualCancelled=true;return{close(){closed++;}};};
+ next.adjust.enabled=true;h.set(next);await h.flush();
+ assert.equal(closed,1);
+ assert.equal(h.rendered.length,0);
+ assert.equal(c.resultMeta.status,'cancelled');
+ assert.equal(h.readings[0],0);
+ assert.ok(h.readings.every(value=>value>=0&&value<1));
+ assert.equal(c.progressDisplay.current,undefined);
+ h.assertGlobal();
 });
 
 test('a real pending Source gate releases deferred edits only after the prepared result is painted',async()=>{

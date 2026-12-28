@@ -1,3 +1,4 @@
+import {nativeNeuralProvider} from './gpu-native-boundary.js';
 import {copyDistancePolicy} from './copy-policy.js';
 import {neuralWindowDomainIdentity} from './neural-window-domain-identity.js';
 import {SparseCopyEngine} from './sparse-copy.js';
@@ -42,8 +43,8 @@ export function createLearnedSparseWindowCallback({original,budget,profile,hooks
    if(settings.family==='XFeat')return xfeatExtract(prepared.compiled.source,{...settings,budget,profile,signal:settings.signal,candidateDomain:prepared.candidateDomain,onOwner:captureNative});
    requireValue(['ALIKED','ALIKED rotation'].includes(settings.family),'Unexpected native learned family.');
    const backend=settings.backend,signal=settings.signal,window=resource.window;
-   const runtime=await strictAlikedRuntime?.({backend,profile,signal,window,prepared,family:settings.family,models:settings.model?.graphs,inputSide:settings.inputSide,detectionThreshold:settings.detectionThreshold});checkAbort(signal);
-   const requestedProvider=backend==='cpu'?'wasm':backend==='webgpu'||globalThis.navigator?.gpu?'webgpu':'wasm';
+   const requestedProvider=await nativeNeuralProvider(backend,signal);
+   const runtime=await strictAlikedRuntime?.({backend,provider:requestedProvider,profile,signal,window,prepared,family:settings.family,models:settings.model?.graphs,inputSide:settings.inputSide,detectionThreshold:settings.detectionThreshold});checkAbort(signal);
    if(runtime?.dispose)captureNative(runtime);
    if(!runtime||runtime.provider!==requestedProvider||!['wasm','webgpu'].includes(runtime.provider))throw new EngineError('SOURCE_SCOPE_BACKEND_UNQUALIFIED','This fragmented ALIKED window needs a native adapter qualified for the requested backend; the ordinary rectangle GPU path is preserved.',{details:{backend,requestedProvider,windowId:window.id}});
    const coverage=await planAlikedStrictContexts(prepared.compiled.source.view,{budget,signal,width:image.width,height:image.height,inputSide:settings.inputSide});captureNative({dispose:()=>coverage.dispose()});

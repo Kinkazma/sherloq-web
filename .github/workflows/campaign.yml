@@ -97,7 +97,7 @@ jobs:
           sparse-checkout: |
             /qualification/
             /web/wordpress/sherloq-browser/assets/dependency-config.json
-            /web/wordpress/sherloq-browser/assets/dependency-manifest-6a4d10c5c02230a1f293cbadef8877a0775094149186498b2fb7b458274797f1.json
+            /web/wordpress/sherloq-browser/assets/dependency-manifest-cf76803a0fe788884c75a4044cf072dc530b57951ae022fa974643ae95c73a53.json
             /web/wordpress/sherloq-browser/assets/feature-catalog.json
           persist-credentials: false
           fetch-depth: 1
@@ -130,7 +130,7 @@ jobs:
           sparse-checkout: |
             /qualification/
             /web/wordpress/sherloq-browser/assets/dependency-config.json
-            /web/wordpress/sherloq-browser/assets/dependency-manifest-6a4d10c5c02230a1f293cbadef8877a0775094149186498b2fb7b458274797f1.json
+            /web/wordpress/sherloq-browser/assets/dependency-manifest-cf76803a0fe788884c75a4044cf072dc530b57951ae022fa974643ae95c73a53.json
             /web/wordpress/sherloq-browser/assets/feature-catalog.json
           persist-credentials: false
           fetch-depth: 1

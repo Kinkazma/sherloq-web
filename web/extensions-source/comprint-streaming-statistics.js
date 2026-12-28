@@ -52,13 +52,68 @@ export function comprintFeatureWindow(width,height,row,column,rows,columns,haloC
 }
 function windowPlane(source,width,rect){const result=new Float32Array(rect.width*rect.height);for(let y=0;y<rect.height;y++)result.set(source.subarray((rect.y+y)*width+rect.x,(rect.y+y)*width+rect.x+rect.width),y*rect.width);return result;}
 
+
+// The complete covariance and basis must already exist. Only the private
+// SPAM bank is eligible, and only after OPFS retired the failed PCA request.
+export async function allocateComprintProjection(features,projectionBytes,options,banks){
+ try{
+  const projected=await createSegmentedBytes(projectionBytes,{...options,label:'comprint-global-PCA32'});
+  banks.push(projected);return {projected};
+ }catch(error){
+  abort(options.signal);
+  const a=error?.details?.opfsAllocation;
+  if(options.temporarySession?.backend!=='opfs'||features.storage!=='temporary'||features.byteLength!==projectionBytes*8||
+     a?.retired!==true||a.byteLength!==projectionBytes||error.details.temporaryArrayRetirementPending||
+     !(error.code==='STORAGE_QUOTA'&&['quota','allowance'].includes(a.reason)||error.code==='STORAGE_IO'&&a.reason==='empty'))throw error;
+  if(await features.verifyWritableTemporary()!==true)throw error;
+  abort(options.signal);
+  return {projected:features,projectionFallback:{from:'two-banks',to:'spam-prefix',code:error.code,reason:a.reason}};
+ }
+}
+
+// Consume each entire band before writing its projection in ascending order.
+// After k cells the output ends at 256*k and unread SPAM starts at 2048*k.
+export async function projectComprintBands({features,projected,banks,validity,training,chunkCells,main,call,basis,signal,onProgress,progress}){
+ let trainingAt=0;
+ const cells=validity.length;
+ // Only one projection may be in flight. Its input has no reader after the
+ // worker replies. Reuse one full band under pressure, including a short tail.
+ abort(signal);
+ const scratch=projected===features?new Float32Array(Math.min(cells,chunkCells)*512):null;
+ for(let at=0;at<cells;at+=chunkCells){
+  abort(signal);const n=Math.min(chunkCells,cells-at),band=scratch?scratch.subarray(0,n*512):new Float32Array(n*512);
+  await features.readInto(new Uint8Array(band.buffer,band.byteOffset,band.byteLength),at*512*4,{signal});abort(signal);
+  const part=await call(main,'project_chunk',{features:tensor(band,[n,512]),basis:basis.outputs.basis},{signal,onProgress}),values=part.outputs.projected.data;
+  abort(signal);
+  if(!(values instanceof Float64Array)||values.length!==n*32)throw Error('Comprint projection geometry changed');
+  await projected.write(new Uint8Array(values.buffer,values.byteOffset,values.byteLength),at*32*8,{signal});
+  for(let i=0;i<n;i++)if(validity[at+i]){training.set(values.subarray(i*32,(i+1)*32),trainingAt*32);trainingAt++;}
+  progress(at+n);
+ }
+ if(trainingAt*32!==training.length)throw Error('Comprint training population changed');
+ abort(signal);await projected.flush();abort(signal);
+ if(projected===features)await projected.shrinkTemporaryToPrefix(cells*32*8);
+ else{await features.dispose();banks.shift();}
+ abort(signal);
+}
+
+export async function retireComprintStorage(banks,ownedSession,workspace,primary){
+ const failures=[];
+ for(const bank of banks)try{await bank.dispose();}catch(error){failures.push(error);}
+ try{await ownedSession?.dispose();}catch(error){failures.push(error);}finally{workspace();}
+ if(failures.length){
+  if(primary?.error&&Object.isExtensible(primary.error))primary.error.comprintCleanupErrors=failures.map(e=>({message:String(e?.message??e),code:e?.code}));
+  else if(!primary)throw new AggregateError(failures,'Comprint temporary storage cleanup failed');
+ }
+}
+
 /** The caller owns admitted persistent workers; banks share its common budget. */
 export async function analyzeComprintStreaming({luminance,fingerprint,width,height,main,call,fitSlots,retireFits,featureSlots,retireFeatures,resourceSnapshot=()=>({}),budget,getTemporarySession,temporarySession,storage='temporary',signal,onProgress,maxWorkers=4,blockColumns=256,chunkedEM=true}){
  if(!budget)throw Error('Segmented Comprint requires the shared memory budget');
  if(!Number.isSafeInteger(blockColumns)||blockColumns<1||blockColumns>256)throw Error('Invalid Comprint feature window width');
  const started=performance.now(),grid=comprintGrid(width,height),moments=comprintFingerprintMoments(fingerprint),blockRows=8;
  const validity=new Uint8Array(grid.cells),range0=Float64Array.from({length:grid.rows},(_,i)=>49.5+i*8),range1=Float64Array.from({length:grid.columns},(_,i)=>49.5+i*8),sum=new Float64Array(512);
- let ownedSession,storageFallback;
+ let ownedSession,storageFallback,primary;
  const banks=[],timings={},resources=[],observe=phase=>resources.push({phase,...resourceSnapshot()}),options={budget,getTemporarySession,temporarySession,storage,signal,owner:'comprint-statistics',chunkBytes:4*MiB};let validCount=0;
  const featureBytes=grid.cells*512*4,projectionBytes=grid.cells*32*8;
  const workspace=budget.reserve(blockRows*grid.columns*512*4*3+64*MiB);
@@ -110,19 +165,15 @@ export async function analyzeComprintStreaming({luminance,fingerprint,width,heig
    onProgress?.({phase:'comprint-stream-covariance',completed:Math.min(row+blockRows*workers,grid.rows),total:grid.rows});
   }
   observe('covariance-complete');await retireFeatures();timings.covariance=(performance.now()-stage)/1000;const basis=await call(main,'stream_basis',{covariance:tensor(covariance,[512,512]),count:tensor(Float64Array.of(validCount))},{signal,onProgress});
-  const projected=await createSegmentedBytes(projectionBytes,{...options,label:'comprint-global-PCA32'});banks.push(projected);
+  const {projected,projectionFallback}=await allocateComprintProjection(features,projectionBytes,options,banks);
   const trainingReservation=budget.reserve(validCount*32*8);let training,trainingBacking;
-  const releaseTraining=()=>{training=null;const retired=trainingBacking?.();trainingBacking=null;if(retired>0)budget.notifyBackingRelease?.('array-buffer',retired);trainingReservation();};
+  let trainingReleased=false;const releaseTraining=()=>{if(trainingReleased)return;trainingReleased=true;training=null;const retired=trainingBacking?.();trainingBacking=null;if(retired>0)budget.notifyBackingRelease?.('array-buffer',retired);trainingReservation();};
   try{
-   training=new Float64Array(globalThis.crossOriginIsolated&&typeof SharedArrayBuffer==='function'?new SharedArrayBuffer(validCount*32*8):new ArrayBuffer(validCount*32*8));trainingBacking=budget.registerBacking?.('array-buffer',training.byteLength,{owner:'comprint-statistics',label:'full-PCA32-training',identity:training.buffer,state:'materialized'});let trainingAt=0;stage=performance.now();
-   for(let row=0;row<grid.rows;row+=blockRows){
-    abort(signal);const nr=Math.min(blockRows,grid.rows-row),band=new Float32Array(nr*grid.columns*512);await features.readInto(new Uint8Array(band.buffer),row*grid.columns*512*4,{signal});
-    const part=await call(main,'project_chunk',{features:tensor(band,[nr*grid.columns,512]),basis:basis.outputs.basis},{signal,onProgress}),values=part.outputs.projected.data;
-    await projected.write(new Uint8Array(values.buffer),row*grid.columns*32*8,{signal});
-    for(let i=0;i<nr*grid.columns;i++)if(validity[row*grid.columns+i]){training.set(values.subarray(i*32,(i+1)*32),trainingAt*32);trainingAt++;}
-    onProgress?.({phase:'comprint-stream-projection',completed:Math.min(row+nr,grid.rows),total:grid.rows});
-   }
-   await projected.flush();await features.dispose();timings.projection=(performance.now()-stage)/1000;
+   training=new Float64Array(globalThis.crossOriginIsolated&&typeof SharedArrayBuffer==='function'?new SharedArrayBuffer(validCount*32*8):new ArrayBuffer(validCount*32*8));trainingBacking=budget.registerBacking?.('array-buffer',training.byteLength,{owner:'comprint-statistics',label:'full-PCA32-training',identity:training.buffer,state:'materialized'});stage=performance.now();
+   if(projectionFallback)onProgress?.({phase:'comprint-projection-fallback',...projectionFallback});
+   await projectComprintBands({features,projected,banks,validity,training,main,call,basis,signal,onProgress,
+    chunkCells:blockRows*grid.columns,progress:completed=>onProgress?.({phase:'comprint-stream-projection',completed:completed/grid.columns,total:grid.rows})});
+   timings.projection=(performance.now()-stage)/1000;
    // Full original EM, never an image subset. Heap follows its actual N×32 data.
    const fitHeapBytes=Math.ceil(Math.max(256*MiB,chunkedEM?training.byteLength+validCount*16+256*MiB:training.byteLength*5+160*MiB)/(64*MiB))*64*MiB;
    if(fitHeapBytes>2048*MiB)throw Object.assign(new Error('Comprint exact EM working set exceeds the qualified 2 GiB worker ceiling'),{code:'COMPRINT_EM_MEMORY',details:{validCount,fitHeapBytes}});
@@ -146,7 +197,7 @@ export async function analyzeComprintStreaming({luminance,fingerprint,width,heig
    const map=new Float64Array(grid.cells);stage=performance.now();
    for(let at=0;at<grid.cells;at+=8192){abort(signal);const n=Math.min(8192,grid.cells-at),values=new Float64Array(n*32);await projected.readInto(new Uint8Array(values.buffer),at*32*8,{signal});const result=await call(main,'finish_chunk',{...parameters,projected:tensor(values,[n,32])},{signal,onProgress});map.set(result.outputs.map.data,at);}
    timings.finish=(performance.now()-stage)/1000;timings.total=(performance.now()-started)/1000;
-   return {outputs:{map:tensor(map,[grid.rows,grid.columns]),valid:tensor(validity,[grid.rows,grid.columns]),range0:tensor(range0),range1:tensor(range1),eigs:basis.outputs.eigs},metadata:{method:'comprint',statistics_policy:chunkedEM?'official-Comprint-global-segmented-chunked-EM-f64':'official-Comprint-global-segmented-f64',source_revision:'e79cd7d9bc768cde6d0fbf77d4cea79ec31ce2aa',original_shape:[height,width],grid_shape:[grid.rows,grid.columns],valid_blocks:validCount,spam_features:512,pca_dimensions:32,replicates:10,max_iterations:100,seed:0,score_is_probability:false,ground_truth_available:false,timings_seconds:timings,normalization:moments,resources,segmentation:{blockRows,blockColumns,haloCells:2,featureBytes,projectionBytes,storage:features.storage,temporaryBackend:options.temporarySession?.backend??'caller-provided',temporaryFallback:storageFallback??null,fitHeapBytes,chunkedEM,trainingBytes:validCount*32*8,resize:false,subsample:false},parallel:{workers,feature_workers:featureWorkers.length,em_workers:emWorkers,iterations:candidates.map(value=>value.iterations),initial_indices:Array.from(initialized.outputs.initial_indices.data),winning_replicate:best,likelihoods:candidates.map(value=>value.score)}}};
+   return {outputs:{map:tensor(map,[grid.rows,grid.columns]),valid:tensor(validity,[grid.rows,grid.columns]),range0:tensor(range0),range1:tensor(range1),eigs:basis.outputs.eigs},metadata:{method:'comprint',statistics_policy:chunkedEM?'official-Comprint-global-segmented-chunked-EM-f64':'official-Comprint-global-segmented-f64',source_revision:'e79cd7d9bc768cde6d0fbf77d4cea79ec31ce2aa',original_shape:[height,width],grid_shape:[grid.rows,grid.columns],valid_blocks:validCount,spam_features:512,pca_dimensions:32,replicates:10,max_iterations:100,seed:0,score_is_probability:false,ground_truth_available:false,timings_seconds:timings,normalization:moments,resources,segmentation:{blockRows,blockColumns,haloCells:2,featureBytes,projectionBytes,storage:features.storage,temporaryBackend:options.temporarySession?.backend??'caller-provided',temporaryFallback:storageFallback??null,...(projectionFallback?{projectionFallback}:{}),fitHeapBytes,chunkedEM,trainingBytes:validCount*32*8,resize:false,subsample:false},parallel:{workers,feature_workers:featureWorkers.length,em_workers:emWorkers,iterations:candidates.map(value=>value.iterations),initial_indices:Array.from(initialized.outputs.initial_indices.data),winning_replicate:best,likelihoods:candidates.map(value=>value.score)}}};
   }finally{releaseTraining();}
- }finally{try{await Promise.allSettled(banks.map(bank=>bank.dispose()));await ownedSession?.dispose();}finally{workspace();}}
+ }catch(error){primary={error};throw error;}finally{await retireComprintStorage(banks,ownedSession,workspace,primary);}
 }

@@ -13,24 +13,7 @@ import {noiseprintPlusSurface} from '../unified-engine/src/noiseprint-plus-surfa
 import {resolveComputeProfile} from '../unified-engine/src/profiles.js';
 import * as runtime from './runtime.mjs';
 
-function field(data, width, height, released) {
-  const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  const copy = (source, target, offset, Type, signal) => {
-    checkAbort(signal);
-    if (released() || !(target instanceof Type) || !Number.isSafeInteger(offset)
-        || offset < 0 || offset + target.length > source.length) {
-      throw new RangeError('Invalid or released hybrid scientific result window');
-    }
-    target.set(source.subarray(offset, offset + target.length));
-    return target;
-  };
-  return Object.freeze({
-    width, height, length: data.length, channels: 1, byteLength: data.byteLength,
-    storage: 'memory', elementType: 'Float32Array',
-    async readInto(target, offset = 0, {signal} = {}) { return copy(data, target, offset, Float32Array, signal); },
-    async readBytes(target, offset = 0, {signal} = {}) { return copy(bytes, target, offset, Uint8Array, signal); },
-  });
-}
+import {createHybridFields} from '../unified-engine/src/m2-hybrid-fields.js';
 
 // This estimate concerns only *optional* residence between requests. The
 // dynamically shaped ORT graph has its own allocator outside the M2 ledger.
@@ -138,8 +121,8 @@ function liveNoiseprint({v3, v3Windowed, batchModelReuse, noiseprint, budget, se
       let opening;
       let lease;
       let poolCleared = false, handed=false;
-      const getTemporarySession = () => {
-        opening ??= createTemporarySession({budget, signal}).then((session) => { temporary = session; return session; });
+      const getTemporarySession = ({signal:caller=signal}={}) => {
+        opening ??= createTemporarySession({budget,signal:caller}).then(value=>temporary=value,error=>{opening=null;throw error;});
         return opening;
       };
       try {
@@ -283,6 +266,7 @@ function singleWithWebNoise(options) {
         const reused = Boolean(session && sessionKey === key);
         if (!reused) {
           if (session) await lifetime.releaseGraph();
+          call.onProgress?.({phase:'trufor-v3-single-open'});
           session = await runtime.openSingleGraph({tablet, budget, provider: 'webgpu', strict: false, shape: [height, width],
             graphURL: options.v3.graph.url, graphSha256: options.v3.graph.sha256, guardProfile: options.v3.guardProfile});
           sessionKey = key;
@@ -291,6 +275,7 @@ function singleWithWebNoise(options) {
         // Weights and loader copies need no image-sized input or output leases.
         // Keep the original estimate for retiring idle Noiseprint workers.
         const pending=phased?19*native+resultBytes:0;
+        call.onProgress?.({phase:'trufor-v3-single-noise'});
         live = await noiseprint.run(image.surface, call.backend ?? 'auto', signal, call.onProgress,pending);
         if(phased){
           checkAbort(signal);
@@ -315,6 +300,7 @@ function singleWithWebNoise(options) {
           releaseRgb();
           scratch=budget.reserve(12*native);
         }
+        call.onProgress?.({phase:'trufor-v3-single-run'});
         const beforeGraph = performance.now();
         const outputs = await runtime.runOnceWithNoise(session.session, rgbTensor, noiseTensor, phased?()=>{
           // ORT has finished consuming RGB. Return the input before reserving
@@ -329,13 +315,14 @@ function singleWithWebNoise(options) {
           scratch=budget.reserve(4*native);
         }:undefined);
         const afterGraph = performance.now();
+        call.onProgress?.({phase:'trufor-v3-single-output'});
         checkAbort(signal);
         if (!Number.isFinite(outputs.score[0]) || outputs.noiseprint_pp.length !== live.values.length) {
           throw new Error('The hybrid emitted an invalid physical Noiseprint++ shape or score');
         }
         // The shared ORT helper has checked the returned residue bit for bit.
-        let released = false;
-        const activation = field(outputs.neuron333_activation, gridWidth, gridHeight, () => released);
+        const owner=createHybridFields(budget,retained,live.release),{field}=owner;
+        const activation = field(outputs.neuron333_activation, gridWidth, gridHeight);
         const data = {width, height, score: outputs.score[0], segmented: true,
           neuron333_activation: activation,
           neuron333: truforNeuron333Field(activation, width, height, {budget}),
@@ -343,12 +330,10 @@ function singleWithWebNoise(options) {
             neuron333: {...TRUFOR_NEURON333, grid: [gridHeight, gridWidth], capturedDuringFullInference: true},
             instrumentedGraphSha256: DIAGNOSTIC_GRAPH_SHA256, rgbDivisor: 256, imgsize: [height, width], coordinateSpace: 'source-pixels',
             attention: 'global', threshold: null, executor: 'sherloq-trufor-v3-r48-webgpu', model: options.v3.id, modelVersion: options.v3.version, graphSha256: session.verifiedSha256, guardProfile: options.v3.guardProfile},
-          map: field(outputs.map, width, height, () => released),
-          confidence: field(outputs.confidence, width, height, () => released),
-          noiseprint_pp: field(live.values, width, height, () => released),
+          map: field(outputs.map, width, height),
+          confidence: field(outputs.confidence, width, height),
+          noiseprint_pp: field(live.values, width, height, true),
         };
-        const releaseRetained = retained;
-        const releaseLive = live.release;
         const execution = {
           ...(outputs.v3Queue?{v3Queue:outputs.v3Queue}:{}),
           rgb8Sha256, rgbHashMs, shaderBounds: outputs.shaderBounds, graphVerifiedSha256: session.verifiedSha256, instrumentedGraphSha256: DIAGNOSTIC_GRAPH_SHA256, sessionRuns: 1, sessionReused: reused, sessionCreateMs: reused ? 0 : session.createMs,
@@ -364,7 +349,7 @@ function singleWithWebNoise(options) {
             noiseprintProgramSha256: noiseprint.programSha256,
             provider: 'actual Web Noiseprint++ and ONNX Runtime WebGPU with CPU operators permitted'},
           metrics: {cache: {result: false}, execution, memory: budget.snapshot(), preflightExecutions: 0},
-          release() { if (!released) { released = true; releaseLive(); releaseRetained(); } },
+          release:owner.release,
         };
       } catch (primary) {
         try { await finishAll([lifetime.releaseGraph, () => noiseprint.clear()]); }
@@ -393,6 +378,16 @@ function singleWithWebNoise(options) {
     renderWindow: (...args) => original.renderWindow(...args),
     exportNpz: (...args) => original.exportNpz(...args),
     memory: () => original.memory(),
+    async retireResultsForReuse(){
+      lifetime.assertReady();
+      if(active||lifetime.unavailable())throw new EngineError('BUSY','Hybrid TruFor session is busy.');
+      await original.retireResultsForReuse();
+    },
+    async retainedRuntimeBytes(){
+      if(!session||!budget.v3Measured)return 0;
+      const {gpuBytes}=await import('./ort/file.mjs');
+      return gpuBytes()+(session.windowed&&session.weightStorage==='memory'?options.v3.graph.bytes:0);
+    },
     clearCache: lifetime.clear,
     dispose() {
       active?.abort();

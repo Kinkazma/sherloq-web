@@ -1,3 +1,4 @@
+import {linkResultStores} from './result-residency.js';
 import {EngineError,requireValue,checkAbort,controlCheckpoint,normalizeResourceError} from './errors.js';
 
 export const CANDIDATE_COLUMNS=Object.freeze(['x','y','rgbChannelIndex','flag','originalValue','replacementValue']);
@@ -37,5 +38,5 @@ export function createCandidateTable(store,{budget,params}={}){
   },
   dispose(){if(disposing)return disposing;disposed=true;let task;try{task=Promise.resolve(store.dispose());}catch(error){return Promise.reject(error);}disposing=task;void task.catch(()=>{if(disposing===task)disposing=null;});return task;}
  };
- return table;
+ return linkResultStores(table,store);
 }

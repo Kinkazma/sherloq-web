@@ -4,9 +4,9 @@
     "engineVersion": "0.37.0-methods.1",
     "engineCommit": "5d39aebd7194662be47bccc89b7bbb160a7ae7ba",
     "increment": "440210e4665b4a62114cc5028b045414a0901aab55d39ab465136a7067b3e88c",
-    "dependency": "6a4d10c5c02230a1f293cbadef8877a0775094149186498b2fb7b458274797f1",
-    "sourceCount": 238,
-    "sha256": "18e552628aa0af07c2543fed788179138bc9183c31e44915b857ac8a3e44b039"
+    "dependency": "cf76803a0fe788884c75a4044cf072dc530b57951ae022fa974643ae95c73a53",
+    "sourceCount": 204,
+    "sha256": "dd6307fe7da39d16ba1d3cb58c16880db5c88e5a51c5f88bff5f9abf4b49e8e5"
   },
   "counts": {
     "tree": 67,
@@ -716,43 +716,43 @@
   ],
   "sources": {
     "app.html": {
-      "sha256": "a611b946836ee52a837dfa6693c3d894e98110c41e41b74d8b8d0a8126a13975"
+      "sha256": "fe9cd89249629902a93d6e7b6aa670db671acc3167840164453fc6607ddd2d4a"
     },
     "app.js": {
-      "sha256": "fda7931ecdf3e6b8db3e68f2f6f0bb1ba484fe5add7fbd79210d2a55da54bbd7"
+      "sha256": "e79e05c79f6fd86f598ecbb88865892b256320b9c85c64ff9cef2280cf6e9326"
     },
     "workspace.js": {
-      "sha256": "778e2aa09113893572a3389f304328977e0940b9120b3eaeb4ecc1e56c1ee812"
+      "sha256": "f2b8945f60aae118ea1652f6e48b50a06043755d6fd79443f53b678122e18db6"
     },
     "tool-workspace.js": {
-      "sha256": "8d83da23ebf489a5a0f577950d2b131416e6fb9107e3060691b60d4988b76fbd"
+      "sha256": "fd4452178d85f44e32df52a53df4f89a577cbc9e9d71222522990bb0d7114263"
     },
     "tool-client.js": {
-      "sha256": "62958a75f175b5a8787a9ee8fea0162a4a83384d6630cf65f8b37a9ff2539dba"
+      "sha256": "f07c76aa833ee8d76d70f7d5c309ffa887ad1e5863e45f5c48b0a6420bfefc59"
     },
     "integrated-config.json": {
       "sha256": "54018c6de6e8e40be90b9dc0541bdf6bd0a05ce8888ccf7e4a7b6b34095e6ee1"
     },
     "batch-catalog.js": {
-      "sha256": "a2dc6afe6edb5553911638d28178cf776fa8ccb11adc1bef01a928ab5c90f463"
+      "sha256": "5162cc32a39197b8bb88db994732caf5f06774ecfda8fd09af4cd9b67c2038d8"
     },
     "batch-import.js": {
-      "sha256": "bc96758975c3256262b3310379fc074899d47e5d8d930a4c1e9d9aa7eeff4d38"
+      "sha256": "4fbc2920ce168d11ff6cb5ecf09c6178c9673151371ff3e9b61a4225d4f20988"
     },
     "batch-runner.js": {
-      "sha256": "4981076cb2e60e06751e20003eeceef38a82d34b9f75fe96113b48a1af8f7430"
+      "sha256": "5d1b97b4c5fdda28002402af4e52ba95c2b09494b445a9bcc093317d26e1bff9"
     },
     "backend-mode-preferences.js": {
-      "sha256": "3bae09a2af6964b56d871192ff3f6ec742b132588892d0a1a615d1bfccf8f0df"
+      "sha256": "729e918259548d27021f51bfde5809802f59d127fce4f8af7309a040b050e36e"
     },
     "trufor-webgpu.js": {
       "sha256": "3a79276a47f1e736abf78392f06d2532ad9fbdd2de78a0c2903f5658af1c3ecf"
     },
     "tool-tree.js": {
-      "sha256": "81ac1ebe571a6382644bbc330cb79aa5dc08c3cfd8b9e9c9c5b625c6d60ecbeb"
+      "sha256": "52cf9cc13571fc7dc31b60aa5f71a2f61af9800ea253293c5b94bbd2528528a8"
     },
     "tool-catalog.js": {
-      "sha256": "b8d9678a95a1895e662f2a4611a4898f8cb29064c9a96feee9f3651bdcb20bd3"
+      "sha256": "78db7996a30b560824dacfeeb7f210ff8a01ea02c8cc8d7dc369c37205d65c7e"
     },
     "tool-defaults.js": {
       "sha256": "07b4b6f13357b627dce069253c746f3cba962907c16023c2515745022160a5c2"
@@ -764,16 +764,16 @@
       "sha256": "d2a65b3b303ff824b49f597d885f738dc481d424ffc1cd64889f16f6290bd75a"
     },
     "feature-catalog.json": {
-      "sha256": "288f1716980c656e6b200ae3d99f3396c70c4c2d13ac9fe1e37f0723d78d6656"
+      "sha256": "faacfd7728936eedff5dd1b7d639486dea7578c152b8447819354da0990a1e55"
     },
     "dependency-config.json": {
-      "sha256": "187150feabdcb14206cf97781c3e31ee81b1221c93984a7c3775654e62ef3bce"
+      "sha256": "e4187d6571567bf6405823d45eddf8ef9fd0e1b1bfb707c619b9278043038329"
     },
-    "dependency-manifest-6a4d10c5c02230a1f293cbadef8877a0775094149186498b2fb7b458274797f1.json": {
-      "sha256": "6a4d10c5c02230a1f293cbadef8877a0775094149186498b2fb7b458274797f1"
+    "dependency-manifest-cf76803a0fe788884c75a4044cf072dc530b57951ae022fa974643ae95c73a53.json": {
+      "sha256": "cf76803a0fe788884c75a4044cf072dc530b57951ae022fa974643ae95c73a53"
     },
     "unified-engine/src/index.js": {
-      "sha256": "ee39b5432ab16a90cc674771c6987cd756a3c34e92703d9d53fc417c3a9865a5"
+      "sha256": "ad71707d543fdf261c71df4fa511368a3c8587b501fc3b269e65c2f6054b0bf7"
     },
     "gradient-methods.js": {
       "sha256": "8bcbd39ef9ea4351ce4ab6c113a8559f9b45805766f700f43eb133076a0e1766"
@@ -785,10 +785,10 @@
       "sha256": "15a8cb0f8ff82577b57d6a6e9472601c00776dc64d218f373d021afb9c7d854b"
     },
     "trufor-v3/model.json": {
-      "sha256": "65dcf184c8e76d964beac641a0e8aee9eb9d72b157e72f8558c90eb2ddf790c2"
+      "sha256": "46cfad4522f2608f266e91edee500f0b10313bc14b8608892531bdefa6f9aebc"
     },
     "trufor-mini2p/model.json": {
-      "sha256": "8d1079c7d78e1285ec23877045022e6428db4da1329c948f653cff4931591029"
+      "sha256": "db229efed272c5b6ba6180e56fc47d252b3e0d54838ef412784ca42bc7626fe5"
     }
   },
   "gaps": {
@@ -817,6 +817,6 @@
     "unlistedResources": []
   },
   "schema": "sherloq.qualification.panel-catalog/1",
-  "base": "0354c12ce38d5b389174306e82287f85c77c35b120cea2fec701bf0a9af793d8",
+  "base": "e80868a024755ccdb8962af55234e46f4c10604f8a58e62cc759d9e7e165dc8e",
   "addedDeclarations": []
 }

@@ -1,4 +1,5 @@
-import {neuralUsefulExecutionSnapshot} from './neural-graph-pool.js';
+import {pageResultStores} from './result-residency.js';
+import {neuralUsefulExecutionSnapshot,idleNeuralThreadBytes,coolIdleNeuralGraphs} from './neural-graph-pool.js';
 import {sourceRegionTransportBytes} from './source-region-transport.js';
 import {compositeSourceDomain,compositeRegionalImage,compositeRegionalResult} from './composite-regional-source.js';
 import {receiveM2SourceRegionInput} from './m2-source-region-input.js';
@@ -23,7 +24,7 @@ import {createCatnetSourceRegionRouter} from './catnet-source-region-router.js';
 import {createCfaSourceRegionRouter} from './cfa-source-region-router.js';
 import {createSplicebusterAnalyzer} from './splicebuster-analyzer.js';
 const MAX_WINDOW=4*1024**2;
-const resultRetirementOwner=r=>r.cfaNativeOwner||r.splicebusterNativeOwner;
+const resultRetirementOwner=r=>r.value?.release?.retryableHybrid===true||r.cfaNativeOwner||r.splicebusterNativeOwner;
 const exportRetirementOwner=e=>e.compositeNativeOwner||e.splicebusterNativeOwner;
 async function retireM2Owners(actions,options={}){
  let failed=Object.hasOwn(options,'primary'),failure=options.primary;
@@ -33,13 +34,88 @@ async function retireM2Owners(actions,options={}){
 /** One shared budget across M2 families. Numeric arrays stay in the host worker. */
 export function createM2WorkerHost({post,loadFactory=async url=>(await import(url)).default,analyzerFactories={},loadOriginal=loadM2SegmentedOriginal}={}){
  let config,budget,profile,disposed=false,closing=false,next=1,codecBytes=0;const externalMemory=new Map(),analyzers=new Map(),pending=new Map(),results=new Map(),exports=new Map(),operations=new Set(),cfaSourceRetirements=new Set();
+ let hardLimitBytes,idle=false,maintenance=false,requiresFullGrant=false,minimumGrantBytes=0;
+ const grant=()=>({requiresFullGrant,minimumGrantBytes:Math.max(minimumGrantBytes,budget.total())});
  const memory=()=>({...budget.snapshot(),residentCodecBytes:codecBytes,...(retirementFailures?{retirementFailures,retirementDetailsOmitted:retirementFailures-refused.size}:{})});
+ // The command itself is in operations. No export descriptor, borrowed
+ // workspace or outstanding read may cross a budget handoff.
+ function requireIdle(){
+  if(operations.size!==1||pending.size||exports.size||externalMemory.size||cfaSourceRetirements.size||
+     budget.recovering||[...results.values()].some(r=>r.references!==1||r.releaseRequested||r.retiring))
+   throw new EngineError('BUSY','An M2 operation or loan is still active.');
+  checkCloseReceipt();
+ }
+ async function coolResults(id,{targetBytes=Infinity,cacheTargetBytes=0}){
+  requireIdle();
+  requireValue(targetBytes===Infinity||Number.isSafeInteger(targetBytes)&&targetBytes>=0,'Invalid M2 cooling target.');
+  requireValue(cacheTargetBytes===Infinity||Number.isSafeInteger(cacheTargetBytes)&&cacheTargetBytes>=0,'Invalid M2 graph retirement target.');
+  const before=memory(),total=budget.total(),controller=new AbortController(),values=[];
+  for(const r of results.values()){
+   const data=r.value.data??r.value;
+   values.push(data,r.image?.store,r.image?.surface);
+   for(const field of Object.values(data))if(typeof field?.readInto==='function')values.push(field);
+  }
+  maintenance=true;pending.set(id,controller);
+  try{
+   const report=await pageResultStores(values,{signal:controller.signal,targetBytes});
+   checkAbort(controller.signal);
+   // Sparse stores and temporary storage overhead can make the released
+   // policy reservation differ from the actual bytes copied to storage.
+   const releasedBytes=Math.max(0,total-budget.total()-(report.pageCacheReleasedBytes??0));
+   // Desktop single-graph ORT owns an unmetered heap. The initial loan is
+   // protected except for the net bytes demonstrably paged by this host.
+   if(requiresFullGrant)minimumGrantBytes=Math.max(0,minimumGrantBytes-Math.min(releasedBytes,report.releasedBytes));
+   const graphs=await coolIdleNeuralGraphs(budget,{cacheTargetBytes,signal:controller.signal,protectedGrant:requiresFullGrant});
+   checkAbort(controller.signal);
+   return {...report,...graphs,cooled:true,before,memory:memory(),hardLimitBytes,idle,
+    ...grant(),releasedBytes,results:results.size};
+  }finally{pending.delete(id);maintenance=false;}
+ }
+ function setIdleLimit({bytes=hardLimitBytes,resume=false}){
+  requireIdle();
+  requireValue(Number.isSafeInteger(bytes)&&bytes>0&&bytes<=hardLimitBytes&&typeof resume==='boolean','Invalid M2 memory ceiling.');
+  if(bytes<grant().minimumGrantBytes)throw new EngineError('MEMORY_LIMIT','M2 live reservations exceed the requested ceiling.',
+   {details:{requestedBytes:bytes,accountedBytes:budget.total(),hardLimitBytes,...grant()}});
+  budget.setLimit(bytes);idle=!resume&&bytes<hardLimitBytes;
+  const snapshot=memory();
+  return {...snapshot,memory:snapshot,hardLimitBytes,idle,...grant()};
+ }
+ async function prepareReuse(){
+  requireIdle();
+  if(results.size)return {reusable:false,reason:'published-result'};
+  // Same configuration, worker and budget only. Never return the parent's
+  // loan, reset request IDs or clear a pool as a side effect of release().
+  maintenance=true;
+  try{
+   if([...analyzers.values()].some(api=>typeof api.retireResultsForReuse!=='function'))
+    return {reusable:false,reason:'unsupported-method'};
+   const methods=[];let nativeBytes=0;
+   for(const [name,api] of analyzers){
+    const receipt=await api.retireResultsForReuse();
+    if(receipt?.reusable===false)return {reusable:false,reason:receipt.reason??'retained-work',memory:memory()};
+    methods.push(name);
+    if(api.retainedRuntimeBytes){
+     const retained=await api.retainedRuntimeBytes();
+     requireValue(Number.isSafeInteger(retained)&&retained>=0,'Invalid retained hybrid runtime size.');
+     nativeBytes+=retained;
+    }
+   }
+   const snapshot=memory();
+   // A retained WASM thread team still owns its split reservations.
+   // Their actual funded bytes count in memory and in the parent loan.
+   const threads=idleNeuralThreadBytes(budget);
+   if(threads===null||snapshot.activeReservationBytes!==threads+nativeBytes||snapshot.cacheBytes||budget.recovering)
+    return {reusable:false,reason:'retained-work',memory:snapshot};
+   return {reusable:true,methods,memory:snapshot,hardLimitBytes,idle,...grant()};
+  }finally{maintenance=false;}
+ }
  function alive(operation){if(disposed||closing&&!['dispose','memory'].includes(operation))throw new EngineError('DISPOSED','M2 worker host disposed.');requireValue(budget,'Initialize the M2 host first.');}
  async function analyzer(method){
   if(analyzers.has(method))return analyzers.get(method);requireValue(config.methods[method],'M2 method is not configured.');
   const value={...config.methods[method],budget,computeProfile:config.computeProfile??'aggressive',resourceHints:config.resourceHints,...(method==='splicebuster'?{sourceAccounted:true}:{})};
   for(const key of ['preparation','sift','jpeg'])if(value[key+'FactoryUrl']){value[key+'Factory']=await loadFactory(value[key+'FactoryUrl']);delete value[key+'FactoryUrl'];}
   const factory=analyzerFactories[method]??(method==='splicebuster'?createSplicebusterAnalyzer:{forgeryscope:createForgeryscopeAnalyzer,trufor:createTruforSourceRegionRouter,'trufor-mini':createTruforMiniSourceRegionRouter,rita:createRitaSourceRegionRouter,composite:createCompositeAnalyzer,catnet:createCatnetSourceRegionRouter,cfa:createCfaSourceRegionRouter}[method]);requireValue(factory,'Unknown M2 method.');
+  if(method==='composite')value.batchModelReuse=config.batchModelReuse===true;
   const api=factory(value);analyzers.set(method,api);return api;
  }
  function result(id){const r=results.get(id);requireValue(r&&!r.releaseRequested,'Released or unknown M2 result.');return r;}
@@ -146,12 +222,26 @@ export function createM2WorkerHost({post,loadFactory=async url=>(await import(ur
     requireValue(!config&&!disposed,'M2 host already initialized.');config=structuredClone(args);profile=resolveComputeProfile(config.computeProfile??'aggressive',config.resourceHints,config.memoryBudgetBytes);
     const limit=profile.workingSet?workerAllowance(profile,config.memoryBudgetBytes):
       (config.memoryBudgetBytes??profile.memoryBudgetBytes);
-    if(profile.workingSet){config.memoryBudgetBytes=limit;config.resourceHints=profile.hints;}requireValue(Number.isSafeInteger(limit)&&limit>0,'Invalid memory budget.');budget=new Budget(limit);send(id,{profile,memory:memory(),windowBytes:MAX_WINDOW});return;
+    if(profile.workingSet){config.memoryBudgetBytes=limit;config.resourceHints=profile.hints;}requireValue(Number.isSafeInteger(limit)&&limit>0,'Invalid memory budget.');hardLimitBytes=limit;budget=new Budget(limit);
+    const trufor=config.methods?.trufor;
+    requiresFullGrant=!!trufor&&(trufor.v3Route==='single'&&!['phone','tablet'].includes(config.resourceHints?.form)||
+      Object.hasOwn(trufor,'phoneGraph')&&trufor.phoneGraph!==true);
+    if(requiresFullGrant)minimumGrantBytes=limit;
+    send(id,{profile,memory:memory(),windowBytes:MAX_WINDOW});return;
    }
    alive(operation);
+   if(maintenance&&!['dispose','memory','cancel'].includes(operation))throw new EngineError('BUSY','M2 residency change is in progress.');
+   if(operation==='coolResults'){send(id,await coolResults(id,args));return;}
+   if(operation==='setIdleLimit'){send(id,setIdleLimit(args));return;}
+   if(operation==='prepareReuse'){send(id,await prepareReuse());return;}
    if(operation==='analyze'||operation==='analyzeBlob'||operation==='analyzeNativeSource'){
     // A single host job avoids unbounded source clones while inner useful jobs parallelize.
+    if(idle)throw new EngineError('BUSY','Resume the M2 memory allowance before starting an analysis.');
     if(pending.size)throw new EngineError('BUSY','M2 host already has an active analysis.');
+    if(requiresFullGrant){
+     if(budget.limit<hardLimitBytes)throw new EngineError('MEMORY_LIMIT','The hybrid graph requires its full original loan for a new analysis.',{details:grant()});
+     minimumGrantBytes=hardLimitBytes;
+    }
     const {method,params={},backend='auto'}=args;let image=args.image;
     const controller=new AbortController();pending.set(id,controller);let value,metadataLease,analysisFailure,analysisFailed=false,api,cfaNativeOwner=false,nativeSourceAdopted=false,compositeSelection;const usefulBefore=neuralUsefulExecutionSnapshot(budget);
     try{
@@ -201,6 +291,15 @@ export function createM2WorkerHost({post,loadFactory=async url=>(await import(ur
     try{
      if(r.method==='forgeryscope')throw new EngineError('UNAVAILABLE','Forgeryscope exposes masks and polygons for the existing clone viewer.');
      if(r.method==='rita')frame=dimensions.metadata?.fragmented?await r.api.sampleWindow(r.image,r.value,args.view,args.tile,{...args.options,budget}):await sampleRitaWindow(r.image,r.value,args.view,args.tile,{...args.options,budget});
+     else if(!dimensions.metadata?.fragmented&&(r.method==='cfa'&&r.image.surface||r.method==='composite'||r.method==='catnet'&&dimensions.segmented)&&r.api.sampleWindow)
+      frame=await r.api.sampleWindow(r.image,r.value,args.view,args.tile,args.options);
+     else if(dimensions.segmented&&!dimensions.metadata?.fragmented&&r.api.ownsDisplayWindow&&(args.tile.step??1)===1){
+      // These renderers already own transferable RGB and use only bounded
+      // row scratch. Transfer directly, retaining the lease through send().
+      const {x,y,w:width,h:height}=args.tile;
+      const part=await r.api.renderWindow(r.image,r.value,args.view,{x,y,width,height},args.options);
+      frame={pixels:{width,height,format:'rgb8',data:part.data},metrics:{sourceBytes:part.data.byteLength},release:()=>part.release()};
+     }
      else if(r.api.renderWindow&&(dimensions.segmented||r.method==='cfa'&&r.image.surface)){
       const surface={descriptor:{width:dimensions.width,height:dimensions.height,format:'rgb8'},async readWindow(rect){const part=await r.api.renderWindow(r.image,r.value,args.view,rect,args.options);return {pixels:{...part,format:'rgb8'},release:()=>part.release?.()};}};
       frame=await sampleSurface(surface,args.tile,{budget});
@@ -240,6 +339,7 @@ export function createM2WorkerHost({post,loadFactory=async url=>(await import(ur
    else if(operation==='reserveExternalMemory'){requireValue(Number.isSafeInteger(args.bytes)&&args.bytes>0,'Invalid external workspace size.');const leaseId=next++;externalMemory.set(leaseId,budget.reserve(args.bytes));send(id,{id:leaseId,bytes:args.bytes});}
    else if(operation==='releaseExternalMemory'){externalMemory.get(args.id)?.();externalMemory.delete(args.id);send(id,true);}
    else if(operation==='dispose'){
+    if(maintenance)for(const controller of pending.values())controller.abort();
     if(args.gracefulNativeSources===true||config.methods?.splicebuster||config.methods?.['trufor-mini']){
      closing=true;await Promise.all([...operations].filter(p=>p!==completed));
      // These records may still read their source while refusing an ACK.

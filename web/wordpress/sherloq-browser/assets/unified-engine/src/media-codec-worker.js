@@ -1,4 +1,6 @@
 import "../../runtime-context.js?v=0.33.3";
+import {attachWorkerMessageError,workerMessageFailure} from './worker-message-protocol.js';
+import {decodeOwnedCameraRaw} from './raw-input.js';
 import {createSHA256} from '../vendor/hash-wasm/hashes.js';
 import {jpegHeader,readTiff,tiffImageHeader} from './image-headers.js';
 import {decodeRawNativeImport,decodeRasterNativeImport,nativeRasterHeader,nativeRasterHeaderFromInfo} from './native-color-import.js';
@@ -10,7 +12,25 @@ import {serializeEngineError,deserializeEngineError,EngineError,requireValue} fr
 import {extendedImageFormat,sourceImageFormat,isoChroma,webpChroma,isCameraRaw} from './media-format.js';
 import {readVerifiedMediaResource,MEDIA_RESOURCE_PINS} from './media-resource-integrity.js';
 let sequence=0;const pending=new Map();
-function request(name,value,transfer=[]){const id=++sequence;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});self.postMessage({request:name,sequence:id,value},transfer);});}
+function request(name,value,transfer=[]){
+ const id=++sequence;
+ return new Promise((resolve,reject)=>{
+  pending.set(id,{name,resolve,reject});
+  try{self.postMessage({request:name,sequence:id,value},transfer);}
+  catch(error){pending.delete(id);reject(error);}
+ });
+}
+// The receiving worker can fail to deserialize a compiled module even after
+// postMessage succeeded on the sender. Only a sole program loan is optional.
+const unreadableProgram=Symbol('unreadable-program');
+function unreadable(event,reason){
+ const error=workerMessageFailure('media-codec',event,reason);
+ if(!pending.size){self.postMessage({error:serializeEngineError(error)});return;}
+ for(const item of pending.values())
+  item.reject(pending.size===1&&item.name==='magick-program'&&reason!=='unknown-reply'?unreadableProgram:error);
+ pending.clear();
+}
+attachWorkerMessageError(self,()=>unreadable('messageerror','unreadable-data'));
 const progress=(phase,fraction)=>self.postMessage({progress:{phase,fraction}});
 const preview=value=>request('decoded-preview',value,value.pixels?.data?[value.pixels.data.buffer]:[]);
 async function output(bytes,metadata){return outputParts([bytes],metadata);}
@@ -19,19 +39,35 @@ async function outputParts(parts,metadata){
  for(const bytes of parts)for(let offset=0;offset<bytes.byteLength;offset+=1024**2){const part=bytes.slice(offset,Math.min(bytes.byteLength,offset+1024**2));const length=part.length;await request('output-chunk',{bytes:part,offset:written},[part.buffer]);written+=length;}
  return metadata;
 }
-async function magick(resourceTransform){
- const m=await import('../vendor/media/magick/index.js');
- const resource=await readVerifiedMediaResource('magick');
+async function magick(resourceTransform,program=false){
+ const pin=MEDIA_RESOURCE_PINS.magick.sha256;
+ const getCompiled=async()=>{
+  let admitted;
+  try{admitted=await request('magick-program',{pin});}
+  catch(error){
+   if(error!==unreadableProgram&&error?.name!=='DataCloneError')throw error;
+   await request('magick-drop',{});return null;
+  }
+  requireValue(admitted?.module instanceof WebAssembly.Module&&admitted.pin===pin,'Unexpected Q8 identity.');
+  return admitted.module;
+ };
+ const [m,compiled]=await Promise.all([import('../vendor/media/magick/index.js'),program?getCompiled():null]);
+ const resource=compiled??await readVerifiedMediaResource('magick');
  await m.initializeImageMagick(resourceTransform?resourceTransform(resource):resource);
  // The decoder creates internal images (orientation, profiles and pixel caches).
  // frameCount below selects one frame without preventing those temporary images.
  m.ResourceLimits.disk=0n;m.ResourceLimits.listLength=16n;m.ResourceLimits.width=65500n;m.ResourceLimits.height=65500n;return m;
 }
-async function decode({blob,name,inspectOnly=false,sourceSha256,colorBackend='auto',encodedInput}){
+async function decode({blob,name,inspectOnly=false,sourceSha256,colorBackend='auto',encodedInput,program}){
  requireValue(['auto','cpu'].includes(colorBackend),'Invalid source color backend.');
  if(encodedInput?.mode==='seekable'){
   const {decodeSeekable}=await import('./media-seekable-reader.js');
   return decodeSeekable({blob,name,encodedInput,inspectOnly,magick,decodeGeneric});
+ }
+ if(!inspectOnly&&isCameraRaw(name)&&typeof Blob!=='undefined'){
+  const loaded=await decodeOwnedCameraRaw({blob,name,sourceSha256,colorBackend},
+   {decode:decodeRawNativeImport,request,onProgress:p=>self.postMessage({progress:p}),onPreview:preview});
+  if(loaded)return loaded;
  }
  const bytes=new Uint8Array(await blob.arrayBuffer());
  if(sourceSha256!==undefined){requireValue(typeof sourceSha256==='string'&&/^[a-f0-9]{64}$/i.test(sourceSha256),'Invalid encoded source identity.');const digest=await createSHA256();digest.update(bytes);if(digest.digest('hex')!==sourceSha256.toLowerCase())throw new EngineError('SOURCE_CHANGED','The encoded bytes consumed by the image inspector do not match the loaded original source.');}
@@ -41,8 +77,8 @@ async function decode({blob,name,inspectOnly=false,sourceSha256,colorBackend='au
  requireValue(format,'This image encoding is not supported by the extended image reader.');
  const loadNow=!inspectOnly&&!isCameraRaw(name);
  const tiff16=originalTiff&&nativeRasterHeaderFromInfo(originalTiff,'TIFF');
- const generic=managedJpeg||['HEIC','JP2','J2K','JXL'].includes(format)||originalTiff&&!tiff16;
- const decoder=loadNow&&generic?magick():null;
+ const generic=managedJpeg||['HEIC','JP2','J2K','JXL','EXR','WEBP'].includes(format)||originalTiff&&!tiff16;
+ const decoder=loadNow&&generic?magick(undefined,program&&(['WEBP','JXL','HEIC'].includes(format)||(format==='JPEG'&&managedJpeg?.channels===3&&managedJpeg.icc===true))):null;
  const avif=loadNow&&format==='AVIF'?openingAvifResources():null;
  const [captured,openingMagick,openingResources]=await Promise.all([inspectOnly?null:captureOwnedSourcePrefixIntegrity(bytes,{reserveMemory:()=>()=>{},onProgress:fraction=>progress('original-sha256',fraction)}),decoder,avif]);
  const nativeProgress=p=>self.postMessage({progress:p});
@@ -143,11 +179,28 @@ async function decodeGeneric({m,settings,info,imageInput,bytes,name,format,inspe
   // request ImageMagick's CMYK-to-sRGB conversion before exporting RGB bands.
   if((managedJpeg?.channels===4||managedTiff)&&image.colorSpace!==m.ColorSpace.sRGB)image.colorSpace=m.ColorSpace.sRGB;
   const mapPq=!profile&&cicp?.split(/[\/,]/)[1]==='16'?preparePqToSdr(cicp):undefined;
-  const openingPixels=await managedOpeningPreview({width:image.width,height:image.height,readRows:(y,rows)=>image.getPixels(pixels=>pixels.toByteArray(0,y,image.width,rows,'RGB')),transform:mapPq});
+  // A read-only native area is borrowed only inside getPixels. Use a
+  // separate array for every transferred band or preview. Other layouts
+  // retain the SDK export and its color-channel mapping.
+  const plain=!seekableHeapBytes&&!mapPq&&(['WEBP','JXL','HEIC'].includes(format)||(format==='JPEG'&&managedJpeg?.channels===3&&managedJpeg.icc===true))&&
+   MEDIA_RESOURCE_PINS.magick.sha256==='5393a3ae339a9b165a60ebc0fd5f71ff7a3471d1790e44e22a6ec1ecbf06ffca'&&
+   m.Quantum.depth===8&&image.depth===8&&image.classType===m.ClassType.Direct&&
+   image.colorSpace===m.ColorSpace.sRGB&&image.channelCount===3&&image.hasAlpha===false&&
+   image.getPixels(pixels=>[m.PixelChannel.Red,m.PixelChannel.Green,m.PixelChannel.Blue]
+    .every((channel,index)=>pixels.getChannelIndex(channel)===index));
+  const readRgb=(y,rows)=>image.getPixels(pixels=>{
+   if(plain){
+    const area=pixels.getReadOnlyArea(0,y,image.width,rows);
+    if(area instanceof Uint8Array&&area.byteOffset>0&&area.length===image.width*rows*3)return area.slice();
+   }
+   return pixels.toByteArray(0,y,image.width,rows,'RGB');
+  });
+  const openingPixels=await managedOpeningPreview({width:image.width,height:image.height,readRows:readRgb,transform:mapPq});
   await preview({pixels:openingPixels,sourceWidth:image.width,sourceHeight:image.height,orientation:1,decoder:'ImageMagick shared SDR preview',presentationOnly:true});
   provenance={decoder:'ImageMagick-7.1.2-32/magick-wasm-0.0.44',format:header.format,sourceFormat:header.sourceFormat,chroma:header.chroma,sourceSize:[sourceWidth,sourceHeight],orientation:header.orientation,orientationApplied:true,analysisDepth:8,sourceSamples,sourceSamplesLimitation,...(profileIdentity?{colorConversion:'verified RGB8 identity to sRGB'}:{}),icc:profileIdentity?'sRGB-equivalent RGB8; no transform':profile?'converted to sRGB':'absent; native RGB conversion',frames:'first image only',alpha:image.hasAlpha?'present, RGB channels retained without alpha':'absent',cicp:profile?null:cicp,...(managedJpeg?.channels===4?{sourceColorSpace:managedJpeg.sourceColorSpace,sourceChannels:4,adobeColorTransform:managedJpeg.adobeColorTransform,nativeJpegVerified:false,colorConversion:profile?'embedded CMYK ICC to sRGB':'ImageMagick native CMYK to sRGB'}:{}),...(managedTiff?{sourceColorSpace:'CMYK',sourceChannels:4,sourceDepth:managedTiff.depth,depth:managedTiff.depth,nativeTiffVerified:false,colorConversion:profile?'embedded CMYK ICC to sRGB':'ImageMagick native CMYK to sRGB'}:{})};
-  const bandRows=seekableHeapBytes?Math.min(32,Math.floor(bandBytes/(image.width*3))):32;
-  for(let y=0;y<image.height;y+=bandRows){const rows=Math.min(bandRows,image.height-y);const rgb=image.getPixels(pixels=>pixels.toByteArray(0,y,image.width,rows,'RGB'));requireValue(rgb instanceof Uint8Array&&rgb.length===image.width*rows*3,'Invalid decoded RGB band.');
+  const bandRows=seekableHeapBytes?Math.min(32,Math.floor(bandBytes/(image.width*3))):
+   plain?Math.max(1,Math.floor(1024**2/(image.width*3))):32;
+  for(let y=0;y<image.height;y+=bandRows){const rows=Math.min(bandRows,image.height-y);const rgb=readRgb(y,rows);requireValue(rgb instanceof Uint8Array&&rgb.length===image.width*rows*3,'Invalid decoded RGB band.');
    mapPq?.(rgb);
    await request('decoded-band',{bytes:rgb,y,rows,width:image.width,...(y===0?{rgb8Geometry}: {})},[rgb.buffer]);progress('decode',(y+rows)/image.height);
   }
@@ -209,8 +262,18 @@ async function encode({width,height,format,quality,chroma,lossless=false,threads
   return image.write(m.MagickFormat.WebP,bytes=>output(bytes,{format,mime:'image/webp',width,height,chroma:lossless?'444':'420',quality:lossless?100:quality,lossless,depth:8,encoder:'magick-wasm-0.0.44/libwebp-1.6.0'}));
  });
 }
-self.onmessage=async({data})=>{
- if(data.reply){const item=pending.get(data.reply);pending.delete(data.reply);if(item)data.error?item.reject(deserializeEngineError(data.error)):item.resolve(data.value);return;}
+self.onmessage=async event=>{
+ let data;
+ try{data=event.data;}catch{return unreadable('message','unreadable-data');}
+ if(data==null)return unreadable('message','null-data');
+ if(data.reply){
+  const item=pending.get(data.reply);
+  if(!item)return unreadable('message','unknown-reply');
+  pending.delete(data.reply);
+  try{data.error?item.reject(deserializeEngineError(data.error)):item.resolve(data.value);}
+  catch(error){item.reject(error);}
+  return;
+ }
  try{
   const value=await(data.action==='decode'?decode(data.payload):data.action==='encode'?encode(data.payload):Promise.reject(new EngineError('INVALID_INPUT','Unknown media operation.')));
   if(value?.kind==='hp-source-handoff'&&value.sourceIntegrity){

@@ -4,7 +4,7 @@ const MAX_PAGE_PIXELS=8*1024*1024,MAX_TOTAL_PIXELS=16*1024*1024,MAX_CANVASES=4,M
 let libraryPromise,serial=0;
 const copy={fr:{title:'Étude Sherloq · 5 novembre 2026 · 666 fichiers',close:'Fermer',previous:'Précédent',next:'Suivant',page:'Page',loading:'Chargement…',error:'Le PDF ne peut pas être affiché.',github:'Voir sur GitHub'},en:{title:'Sherloq study · 5 November 2026 · 666 files',close:'Close',previous:'Previous',next:'Next',page:'Page',loading:'Loading…',error:'The PDF could not be displayed.',github:'View on GitHub'}};
 function library(){return libraryPromise??=import('./pdf-native-library.js?v=0.33.2').catch(error=>{libraryPromise=null;throw error;});}
-function style(document){if(document.querySelector('link[data-detector-study-dialog]'))return;const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./detector-study-dialog.css?v=0.33.2',import.meta.url).href;link.dataset.detectorStudyDialog='';(document.head??document.documentElement).append(link);}
+function style(document){if(document.querySelector('link[data-detector-study-dialog]'))return;const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./detector-study-dialog.css?v=0.38.0',import.meta.url).href;link.dataset.detectorStudyDialog='';(document.head??document.documentElement).append(link);}
 const cancelled=()=>Object.assign(Error('PDF dialog closed.'),{name:'AbortError',code:'CANCELLED'});
 
 // The reader owns one PDF transport and bounded, demand-rendered page canvases.

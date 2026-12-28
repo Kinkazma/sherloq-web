@@ -13,7 +13,7 @@ DESCRIPTOR = DIRECTORY + "/model.json"
 PRODUCT = "trufor-product/integration.json"
 SHARED = tuple("unified-engine/src/" + name + ".js" for name in (
     "m2-worker-client", "m2-worker-host", "neural-graph-pool",
-    "noiseprint-plus-surface", "trufor-neuron333",
+    "noiseprint-plus-surface", "trufor-neuron333", "m2-hybrid-fields",
 ))
 # Mandatory modules are addressed by name, including in an assembly where
 # the ort/ directory is a link. A partial runtime must never be rebound.

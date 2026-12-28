@@ -17,6 +17,15 @@ function arrays(value,result={}) {
  return result;
 }
 
+// No idle event handler may close over a previous task or its buffers.
+function observeIdle(pool,slot){
+ const worker=slot.worker;
+ const idleError=()=>{
+  if(slot.worker===worker&&!slot.closed&&!slot.busy&&worker.onerror===idleError)pool.retire(slot);
+ };
+ slot.idleError=idleError;worker.onerror=idleError;
+}
+
 /** One shared admission coordinator; each slot owns its worker/heap until retired.
  * Reservations fund policy bytes. Registry backings separately track ownership.
  */
@@ -26,13 +35,19 @@ export class ResourceWorkerPool {
   requireValue(budget&&Number.isSafeInteger(maxWorkers)&&maxWorkers>0,'Shared budget and positive worker count required.');
   this.budget=budget;this.scheduler=getExecutionScheduler(budget);this.kind=kind;this.maximum=maxWorkers;
   this.workerURL=workerURL;this.factory=workerFactory;this.runtime=runtime;this.guardBytes=guardBytes;
-  this.slots=new Set();this.waiters=[];this.next=0;this.disposed=false;
+  this.slots=new Set();this.waiters=[];this.next=0;this.invocation=0;this.disposed=false;
   this.metrics={jobs:0,createdWorkers:0,retiredWorkers:0,peakWorkers:0,initializationMs:0,computeMs:0};
   this.unregister=budget.registerReclaimer(()=>this.clearIdle(),{owner:'splicebuster',allocationKind:kind==='statistics'?'wasm':'array-buffer',label:'splicebuster-'+kind+'-idle'});
  }
+ idleForReuse(){
+  if(this.disposed||this.waiters.length)return false;
+  for(const s of this.slots)if(s.busy||s.closed||!s.loaded||s.operation||s.protocol||s.abort||s.reject||
+    !s.worker||!s.idleError||s.worker.onerror!==s.idleError)return false;
+  return true;
+ }
  clearIdle(){for(const slot of [...this.slots])if(!slot.busy)this.retire(slot);}
  retire(slot,error=new EngineError('CANCELLED','Splicebuster worker retired.')) {
-  if(slot.closed)return;slot.closed=true;slot.abort?.();slot.reject?.(error);slot.protocol?.dispose();slot.worker?.terminate();
+  if(slot.closed)return;slot.closed=true;slot.abort?.();slot.reject?.(error);slot.protocol?.dispose();if(slot.worker)slot.worker.onerror=null;slot.idleError=null;slot.worker?.terminate();
   slot.worker=null;slot.reject=null;this.slots.delete(slot);
   for(const backing of slot.backings){const bytes=backing.release();if(bytes)this.budget.notifyBackingRelease(backing.kind,bytes);}
   this.budget.retained-=slot.resident;this.budget.changed();this.metrics.retiredWorkers++;this.wake();
@@ -42,7 +57,7 @@ export class ResourceWorkerPool {
   for(;;){
    checkAbort(signal);if(this.disposed)throw new EngineError('DISPOSED','Splicebuster pool disposed.');
    let slot=[...this.slots].find(s=>!s.busy&&s.cap>=cap);
-   if(slot){slot.busy=true;slot.operation=ticket;for(const b of slot.backings)b.release.setReclaimable(false);return slot;}
+   if(slot){slot.busy=true;slot.worker.onerror=null;slot.idleError=null;slot.operation=ticket;for(const b of slot.backings)b.release.setReclaimable(false);return slot;}
    const small=[...this.slots].find(s=>!s.busy);if(small)this.retire(small);
    if(this.slots.size<this.maximum){
     const resident=cap+this.guardBytes+2*(this.runtime?.bytes??0);this.budget.retain(resident);
@@ -80,14 +95,15 @@ export class ResourceWorkerPool {
     slot.reject=reject;let admitted=false,executed=false,done=false;
     abortWorker=()=>this.retire(slot,new EngineError('CANCELLED','Splicebuster calculation cancelled.'));
     jobSignal.addEventListener('abort',abortWorker,{once:true});
+    const id=++this.invocation;
     protocol=installWorkerMessageProtocol(slot.worker,async data=>{
-     if(data.id!==slot.id)throw new EngineError('WORKER_PROTOCOL','Splicebuster response identity mismatch.');
+     if(data.id!==id)throw new EngineError('WORKER_PROTOCOL','Splicebuster response identity mismatch.');
      if(data.progress){await onProgress?.(data.progress);return;}
      if(data.executionReady){
       if(admitted)throw new EngineError('WORKER_PROTOCOL','Duplicate execution request.');admitted=true;
       ticket.setState('ready');const granted=await this.scheduler.acquire({cpu:1,domains:{wasm:slot.cap,'array-buffer':inputBytes+workspaceBytes+2*outputBytes},signal:jobSignal,operation:ticket,resourceOwner:'splicebuster',label:'splicebuster/'+this.kind+'/'+phase});
       if(slot.closed||jobSignal.aborted){granted.release();return;}lease=granted;
-      checkAbort(jobSignal);executed=true;protocol.post({command:'execute',id:slot.id});return;
+      checkAbort(jobSignal);executed=true;protocol.post({command:'execute',id});return;
      }
      if(data.error){done=true;jobSignal.removeEventListener('abort',abortWorker);reject(deserializeEngineError(data.error));return;}
      if(!executed||done||!data.result||typeof data.result!=='object'||Array.isArray(data.result)||!Number.isSafeInteger(data.heapBytes)||data.heapBytes<0||data.heapBytes>slot.cap)
@@ -97,7 +113,7 @@ export class ResourceWorkerPool {
      resolve(data);
     },{label:'splicebuster-'+this.kind,onFailure:error=>{jobSignal.removeEventListener('abort',abortWorker);reject(error);}});
     slot.protocol=protocol;slot.worker.onerror=e=>protocol.fail(new EngineError('WORKER_EXECUTION',e.message,{cause:e.error}));
-    ticket.setState('io');protocol.post({command:'run',id:slot.id,kind:this.kind,operation,inputs,runtime:this.runtime,heapMaximumBytes:slot.cap});
+    ticket.setState('io');protocol.post({command:'run',id,kind:this.kind,operation,inputs,runtime:this.runtime,heapMaximumBytes:slot.cap});
    });
    checkAbort(signal);
    const views=arrays(result.result),bytes=arrayBytes(views);
@@ -112,7 +128,7 @@ export class ResourceWorkerPool {
   finally {
    signal?.removeEventListener('abort',abortLocal);jobSignal.removeEventListener('abort',abortWorker);controller.abort();lease?.release();protocol?.dispose();outputBacking?.();outputRelease?.();const retired=inputBacking?.();if(retired)this.budget.notifyBackingRelease('array-buffer',retired);
    release?.();ticket.release();
-   if(slot&&!slot.closed){slot.reject=null;slot.abort=null;slot.protocol=null;slot.operation=null;slot.busy=false;for(const b of slot.backings)b.release.setReclaimable(true);this.budget.notifyReclaimable();}
+   if(slot&&!slot.closed){slot.reject=null;slot.abort=null;slot.protocol=null;slot.operation=null;slot.busy=false;observeIdle(this,slot);for(const b of slot.backings)b.release.setReclaimable(true);this.budget.notifyReclaimable();}
    this.wake();
   }
  }

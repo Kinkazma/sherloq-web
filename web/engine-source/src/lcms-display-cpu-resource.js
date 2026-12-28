@@ -3,7 +3,7 @@ import {EngineError,checkAbort,requireValue} from './errors.js';
 const root=new URL('../vendor/lcms-display-cpu/',import.meta.url);
 export const LCMS_DISPLAY_CPU_RESOURCES=Object.freeze({
  scalar:Object.freeze({url:new URL('lcms-linear-scalar.wasm',root).href,bytes:7516,sha256:'25c8839c994f72939f06e75ef3e823bb27a0366fe9b6881f95bd49909e04a031'}),
- simd:Object.freeze({url:new URL('lcms-linear-simd.wasm',root).href,bytes:10164,sha256:'080d5e9f91e4c7d2fae46a2bcf6345c27fb5199aed741ad762d5a91146c9844d'})
+ simd:Object.freeze({url:new URL('lcms-linear-simd.wasm',root).href,bytes:12051,sha256:'4a9070f436290c93e31b919479073bf23dddb4f6bae1c077a77f578f1d249ec8'})
 });
 // An instruction capability check, never a performance probe or discarded
 // image conversion. Both implementations execute the same numerical model.

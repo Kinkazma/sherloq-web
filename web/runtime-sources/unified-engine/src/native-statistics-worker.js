@@ -2,10 +2,11 @@ import "../../runtime-context.js?v=0.33.3";
 import {EngineError,serializeEngineError,normalizeResourceError,resourceAllocationKind} from './errors.js';
 import {copyTypedArray} from './allocation.js';
 let python,execute;
+const reportProgress=(phase,completed,total)=>self.postMessage({phase,completed,total});
 const sha=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
 self.onmessage=async({data})=>{
  if(data.command==='execute'){const resume=execute;execute=null;resume?.();return;}
- let phase='initialization';
+ let phase='initialization',inputsReleased=false;
  try{
   if(!python){
    globalThis.__sherloqPythonMemoryPages=data.memoryMaximumBytes/65536;
@@ -16,7 +17,7 @@ self.onmessage=async({data})=>{
    const archive=new Uint8Array(await(await fetch(data.runtime.url+'noiseprint-statistics.zip')).arrayBuffer());
    if(await sha(archive)!==data.runtime.sourceSha256)throw Error('Statistics source identity mismatch');
    python.unpackArchive(archive,'zip',{extractDir:'/home/pyodide'});
-   self.reportProgress=(phase,completed,total)=>self.postMessage({phase,completed,total});
+   self.reportProgress=reportProgress;
    await python.runPythonAsync(await(await fetch(new URL('../native/composite-runtime.py',import.meta.url))).text());
    await python.runPythonAsync(await(await fetch(new URL('../native/composite-stream-runtime.py',import.meta.url))).text());
    await python.runPythonAsync(await(await fetch(new URL('../native/composite-banked-runtime.py',import.meta.url))).text());
@@ -37,8 +38,18 @@ outputs = composite_banked(operation[5:], arrays, reportProgress) if operation.s
    const proxy=python.runPython("np.ascontiguousarray(outputs[output_key].astype(np.uint8) if outputs[output_key].dtype==bool else outputs[output_key]).ravel()");
    try{const values=copyTypedArray(proxy.toJs(),{label:'statistics-output'});bytes+=values.byteLength;if(bytes>data.outputBytes)throw Error('Statistics output exceeded admission');result[name]={data:values,dims};transfers.push(values.buffer);}finally{proxy.destroy();}
   }
+  if(data.confirmCleanup===true){
+   // Transferred arrays are independent copies. Drop the Python bindings
+   // before publishing the response, then verify the interpreter namespace.
+   try{inputsReleased=python.runPython(`
+for _name in ('incoming','arrays','outputs','operation','output_key'):
+ globals().pop(_name,None)
+del _name
+{'incoming','arrays','outputs','operation','output_key'}.isdisjoint(globals())
+`)===true;}catch{/* The parent retires an unconfirmed worker. */}
+  }
   const heapBytes=python._module.HEAPU8.buffer.byteLength;
-  self.postMessage({result,heapBytes,statisticsPolicy:python.runPython('STATISTICS_POLICY')},transfers);
+  self.postMessage({result,heapBytes,...(data.confirmCleanup===true?{inputsReleased}:{}),statisticsPolicy:python.runPython('STATISTICS_POLICY')},transfers);
  }catch(error){
   let failure=normalizeResourceError(error);if(/identity/.test(error.message??''))failure=new EngineError('MODEL_IDENTITY',error.message,{cause:error});
   if(!resourceAllocationKind(failure)&&/\bMemoryError\b/.test(error.message??''))failure=new EngineError('MEMORY_ALLOCATION',error.message,{cause:error,details:{allocationKind:'wasm',currentBytes:python?._module.HEAPU8.buffer.byteLength,maximumBytes:data.memoryMaximumBytes,executionPhase:phase}});
@@ -53,5 +64,5 @@ outputs = composite_banked(operation[5:], arrays, reportProgress) if operation.s
   }
   self.postMessage({error:serializeEngineError(failure,'STATISTICS_EXECUTION')});
  }
- finally{if(python)try{python.runPython("for _name in ('incoming','arrays','outputs','operation','output_key'):\n globals().pop(_name,None)");}catch{/* Preserve the original result/failure if Python cleanup also fails. */}}
+ finally{if(python&&!inputsReleased)try{python.runPython("for _name in ('incoming','arrays','outputs','operation','output_key'):\n globals().pop(_name,None)");}catch{/* Preserve the original result/failure if Python cleanup also fails. */}}
 };

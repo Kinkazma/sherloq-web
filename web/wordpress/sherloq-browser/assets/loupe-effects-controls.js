@@ -8,7 +8,7 @@ const fields={
  enhance:[['mode','Méthode','Method',['Égalisation','Contraste automatique'],['Equalization','Auto contrast'],['equalize','contrast']],['percent','Écrêtage (%)','Clipping (%)',0,100],['channel','Par canal','Per channel']],
  sweep:[['position','Niveau','Level',0,255],['width','Largeur','Width',1,255],['opacity','Intensité (%)','Strength (%)',0,100]]
 };
-export function mountLoupeEffectControls(parent,{getPreferences,setPreferences,language,experimentalTools=()=>false,forced=()=>false,onSweep=()=>{},stopSweep=()=>{},sweepState=()=>null}){
+export function mountLoupeEffectControls(parent,{getPreferences,setPreferences,language,experimentalTools=()=>false,getEffectSizeOwner=()=>null,forced=()=>false,onSweep=()=>{},stopSweep=()=>{},sweepState=()=>null}){
  let activeGroup=null;const drafts=new Map(),doc=parent.ownerDocument,entries=[];const node=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
  for(const [group,names]of Object.entries(groups)){
   const section=node('details'),summary=node('summary'),label=node('label'),enable=node('input'),title=node('span'),grid=node('div');section.className='loupe-effect';section.dataset.effectGroup=group;grid.className='loupe-effect-grid';enable.type='checkbox';enable.dataset.effect=group+'.enabled';label.append(enable,title);summary.append(label);section.append(summary,grid);parent.append(section);section.addEventListener('focusin',()=>activeGroup=group);section.addEventListener('pointerdown',()=>activeGroup=group);
@@ -19,7 +19,7 @@ export function mountLoupeEffectControls(parent,{getPreferences,setPreferences,l
   for(const [key,fr,en,min,max,values]of fields[group]){
    if(group==='adjust'&&key==='equalize'||group==='enhance'&&key==='mode'){
     const host=node('div');host.style.gridColumn='1 / -1';grid.append(host);const operation=group==='adjust'?'inspection.adjust':'inspection.magnifier';
-    equalizationMenu=mountEqualizationMenu(host,{getState:()=>readEqualization(getPreferences().loupe.effects[group],operation),language,experimentalTools,disabled:()=>!getPreferences().loupe.effects[group].enabled,noneLabel:group==='enhance'?()=>language()==='fr'?'Contraste automatique':'Auto contrast':undefined,onChange:state=>{stopSweep();const p=getPreferences(),effects={...p.loupe.effects,[group]:{...p.loupe.effects[group]}};writeEqualization(effects[group],state,operation);setPreferences({...p,loupe:{...p.loupe,effects:validateLoupeEffects(effects)}});}});continue;
+    equalizationMenu=mountEqualizationMenu(host,{sizeOwner:()=>getEffectSizeOwner(group),getState:()=>readEqualization(getPreferences().loupe.effects[group],operation),language,experimentalTools,disabled:()=>!getPreferences().loupe.effects[group].enabled,noneLabel:group==='enhance'?()=>language()==='fr'?'Contraste automatique':'Auto contrast':undefined,onChange:state=>{stopSweep();const p=getPreferences(),effects={...p.loupe.effects,[group]:{...p.loupe.effects[group]}};writeEqualization(effects[group],state,operation);setPreferences({...p,loupe:{...p.loupe,effects:validateLoupeEffects(effects)}});}});continue;
    }
    const row=node('label'),caption=node('span');row.append(caption);let input,number;
    if(Array.isArray(min)){input=node('select');min.forEach((text,i)=>{const option=node('option',text);option.value=values?.[i]??i;input.append(option);});}

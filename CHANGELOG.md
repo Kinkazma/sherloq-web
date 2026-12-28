@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.38.0 — Memory use across analysis tabs
+
+### Tabs and memory
+
+- On phones and tablets, SHERLOQ can move results from inactive tabs to temporary browser storage before starting the next analysis. On computers, it takes account of available memory and the needs of the next calculation.
+- Returning to a tab restores the selected view, settings and zoom. The 3D views also retain their camera angle. Results remain available during the session.
+- Exporting all tabs reads the results one at a time to keep memory use down.
+
+### Opening images and tracking progress
+
+- Images open faster, particularly large JPEGs. On supported devices, WebGPU speeds up the conversion of RAW and 16-bit TIFF images for display.
+- Both progress bars follow preparation, computation, transfers and display. Between updates from the engine, they estimate progress from the time taken by comparable steps. They finish when the image appears or the report is ready.
+
+### Batch processing and exports
+
+- The batch file picker accepts all 43 image file extensions recognized by the engine, as well as PDFs.
+- Exported filenames distinguish the selected views and settings. PNG, WebP, TIFF, AVIF and HEIC exports record the available processing parameters in XMP metadata.
+- Importing two archives of the same photo keeps TruFor and TruFor Mini 2P results separate.
+- Large scientific exports require fewer copies in memory.
+
+### Analysis tools
+
+- View and export the channel 333 map from TruFor Mini 2P without running the model again.
+- SHERLOQ equalization offers Precision, Fast and Mini. Mini is the default and works at the original resolution. Each mode remembers the last size selected in the tab.
+- In Precision and Fast modes, the CPU and GPU can run part of the calculation in parallel.
+
+### Fixes
+
+- The magnifier respects the selected equalization size.
+- Analyses that failed after opening an EXR file can now read the image in blocks.
+- Comprint reuses its temporary storage if the browser refuses a second allocation.
+- Highlighting new tools now includes DinoLizer, DinoLizer Mini, OCR and SHERLOQ equalization on phones and computers.
+
 ## 0.37.2 — Automatic layout selection
 
 - Use touch support and screen and window dimensions alongside browser identification to recognize phones, including iPhones that Safari identifies as Macs.

@@ -14,6 +14,51 @@ export const COLOR_TRANSFORM_LAYOUTS=Object.freeze({
   code:v.code,channels:3,bytesPerSample:v.bytes,bytesPerPixel:3*v.bytes,
   sampleType:name==='rgb8'?'uint8':name==='rgb16'?'uint16':'float32'})])))
 });
+// Canonical Float32 RGB -> RGB8 is pointwise. Only identical finite input
+// words may share one LCMS result. Keep the table, indices and palette in
+// the admitted input block itself. At most 16*capacity + 2*pixels bytes
+// are used, less than the dense 12*pixels. No state survives this call.
+function convertRepeatedRgb(m,memory,handle,samples,source,target,pixels){
+ if(pixels<4096||!(samples.buffer instanceof ArrayBuffer)||samples.buffer===memory.buffer)return false;
+ const capacity=1<<Math.min(15,Math.floor(Math.log2(pixels/4))),mask=2*capacity-1;
+ const words=new Uint32Array(samples.buffer,samples.byteOffset,samples.length);
+ const palette=new Uint32Array(memory.buffer,source,3*capacity);
+ const slots=new Uint16Array(memory.buffer,source+12*capacity,2*capacity);
+ const offset=source+16*capacity;
+ let indices=new Uint16Array(memory.buffer,offset,pixels);
+ slots.fill(0);
+ let count=0,probes=0;
+ for(let i=0,k=0;i<pixels;i++,k+=3){
+  // Abandon an unpromising prefix or long chains early. A dense conversion
+  // overwrites this scratch space with the original samples in either case.
+  if(i===512&&count>448)return false;
+  const r=words[k],g=words[k+1],b=words[k+2];
+  const hash=Math.imul(Math.imul(r,0x9e3779b1)^g,0x85ebca6b)^b;
+  let slot=(hash^(hash>>>16))&mask;
+  for(;;){
+   const code=slots[slot];
+   if(!code){
+    if(count===capacity)return false;
+    const at=count*3;palette[at]=r;palette[at+1]=g;palette[at+2]=b;
+    indices[i]=count++;slots[slot]=count;break;
+   }
+   const at=(code-1)*3;
+   if(palette[at]===r&&palette[at+1]===g&&palette[at+2]===b){indices[i]=code-1;break;}
+   if(++probes>2*pixels)return false;
+   slot=(slot+1)&mask;
+  }
+ }
+ m._color_native_convert(handle,source,target,count);
+ // LCMS may have grown memory. Recreate both views before expanding the
+ // output in-place. First-use numbering guarantees indices[i] <= i.
+ indices=new Uint16Array(memory.buffer,offset,pixels);
+ const rgb=new Uint8Array(memory.buffer,target,3*pixels);
+ for(let i=pixels-1;i>=0;i--){
+  const at=indices[i]*3,to=i*3;
+  rgb[to]=rgb[at];rgb[to+1]=rgb[at+1];rgb[to+2]=rgb[at+2];
+ }
+ return true;
+}
 async function defaultFactory(){return(await import('../vendor/color-managed-native/color-managed-native.js')).default;}
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 function profileBytes(bytes,inputFormat){
@@ -42,7 +87,11 @@ export function createColorTransformCache({maximumMemoryBytes,maxEntries=4,maxim
   let released=false,referenceReleased=false;const metadata=Object.freeze({inputFormat:p.inputFormat,inputProfileSha256:hash,outputFormat:p.outputFormat,outputColorSpace:p.outputFormat==='xyzFloat32'?'xyz-d50':'srgb',intent:p.intent,blackPointCompensation:p.blackPointCompensation,sourceSamplesPreserved:true,profileAssumed:false,...(p.inputUnits?{inputUnits:p.inputUnits,lcmsInputUnits:p.inputFormat==='cmykFloat32'?'percent-ink':'relative',extendedPolicy:p.extendedPolicy,projectionVersion:'lcms-float32-canonical-v1',physicalCharacterizationBeyondProfile:false}:{})});
   const describeDisplayPipeline=({signal:currentSignal=signal}={})=>{requireOpen();if(referenceReleased||!entry.handle)throw new EngineError('CLOSED','The color transform is released.');checkAbort(currentSignal);if(typeof m._color_native_pipeline_metadata!=='function')return null;const description=JSON.parse(m.UTF8ToString(m._color_native_pipeline_metadata(entry.handle)));checkAbort(currentSignal);if(!description.eligible)return null;description.inputProfileSha256=hash;description.intent=p.intent;description.blackPointCompensation=p.blackPointCompensation;return description;};
   return{metadata,outputProfileBytes,maximumBandPixels:Math.floor(maximumBandBytes/(INPUTS[p.inputFormat].channels*INPUTS[p.inputFormat].bytes)),describeDisplayPipeline,
-   convert(samples,{signal:currentSignal=signal}={}){requireOpen();if(referenceReleased||!entry.handle)throw new EngineError('CLOSED','The color transform is released.');checkAbort(currentSignal);const floating=INPUTS[p.inputFormat].bytes===4;requireValue(samples instanceof (floating?Float32Array:Uint16Array)&&samples.length>0&&samples.length%INPUTS[p.inputFormat].channels===0&&samples.byteLength<=maximumBandBytes,'An exact interleaved band within the admitted type and extent is required.');if(floating)for(const value of samples)if(!Number.isFinite(value))throw new EngineError('COLOR_DOMAIN_UNSUPPORTED','Stored NaN/Inf words have no admitted ICC projection.');const pixels=samples.length/INPUTS[p.inputFormat].channels,length=pixels*3*OUTPUTS[p.outputFormat].bytes,source=allocate(samples.byteLength,'input'),target=allocate(length,'output');if(floating&&p.inputUnits==='normalized-ink'){const staging=new Float32Array(memory.buffer,source,samples.length);for(let i=0;i<samples.length;i++){staging[i]=samples[i]*100;if(!Number.isFinite(staging[i]))throw new EngineError('COLOR_DOMAIN_UNSUPPORTED','CMYK unit conversion overflows float32.');}}else heap().set(new Uint8Array(samples.buffer,samples.byteOffset,samples.byteLength),source);m._color_native_convert(entry.handle,source,target,pixels);checkAbort(currentSignal);entry.used=++clock;const bytes=heap().slice(target,target+length);if(floating&&p.outputFormat==='xyzFloat32'&&new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4).some(value=>!Number.isFinite(value)))throw new EngineError('COLOR_DOMAIN_UNSUPPORTED','The ICC projection returned non-finite XYZ.');return p.outputFormat==='rgb16'?new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.length/2):p.outputFormat==='xyzFloat32'?new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4):bytes;},
+   convert(samples,{signal:currentSignal=signal}={}){requireOpen();if(referenceReleased||!entry.handle)throw new EngineError('CLOSED','The color transform is released.');checkAbort(currentSignal);const floating=INPUTS[p.inputFormat].bytes===4;requireValue(samples instanceof (floating?Float32Array:Uint16Array)&&samples.length>0&&samples.length%INPUTS[p.inputFormat].channels===0&&samples.byteLength<=maximumBandBytes,'An exact interleaved band within the admitted type and extent is required.');if(floating)for(let i=0;i<samples.length;i++)if(!Number.isFinite(samples[i]))throw new EngineError('COLOR_DOMAIN_UNSUPPORTED','Stored NaN/Inf words have no admitted ICC projection.');const pixels=samples.length/INPUTS[p.inputFormat].channels,length=pixels*3*OUTPUTS[p.outputFormat].bytes,source=allocate(samples.byteLength,'input'),target=allocate(length,'output');
+    if(!(p.inputFormat==='rgbFloat32'&&p.outputFormat==='rgb8'&&convertRepeatedRgb(m,memory,entry.handle,samples,source,target,pixels))){
+     if(floating&&p.inputUnits==='normalized-ink'){const staging=new Float32Array(memory.buffer,source,samples.length);for(let i=0;i<samples.length;i++){staging[i]=samples[i]*100;if(!Number.isFinite(staging[i]))throw new EngineError('COLOR_DOMAIN_UNSUPPORTED','CMYK unit conversion overflows float32.');}}else heap().set(new Uint8Array(samples.buffer,samples.byteOffset,samples.byteLength),source);m._color_native_convert(entry.handle,source,target,pixels);
+    }
+    checkAbort(currentSignal);entry.used=++clock;const bytes=heap().slice(target,target+length);if(floating&&p.outputFormat==='xyzFloat32'&&new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4).some(value=>!Number.isFinite(value)))throw new EngineError('COLOR_DOMAIN_UNSUPPORTED','The ICC projection returned non-finite XYZ.');return p.outputFormat==='rgb16'?new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.length/2):p.outputFormat==='xyzFloat32'?new Float32Array(bytes.buffer,bytes.byteOffset,bytes.length/4):bytes;},
    exportDisplayPipeline({maximumBytes,signal:currentSignal=signal}={}){requireOpen();if(referenceReleased||!entry.handle)throw new EngineError('CLOSED','The color transform is released.');checkAbort(currentSignal);requireValue(Number.isSafeInteger(maximumBytes)&&maximumBytes>0&&maximumBytes<=maximumMemoryBytes,'An admitted display-pipeline extent is required.');const description=describeDisplayPipeline({signal:currentSignal});if(!description)return null;let total=0;const sizes=description.stages.map((stage,index)=>{const size=m._color_native_pipeline_stage_size(entry.handle,index);requireValue(Number.isSafeInteger(size)&&size>=0,'Invalid exported color stage extent.');total+=size;requireValue(Number.isSafeInteger(total)&&total<=maximumBytes,'The exported color pipeline exceeds its admitted extent.');return size;});for(let index=0;index<sizes.length;index++){checkAbort(currentSignal);const size=sizes[index];if(!size)continue;const pointer=allocate(size,'output');requireValue(m._color_native_pipeline_stage_copy(entry.handle,index,pointer,size)===size,'The effective color pipeline changed during export.');const bytes=heap().slice(pointer,pointer+size),stage=description.stages[index];if(stage.precision===32)stage.floatData=new Float32Array(bytes.buffer,bytes.byteOffset,size/4);else stage.data=new Uint16Array(bytes.buffer,bytes.byteOffset,size/2);}checkAbort(currentSignal);description.byteLength=total;description.inputProfileSha256=hash;description.intent=p.intent;description.blackPointCompensation=p.blackPointCompensation;return description;},
    dispose(){if(released)return;if(!referenceReleased){referenceReleased=true;if(entry.refs>0)entry.refs--;entry.used=++clock;}if(!disposed)prune();released=true;}
   };

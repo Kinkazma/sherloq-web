@@ -20,8 +20,20 @@ const hashJSON=value=>sha(new TextEncoder().encode(JSON.stringify(value)));
 const coded=value=>typeof value==='string' && /^[a-zA-Z0-9._:-]{1,80}$/.test(value) ? value : 'unknown';
 const safeMessage=value=>String(value??'').replace(/(?:(?:https?|wss?):\/\/|blob:|file:|data:|\/(?:Users|home|var|private|opt|tmp)\/|[A-Za-z]:[\\/])\S+/ig,'[resource]')
   .replace(/\s+/g,' ').slice(0,240);
-const errorInfo=e=>({code:coded(e?.code??e?.name??'Error'),message:safeMessage(e?.message??e)});
+const errorInfo=e=>({code:e?.name==='QuotaExceededError'?'STORAGE_QUOTA':coded(typeof e?.code==='string'?e.code:e?.name??'Error'),message:safeMessage(e?.message??e)});
 const pick=(o,keys)=>Object.fromEntries(keys.flatMap(k=>['boolean','string','number'].includes(typeof o?.[k])?[[k,o[k]]]:[]));
+// Keep progress counters even after a quota failure. No paths or raw payloads.
+function storageEvidence(trace) {
+  const keys=['requestedBytes','writtenBytes','closedBytes','patchBytes'];
+  const result=Object.fromEntries(keys.flatMap(k=>Number.isSafeInteger(trace?.[k])&&trace[k]>=0?[[k,trace[k]]]:[]));
+  for (const [k,allowed] of Object.entries({
+    storage:['opfs','indexeddb'],route:['direct','stream'],
+    phase:['create','open','produce','source-read','write','hash-read','flush','close','closed','verify','release','commit','committed'],
+    cleanup:['not-created','removed','batch-owned','pending']
+  })) if(allowed.includes(trace?.[k]))result[k]=trace[k];
+  if(typeof trace?.committed==='boolean')result.committed=trace.committed;
+  return result;
+}
 let api,hardware;
 
 export async function initialize() {
@@ -62,7 +74,7 @@ function resolveMode(requested,recipe) {
   if ((forced||dino) && requested==='cpu') return skip(requested,'gpu-only');
   const asksGpu=['webgpu','mixed','accelerated'].includes(requested);
   if (!gpu && asksGpu) return skip(requested,'no-registered-gpu-path');
-  if (forced || asksGpu) {
+  if (forced || dino || asksGpu) {
     if (hardware.software===true) return skip(requested,'software-adapter');
     if (!hardware.arithmetic) return skip(requested,'no-verified-dispatch');
     if (hardware.software!==false) return skip(requested,'unverified-adapter');
@@ -247,6 +259,8 @@ async function observeOutput({row,recipe,run,image,index,input,model,requested,c
   if (run.error||run.exportError) info.error=errorInfo(run.error||run.exportError);
   if(collect){
     info.auxiliarySha256=auxiliarySha256??null;
+    if(Array.isArray(run.scientificExports)&&run.scientificExports.length)
+      info.scientificExports=run.scientificExports.slice(0,64).map(storageEvidence);
     if(run.error)info.runError=errorInfo(run.error);
     if(run.exportError)info.exportError=errorInfo(run.exportError);
     if(run.errorReportError)info.errorReportError=errorInfo(run.errorReportError);

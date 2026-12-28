@@ -116,7 +116,7 @@ export function batchTask(recipe,{id,imageId,regions=[],scientificScope}={}){
  }
  if(operation==='m2.forgeryscope'&&scientificScope)params.scientificScope=copy(scientificScope);
  if(['ai.clones.d2prl','ai.clones.segmentation'].includes(operation)&&scientificScope){regions=batchNeuralCropRegions(scientificScope.regions,{width:scientificScope.width,height:scientificScope.height});params.scientificScope=copy(scientificScope);}
- return {id,imageId,operation,params,backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),...(operation==='tampering.copyMove.sparse'&&scientificScope?{scientificScope:copy(scientificScope)}:{}),...(batchRecipeView(recipe)!==undefined?{view:batchRecipeView(recipe)}:{}),...(['ai.clones.d2prl','ai.clones.segmentation'].includes(operation)&&regions.length?{regions:regions.map((r,i)=>({id:'panel-'+i,kind:'region',bounds:[r.x0,r.y0,r.x1,r.y1]})),params:{...params,selectionPresent:true}}:{})};
+ return {id,imageId,operation,params,...(isBatchSherloq(recipe)&&params.revelation===100&&params.micro!==0&&params.computationMode!=='mini'?{sherloqSingleEndpoint:true}:{}),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),...(operation==='tampering.copyMove.sparse'&&scientificScope?{scientificScope:copy(scientificScope)}:{}),...(batchRecipeView(recipe)!==undefined?{view:batchRecipeView(recipe)}:{}),...(['ai.clones.d2prl','ai.clones.segmentation'].includes(operation)&&regions.length?{regions:regions.map((r,i)=>({id:'panel-'+i,kind:'region',bounds:[r.x0,r.y0,r.x1,r.y1]})),params:{...params,selectionPresent:true}}:{})};
 }
 
 // Neural inputs are rectangular integer pixel windows. YOLO acquisition bounds

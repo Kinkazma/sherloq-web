@@ -31,8 +31,23 @@ export function createDownloadManager({document=globalThis.document,urlAPI=globa
  const snapshot=()=>Array.from(records.values(),describe);
  const publish=()=>{try{onChange?.(snapshot());}catch(error){report(error);}};
  const assertOpen=()=>{if(disposed)throw failure('DOWNLOAD_MANAGER_DISPOSED','The download manager is closed.');};
- function reserveMemory(size){
-  if(size>memoryBudgetBytes-memoryBytes)throw failure('STORAGE_UNAVAILABLE','Temporary file storage is unavailable and the prepared files exceed the available download memory. Release a prepared file and retry.',{memoryBudgetBytes,retainedBytes:memoryBytes,requestedBytes:size});
+ // The IndexedDB ZIP writer borrows its working window and the final
+ // Blob before allocation. The window is returned at finish. The existing
+ // Blob release follows its owner into the shelf, with no second charge.
+ function reserveIndexedArchive(size,limit,language){
+  assertOpen();
+  if(!Number.isSafeInteger(size)||size<=0||!Number.isSafeInteger(limit)||limit<=0)
+   throw failure('INVALID_INPUT','Invalid IndexedDB archive admission.');
+  return reserveMemory(size,{limit,language});
+ }
+ function reserveMemory(size,archive){
+  if(archive&&size>archive.limit-memoryBytes){
+   const message=archive.language==='fr'
+    ?'Mémoire insuffisante pour préparer ce ZIP. Retirez les fichiers déjà enregistrés de la liste des préparations et réessayez.'
+    :'Not enough memory to prepare this ZIP. Remove saved files from the prepared list and retry.';
+   throw failure('MEMORY_LIMIT',message,{memoryBudgetBytes:archive.limit,retainedBytes:memoryBytes,requestedBytes:size});
+  }
+  if(!archive&&size>memoryBudgetBytes-memoryBytes)throw failure('STORAGE_UNAVAILABLE','Temporary file storage is unavailable and the prepared files exceed the available download memory. Release a prepared file and retry.',{memoryBudgetBytes,retainedBytes:memoryBytes,requestedBytes:size});
   memoryBytes+=size;let released=false;return ()=>{if(!released){released=true;memoryBytes-=size;}};
  }
  function release(id){
@@ -128,7 +143,12 @@ export function createDownloadManager({document=globalThis.document,urlAPI=globa
    check();if(typeof filename!=='string'||!filename.trim()||/[\0\r\n]/.test(filename))throw new TypeError('A download filename is required.');
    const mime=options.mime??(incoming.blob.type&&incoming.blob.type!=='application/octet-stream'?incoming.blob.type:MIME[filename.split('.').at(-1).toLowerCase()]||incoming.blob.type||'application/octet-stream');
    const storage=options.storage??incoming.storage;
-   if(storage==='opfs'||storage==='indexeddb')artifact={blob:incoming.blob,storage,cleanup:incomingCleanup};
+   if(storage==='memory'&&options.retainMemory===true){
+    // A grouped export already exhausted the temporary-storage path. Reserve
+    // the complete Blob here before acknowledging the producer's handoff.
+    freeMemory=reserveMemory(incoming.blob.size);
+    artifact={blob:incoming.blob,storage,cleanup:incomingCleanup};
+   }else if(storage==='opfs'||storage==='indexeddb')artifact={blob:incoming.blob,storage,cleanup:incomingCleanup};
    else{
     try{
      sink=await sinkFactory({memoryBudgetBytes,signal,mime,onOwner:owner=>{sink=owner;}});await sink.ready?.();check();
@@ -178,5 +198,5 @@ export function createDownloadManager({document=globalThis.document,urlAPI=globa
   if(disposal)return disposal;disposed=true;for(const controller of preparations.values())controller.abort();
   disposal=(async()=>{await Promise.allSettled([...preparations.keys()]);await clear();})().catch(error=>{disposal=null;throw error;});return disposal;
  }
- return {download,snapshot,dispatch,save,copyText,release,clear,dispose,get nativeSaveSupported(){return !!nativePicker();},get retainedMemoryBytes(){return memoryBytes;},get retainedFiles(){return records.size;},get pendingCleanupCount(){return retirements.size;}};
+ return {download,snapshot,dispatch,save,copyText,release,clear,dispose,reserveIndexedArchive,get nativeSaveSupported(){return !!nativePicker();},get retainedMemoryBytes(){return memoryBytes;},get retainedFiles(){return records.size;},get pendingCleanupCount(){return retirements.size;}};
 }

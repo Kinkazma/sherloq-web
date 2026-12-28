@@ -2,6 +2,7 @@ import "../../runtime-context.js?v=0.33.3";
 import {EngineError,requireValue,checkAbort,normalizeResourceError} from './errors.js';
 import {createSegmentedBytes} from './segmented-bytes.js';
 import {createRgbSurface} from './rgb-surface.js';
+import {pageResultStores} from './result-residency.js';
 import {pixelStats} from './pixel-stats.js';
 
 // This adapter is only for the pixel-independent channel ranking operation.
@@ -32,6 +33,29 @@ export async function segmentedPixelStats(image,params,{budget,signal,onProgress
 
 // Live returned results are owned, not evictable cache entries. They survive
 // later tasks until explicitly released or until their source is unloaded.
+// Private to a serialized engine owner. Numeric data and RGB use separate
+// files, so viewing a result never has to page in its analysis.
+export async function createPresentationFile(imageId,image,{byteLength,width,height},{budget,signal,results}){
+ requireValue(Number.isSafeInteger(byteLength)&&byteLength>0,'Invalid presentation length.');
+ const rgb=width!==undefined||height!==undefined;
+ if(rgb)requireValue([width,height].every(n=>Number.isSafeInteger(n)&&n>0)&&width*height*3===byteLength,'Invalid RGB presentation.');
+ const store=await createSegmentedBytes(byteLength,{storage:'temporary',budget,
+  temporarySession:image.session,getTemporarySession:image.ensureTemporarySession,signal});
+ let published;
+ return {store,
+  publish(){
+   requireValue(!published&&rgb,'Invalid presentation commit.');
+   const surface=createRgbSurface(store,{width,height,budget});
+   return published=results.publish(imageId,{surface});
+  },
+  dispose(){
+   // An unload may have closed this surface while replacing the image.
+   if(!published)return store.dispose();
+   return results.releaseIfCurrent(published);
+  }
+ };
+}
+
 export function createResultSurfaces(surfaces){
  const results=new Map(),retiring=new Map();
  function remove(id){
@@ -72,9 +96,22 @@ export function createResultSurfaces(surfaces){
    // final-lifetime validator; the derived source stays an explicit dependency.
    for(const {result,live}of rows){const paired=[...new Set([...(result.pairedSourceIds??[]),derivedImageId])];result.imageId=originalImageId;result.pairedSourceIds=paired;live.imageId=originalImageId;live.record={...live.record,pairedSourceIds:paired};}
   },
+  async cool({handles,targetBytes},{signal}={}){
+   requireValue(Array.isArray(handles)&&(targetBytes===undefined||Number.isSafeInteger(targetBytes)&&targetBytes>=0),'Invalid result selection.');
+   const selected=[];
+   for(const handle of handles){
+    const row=results.get(handle?.id);
+    requireValue(row&&row.surface.descriptor.revision===handle.revision&&!retiring.has(handle.id),'Cannot move an expired or original surface.');
+    selected.push(row.surface);
+   }
+   return pageResultStores(selected,{signal,targetBytes});
+  },
+  async releaseIfCurrent(descriptor){
+   if(results.get(descriptor.id)?.surface.descriptor===descriptor)await remove(descriptor.id);
+  },
   async release(id){if(!results.has(id)&&surfaces.has(id))throw new EngineError('INVALID_INPUT','Use unload to release an original source surface.');await remove(id);},
   hasAny(){return results.size>0;},
   hasFor(imageId){return [...results.values()].some(record=>record.imageId===imageId||record.pairedSourceIds?.includes(imageId));},
-  async clear(imageId){let first;for(const [id,record] of results)if(imageId===undefined||record.imageId===imageId||record.pairedSourceIds?.includes(imageId))try{await remove(id);}catch(error){first??=error;}if(first)throw first;}
+  async clear(imageId){let first,failed=false;for(const [id,record] of results)if(imageId===undefined||record.imageId===imageId||record.pairedSourceIds?.includes(imageId))try{await remove(id);}catch(error){if(!failed)first=error;failed=true;}if(failed)throw first;}
  };
 }

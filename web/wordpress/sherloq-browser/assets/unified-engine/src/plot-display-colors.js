@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {linkResultStores} from './result-residency.js';
 import {EngineError,requireValue,checkAbort} from './errors.js';
 import {createSegmentedBytes} from './segmented-bytes.js';
 import {createRgbSurface} from './rgb-surface.js';
@@ -34,6 +35,8 @@ export function attachPlotDisplayColors(table,{source,binding,budget,isCurrent,t
    await nextStore(next).flush();check(signal);if(previous){try{ack(await previous.dispose());previous=null;}catch(primary){refused.add(previous);throw primary;}}current=next;
   }
   await closeWorkers();check(signal);
+  // Only the final owned colour level, never the canonical Original.
+  if(owned)linkResultStores(wrapper,owned);
  })().catch(async primary=>{try{await retirePrefix(refused);}catch(cleanupError){throw withRetirementOwner(primary,wrapper,cleanupError);}opening=null;throw primary;});opening=task;return task;}
  // A store is adopted before surface construction; its reference follows that
  // exact surface, including a refused retirement, rather than a global cache.
@@ -56,5 +59,5 @@ export function attachPlotDisplayColors(table,{source,binding,budget,isCurrent,t
    await Promise.allSettled([...pending,...(opening?[opening]:[])]);if([...pages].some(p=>p.published))throw new EngineError('BUSY','Plot palette still has a published page.');for(const p of [...pages])await p.release();for(const base of [...basePages])await releaseBase(base);
    if(!tableClosed){ack(await table.dispose());tableClosed=true;}await retirePrefix();source=current=null;closed=true;
   }).catch(primary=>{throw withRetirementOwner(primary,wrapper,primary);});disposal=task;void task.finally(()=>{if(disposal===task)disposal=null;}).catch(()=>{});return task;}
- };return wrapper;
+ };return linkResultStores(wrapper,table);
 }

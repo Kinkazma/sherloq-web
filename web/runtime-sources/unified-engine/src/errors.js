@@ -144,4 +144,31 @@ export async function controlCheckpoint(signal){checkAbort(signal);await new Pro
 
 // Bounded cooperation during useful chunked work. Check cancellation every time,
 // but avoid a clamped timer for every small storage page.
-export function createCooperator(signal){let next=performance.now()+8;return async()=>{checkAbort(signal);if(performance.now()<next)return;await controlCheckpoint(signal);next=performance.now()+8;};}
+export function createCooperator(signal,mode){
+ let next=performance.now()+8,turn=0;
+ return async()=>{
+  checkAbort(signal);
+  if(performance.now()<next)return;
+  // Decoding cached input can run without I/O for hundreds of bands. An
+  // occasional message turn breaks timer nesting while still handling
+  // control messages. Keep ordinary timer turns for queued cancellation.
+  if(mode==='decode'&&++turn%3===0)await decodeTurn(signal);
+  else await controlCheckpoint(signal);
+  next=performance.now()+8;
+ };
+}
+async function decodeTurn(signal){
+ let channel;
+ try{
+  channel=new MessageChannel();
+  await new Promise(resolve=>{
+   channel.port1.onmessage=channel.port1.onmessageerror=resolve;
+   channel.port2.postMessage(0);
+  });
+ }catch{return controlCheckpoint(signal);}
+ finally{
+  try{channel?.port1.close();}catch{}
+  try{channel?.port2.close();}catch{}
+ }
+ checkAbort(signal);
+}

@@ -8,6 +8,9 @@
 #include <math.h>
 #include <jpeglib.h>
 #include <jerror.h>
+#ifdef SHERLOQ_JPEG_SIMD
+void jpeg_rows_simd(j_decompress_ptr);
+#endif
 struct guarded_error { struct jpeg_error_mgr pub; jmp_buf jump; };
 static void fail(j_common_ptr c) { longjmp(((struct guarded_error*)c->err)->jump,1); }
 int jpeg_decode(const unsigned char* bytes, unsigned long length, unsigned char* out, int width, int height) {
@@ -43,7 +46,11 @@ struct jpeg_rows_state* jpeg_rows_open(const unsigned char* bytes,unsigned long 
  jpeg_create_decompress(&s->decoder);s->created=1;jpeg_mem_src(&s->decoder,bytes,length);
  jpeg_read_header(&s->decoder,TRUE);s->decoder.out_color_space=JCS_RGB;s->decoder.dct_method=JDCT_ISLOW;
  if(width<=0||height<=0||s->decoder.image_width!=(unsigned)width||s->decoder.image_height!=(unsigned)height){jpeg_destroy_decompress(&s->decoder);free(s);jpeg_rows_last_error=1;return NULL;}
- jpeg_start_decompress(&s->decoder);return s;
+ jpeg_start_decompress(&s->decoder);
+#ifdef SHERLOQ_JPEG_SIMD
+ jpeg_rows_simd(&s->decoder);
+#endif
+ return s;
 }
 int jpeg_rows_read(struct jpeg_rows_state* s,unsigned char* out,int maximum_rows){
  if(!s||s->failed||maximum_rows<=0)return -1;

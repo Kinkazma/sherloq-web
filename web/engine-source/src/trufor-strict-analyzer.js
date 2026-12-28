@@ -1,3 +1,4 @@
+import {linkResultStores} from './result-residency.js';
 import{createTruforAnalyzer}from'./trufor-analyzer.js';
 import{compileOriginalSourceRegions}from'./source-region-geometry.js';
 import{createSourceRegionView}from'./source-region-view.js';
@@ -18,6 +19,7 @@ export function createTruforStrictAnalyzer({budget,analyzer,analyzerFactory=crea
  function acquire(entry,hit,image){requireValue(!entry.closed,'Native TruFor context owner is closed.');const lease=budget.reserve(entry.scores.byteLength+16384+sourceRegionTransportBytes(entry.metadata,{allowUndefined:true,allowAliases:true})*3+sourceRegionTransportBytes(entry.provenance,{allowUndefined:true,allowAliases:true})*3);let released=false,closing=false,completion;const reads=new Set(),withRead=fn=>{requireValue(!closing,'Native TruFor result is retiring.');const promise=Promise.resolve().then(fn);reads.add(promise);promise.finally(()=>reads.delete(promise)).catch(()=>{});return promise;};
   try{const alive=()=>requireValue(!released&&!entry.closed,'Native TruFor result is retired.');
    const result={data:{width:entry.domain.width,height:entry.domain.height,segmented:true,pixelCount:entry.plan.pixels,...(entry.metadata.neuron333?{neuron333:truforStrictField(entry.parts,'neuron333',entry.plan.pixels,{alive,withRead})}:{}),map:truforStrictField(entry.parts,'map',entry.plan.pixels,{alive,withRead}),confidence:truforStrictField(entry.parts,'confidence',entry.plan.pixels,{alive,withRead}),noiseprint_pp:truforStrictField(entry.parts,'noiseprint_pp',entry.plan.pixels,{alive,withRead}),context_scores:entry.scores.slice(),metadata:structuredClone(entry.metadata)},provenance:structuredClone(entry.provenance),metrics:{nativeContexts:entry.plan.fragments.length,evaluatedContexts:entry.parts.length,nonEvaluableContexts:entry.plan.fragments.length-entry.parts.length,sourceRegionEvaluation:entry.metadata.sourceRegionEvaluation,selectedPixels:entry.plan.selectedPixels,analysedPixels:entry.plan.pixels,unanalysablePixels:entry.plan.selectedPixels-entry.plan.pixels,cache:{result:hit},preflightExecutions:0,memory:budget.snapshot()},release(){if(completion)return completion;closing=true;completion=(async()=>{await Promise.allSettled([...reads]);released=true;try{await unpin(entry);}finally{lease();}})();return completion;}};
+   linkResultStores(result.data,entry.parts.flatMap(p=>Object.values(p.value.data).filter(field=>typeof field?.readInto==="function")));
    bindTruforStrictResult(result,{domain:entry.domain,parts:entry.parts,image,withRead,released:()=>released||entry.closed});entry.refs++;return result;
   }catch(error){lease();throw error;}
  }
@@ -43,7 +45,15 @@ export function createTruforStrictAnalyzer({budget,analyzer,analyzerFactory=crea
   },
   renderWindow(image,result,view,rect,options={}){return renderTruforStrictWindow(image,result,view,rect,{...options,budget,native});},
   render(image,result,view='map',options={}){return this.renderWindow(image,result,view,{x:0,y:0,width:result.data.width,height:result.data.height},options);},
-  async clearCache(){const old=cached;cached=null;const failures=[];if(old)try{await unpin(old);}catch(e){failures.push(e);}try{await clearNative();}catch(e){failures.push(e);}for(const e of owners)if(!e.refs)try{await retire(e);}catch(error){failures.push(error);}for(const view of pendingViews)try{await retireView(view);}catch(error){failures.push(error);}if(failures.length)throw failures[0];},
+  async releaseResultCache(){
+   const old=cached;cached=null;
+   if(old)await unpin(old);
+   // Retry interrupted retirements without ever decrementing a loan twice.
+   for(const entry of owners)if(!entry.refs)await retire(entry);
+   // The final fragment may also be the native analyzer's cache entry.
+   await native.releaseResultCache?.();
+  },
+  async clearCache({reuse=false}={}){const old=cached;cached=null;const failures=[];if(old)try{await unpin(old);}catch(e){failures.push(e);}try{await (reuse&&native.retireResultsForReuse?native.retireResultsForReuse():clearNative());}catch(e){failures.push(e);}for(const e of owners)if(!e.refs)try{await retire(e);}catch(error){failures.push(error);}for(const view of pendingViews)try{await retireView(view);}catch(error){failures.push(error);}if(failures.length)throw failures[0];},
   async dispose(){if(disposed)return;disposed=true;const pending=active;pending?.controller.abort();await pending?.done;let failure;try{await this.clearCache();}catch(error){failure=error;}try{await native.dispose();}catch(error){failure??=error;}if(failure)throw failure;},
   memory(){return budget.snapshot();}
  };

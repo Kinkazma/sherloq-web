@@ -3,9 +3,9 @@ import {watchCanvas2D} from './canvas-context-recovery.js?v=0.33.2';
 
 // The ordinary image viewer's financed remote surface and complete-frame cache.
 // PCA contributes only a second camera and canvas, never another pixel cache.
-export function createPcaRasterView({document,parent,display,createDisplaySurface,getNavigationMode,notify=()=>{},initialPresentation}={}){
+export function createPcaRasterView({document,parent,display,createDisplaySurface,getNavigationMode,notify=()=>{},initialPresentation,rasterCamera}={}){
  if(typeof createDisplaySurface!=='function')return null;
- const canvas=document.createElement('canvas'),context=canvas.getContext('2d'),camera=createPlotCamera();
+ const canvas=document.createElement('canvas'),context=canvas.getContext('2d'),camera=createPlotCamera(rasterCamera);
  canvas.className='pca-raster-canvas';canvas.tabIndex=0;canvas.setAttribute('aria-label','Image PCA · déplacer et zoomer');parent.append(canvas);
  let disposed=false,frame=null,lastGeometry=null,requestedGeometry=null,active,pending;const retiring=new Set();
  const current=record=>!disposed&&record&&record.isCurrent()===true;

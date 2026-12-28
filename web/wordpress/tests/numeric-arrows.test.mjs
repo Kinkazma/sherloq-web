@@ -1,13 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseHTML} from 'linkedom';
-import {numericEditingIncrement} from '../sherloq-browser/assets/numeric-increment.js?v=0.33.1';
+import {readFile} from 'node:fs/promises';
 import {createToolWorkspace} from '../sherloq-browser/assets/tool-workspace.js';
 import {localFeaturePolicy} from '../sherloq-browser/assets/feature-policy.js';
 import {toolCatalog,toolFields} from '../sherloq-browser/assets/tool-catalog.js';
-import {numericSliderWindow} from '../sherloq-browser/assets/hover-sliders.js?v=0.33.1';
 import {CLONE_ALGORITHMS,SSG_DEFAULTS} from '../sherloq-browser/assets/clone-methods.js';
 import {ssgFullParams} from '../../engine-source/src/ssg-full-input.js';
+
+// Each module URL owns a distinct WeakMap. Load the live editor and slider
+// instances, and fail if either consumer starts using a different registry.
+const assets=new URL('../sherloq-browser/assets/',import.meta.url);
+async function dependency(parent,name){
+ const code=await readFile(new URL(parent,assets),'utf8');
+ const references=[...code.matchAll(/\bfrom\s*['"](\.\/[^'"]+)['"]/g)]
+  .map(match=>new URL(match[1],assets)).filter(url=>url.pathname===new URL(name,assets).pathname);
+ assert.equal(references.length,1,parent+' imports '+name);
+ return references[0].href;
+}
+const registry=await dependency('tool-workspace.js','numeric-increment.js');
+assert.equal(await dependency('hover-sliders.js','numeric-increment.js'),registry);
+const {numericEditingIncrement}=await import(registry);
+const {numericSliderWindow}=await import(await dependency('workspace.js','hover-sliders.js'));
 
 // Linkedom has no constraint-validation implementation. Model the native number
 // input rules independently of the generator, including HTML's min-based lattice.
@@ -26,6 +40,21 @@ function validity(input){
 }
 function environment(){
  const {document,window}=parseHTML('<html><body><section id="analysis-controls"></section><div id="viewport"></div></body></html>'),messages=[],changes=[];let language='fr';
+ // Linkedom omits table methods used by the DinoLizer and TruFor panels.
+ // Supply them locally so the test still traverses the complete catalog.
+ const create=document.createElement.bind(document);
+ document.createElement=(name,...args)=>{
+  const element=create(name,...args);
+  if(name==='table')element.createCaption??=()=>{const caption=create('caption');element.prepend(caption);return caption;};
+  if(name==='table')for(const [method,tag] of [['createTHead','thead'],['createTBody','tbody']]){
+   element[method]??=()=>{
+    const section=create(tag);element.append(section);
+    section.insertRow=()=>{const row=create('tr');section.append(row);return row;};
+    return section;
+   };
+  }
+  return element;
+ };
  Object.defineProperty(globalThis,'document',{value:document,configurable:true,writable:true});
  Object.defineProperty(globalThis,'Option',{value:class{constructor(text,value){const option=document.createElement('option');option.textContent=text;option.value=value;return option;}},configurable:true,writable:true});
  Object.defineProperty(window.HTMLSelectElement.prototype,'value',{configurable:true,get(){return [...this.options].find(option=>option.hasAttribute('selected'))?.value||this.options[0]?.value||'';},set(value){for(const option of this.options)option.toggleAttribute('selected',option.value===String(value));}});
@@ -53,6 +82,29 @@ test('SHERLOQ arrows align to integers while the slider and typed values stay co
   input.value='99.75';input.onchange();click(up);assert.equal(Number(input.value),100);click(up);assert.equal(Number(input.value),100);
   input.value='0.25';input.onchange();click(down);assert.equal(Number(input.value),0);input.disabled=true;click(up);assert.equal(Number(input.value),0);input.disabled=false;
  }
+ }finally{h.workspace.dispose();}
+});
+
+test('standalone mode changes remember each size without rounding continuous settings',()=>{
+ const h=environment();try{
+  h.workspace.select('inspection.sherloq7c');
+  const select=(key,value)=>{const input=h.parameter(key);input.value=JSON.stringify(value);input.onchange();};
+  const verify=(mode,size)=>{
+   const params=h.workspace.params();
+   assert.equal(params.computationMode,mode);assert.equal(params.maxSide,size);
+   assert.equal(JSON.parse(h.parameter('computationMode').value),mode);
+   assert.equal(JSON.parse(h.parameter('maxSide').value),size);
+   assert.equal(params.revelation,0);assert.equal(params.micro,12.375);
+  };
+  for(const [key,value] of [['revelation',0],['micro',12.375]]){
+   const input=h.parameter(key);input.value=String(value);input.onchange();
+  }
+  verify('mini','native');select('maxSide',2048);
+  select('computationMode','precision');verify('precision',512);select('maxSide','native');
+  select('computationMode','fast');verify('fast',1024);select('maxSide',256);
+  for(const [mode,size] of [['mini',2048],['precision','native'],['fast',256]]){
+   select('computationMode',mode);verify(mode,size);
+  }
  }finally{h.workspace.dispose();}
 });
 

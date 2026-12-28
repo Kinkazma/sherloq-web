@@ -6,12 +6,19 @@ import {CLONE_ALGORITHMS} from './clone-methods.js?v=0.33.2';
 import {SEGMENTATION_WINDOW_VARIANTS} from './unified-engine/src/segmentation-window-capabilities.js';
 // Static registered routes only: preference defaults create no device, model,
 // benchmark or admission. Runtime resource/backend checks remain authoritative.
+// These graph hosts admit hardware inside their own worker, after a cache
+// miss. A page may expose navigator.gpu without a usable adapter. Leave
+// implicit routing to the host while keeping explicitly saved modes strict.
+const adaptiveGraphs=new Set([
+ 'm2.cfa','m2.trufor','m2.trufor-mini','m2.rita','m2.catnet','m2.forgeryscope',
+ 'ai.sources.safire','ai.localization.focal','ai.localization.adaifl'
+]);
 const gpuOperations=new Set([
  'ela.classic','ela.biomes','ela.energy','ela.bitrate','tampering.copyMove.brisk','tampering.copyMove.akaze','tampering.copyMove.orb',
  'tampering.resampling','tampering.resampling.fourier','various.median','noise.noisesniffer','noise.prnu','comparison.image',
  'detail.frequency','noise.blocking','detail.wavelets','various.stereogram','jpeg.zero','jpeg.ghosts','jpeg.recompression','jpeg.quality','noise.separation',
- 'ai.sources.safire','ai.localization.focal','ai.localization.adaifl','ai.generation.bfree','ai.generation.spai','ai.text.doctamper','jpeg.comprint',
- 'm2.cfa','m2.trufor','m2.trufor-mini','m2.rita','m2.splicebuster','m2.catnet','m2.forgeryscope','m2.composite','composite'
+ 'ai.generation.bfree','ai.generation.spai','ai.text.doctamper','jpeg.comprint',
+ ...adaptiveGraphs,'m2.splicebuster','m2.composite','composite'
 ]);
 export function gpuBackendEligible(tool,params={},extras={}){
  if(tool==='inspection.sherloq7c')return true;
@@ -31,7 +38,8 @@ export const defaultBackend=(tool,params={},extras={})=>{
   const profile=resolveComputeProfile('maximum');
   if(['tablet','phone'].includes(profile.workingSet?.form))return 'auto';
  }
- if(tool==='composite'||tool==='m2.composite')return 'auto';
+ const operation=tool==='ai.clones.d2prl'?usefulOperationMethod(tool,params,extras).operation:tool;
+ if(operation==='ai.clones.d2prl'||operation==='composite'||operation==='m2.composite'||adaptiveGraphs.has(operation))return 'auto';
  if(tool==='tampering.copyMove.sparse'&&['XFeat','XFeat + LighterGlue'].includes(params.algorithm))return 'auto';
  return ['inspection.sherloq7c','ela.energy','ela.bitrate','detail.gradient','detail.frequency','detail.wavelets'].includes(tool)?'auto':gpuBackendEligible(tool,params,extras)&&!!globalThis.navigator?.gpu?'webgpu':'auto';
 };

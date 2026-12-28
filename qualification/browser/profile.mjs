@@ -143,8 +143,27 @@ export async function profile() {
     }
   }
   try {
-    const adapter = await timeout(nav.gpu.requestAdapter());
+    // Match the native worker preference without discarding evidence about
+    // browsers that only accept their default adapter. Do not retry a timeout.
+    const preferred={powerPreference:'high-performance'};
+    let selected=preferred, adapter, firstError;
+    try { adapter=await timeout(nav.gpu.requestAdapter(preferred)); }
+    catch (e) {
+      if(e?.name==='TimeoutError')throw e;
+      firstError=e;
+    }
+    const fallback=a=>a?.info?.isFallbackAdapter===true||a?.isFallbackAdapter===true||
+      /swiftshader|llvmpipe|lavapipe|softpipe|software|\bwarp\b|basic render driver/i
+        .test([a?.info?.vendor,a?.info?.architecture,a?.info?.device,a?.info?.description].join(' '));
+    p.preferredAdapter=firstError?'rejected':!adapter?'returned-null':fallback(adapter)?'software':'returned-adapter';
+    if (!adapter||fallback(adapter)) {
+      let other;
+      try {other=await timeout(nav.gpu.requestAdapter());}
+      catch(e){if(!adapter)throw e;error('default-adapter',e);}
+      if(other&&(!adapter||!fallback(other))){adapter=other;selected=undefined;}
+    }
     if (!adapter) {p.adapterRequest='returned-null';return p;}
+    p.selectedPreference=selected?'high-performance':'default';
     p.adapterRequest='returned-adapter';
     p.adapter = true;
     let info = adapter.info;
@@ -169,7 +188,7 @@ export async function profile() {
     }
     await exercise(adapter,false);
     stage = 'recovery-adapter';
-    const fresh = await timeout(nav.gpu.requestAdapter());
+    const fresh = await timeout(nav.gpu.requestAdapter(selected));
     if (!fresh) throw Error('Missing replacement adapter');
     await exercise(fresh,true);
     p.recovery.arithmetic = true;
@@ -178,4 +197,31 @@ export async function profile() {
     error(stage,e);
   }
   return p;
+}
+
+// Optional independent observation. Never serialize process arguments or CDP errors.
+export async function chromiumEvidence(browser) {
+  const result={enableGpuFlag:null,systemInfo:'unavailable',flagSource:'unknown'};
+  let cdp;
+  try {
+    cdp=await browser.newBrowserCDPSession();
+    let flags=[];
+    try {
+      const {gpu,commandLine}=await cdp.send('SystemInfo.getInfo');
+      result.systemInfo='received';
+      result.features=gpu?.featureStatus?.webgpu;
+      result.renderer=gpu?.auxAttributes?.glRenderer;
+      if(typeof commandLine==='string')flags=commandLine.split(/\s+/).filter(v=>v.startsWith('--'));
+      if(flags.length)result.flagSource='system';
+    } catch { result.systemInfo='failed'; }
+    if(!flags.length) {
+      try {
+        const {arguments:argv}=await cdp.send('Browser.getBrowserCommandLine');
+        if(Array.isArray(argv)&&argv.length){flags=argv;result.flagSource='browser';}
+      }catch{ /* Unsupported on some headless builds. */ }
+    }
+    if(flags.length)result.enableGpuFlag=flags.includes('--enable-gpu');
+  }catch{ /* No browser CDP endpoint. */ }
+  finally{try{await cdp?.detach();}catch{}}
+  return result;
 }

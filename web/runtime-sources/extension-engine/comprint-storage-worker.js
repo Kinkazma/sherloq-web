@@ -8,6 +8,8 @@ self.onmessage=async({data:m})=>{
   else if(m.operation==='create'){const array=await session.create(m.bytes),key=next++;arrays.set(key,array);result={key};}
   else if(m.operation==='write'){await arrays.get(m.key).write(m.bytes,m.offset);result={};}
   else if(m.operation==='read'){const bytes=new Uint8Array(m.length);await arrays.get(m.key).readInto(bytes,m.offset);result={bytes};transfer=[bytes.buffer];}
+  else if(m.operation==='verifyWritable')result=await arrays.get(m.key).verifyWritable(m.expected);
+  else if(m.operation==='shrinkToPrefix')result=await arrays.get(m.key).shrinkToPrefix(m.length);
   else if(m.operation==='flush'){await arrays.get(m.key).flush();result={};}
   else if(m.operation==='remove'){await arrays.get(m.key)?.dispose();arrays.delete(m.key);result={};}
   else if(m.operation==='dispose'){await session?.dispose();arrays.clear();result={};}

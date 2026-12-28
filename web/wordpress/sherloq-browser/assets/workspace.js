@@ -1,11 +1,14 @@
-import {layoutMenu} from './presentation.mjs?v=0.37.2';
+import {createOpeningProgress,openingShare,displayedProgress} from './opening-progress.js';
+import {createProgressDisplay} from './analysis-progress.js';
+import {createArchiveTicket} from './workspace-archive-ticket.js?v=0.38.0';
+import {createWorkspaceResidency} from './workspace-residency.js?v=0.38.0';
+import {layoutMenu} from './presentation.mjs?v=0.38.0';
 import {applyInterfaceTextSize,DEFAULT_INTERFACE_TEXT_SIZE} from './interface-text-size.js?v=0.35';
 import {DEPRECATED_TOOLS,deprecatedToolPreferences,deprecatedToolAvailable,deprecatedToolDisabledMessage,mountDeprecatedTools} from './deprecated-tools.js?v=0.34';
-import {elaCourseLabels,mountElaCourse} from './tutorial-ela.js?v=0.34';
 import {mountSherloqSelectMenus} from './equalization-menu.js?v=0.33.2';
 import {createOpeningRegionDraft} from './opening-region-draft.js?v=0.33.2';
 import {currentToolId} from './tool-id-migrations.js?v=0.33.2';
-import {bindViewportMenu,positionViewportPopup} from './viewport-popup.js?v=0.35';
+import {bindViewportMenu,positionViewportPopup} from './viewport-popup.js?v=0.33.2';
 import {AI_DETECTOR_OPERATION,colorDetectorToolbarWarning,isDetectorAlias,detectorAliasForMethod,detectorTask} from './ai-detector-tools.js?v=0.33.2';
 import {getAdaptivePreferenceStore,importAdaptiveSettings} from './adaptive-preferences.js?v=0.33.2';
 import {createWholeSourceFallbackUI,validateWholeSourceFallbacks} from './whole-source-fallback.js?v=0.33.2';
@@ -22,7 +25,7 @@ import {mountMediaControls} from './media-controls.js?v=0.33.2';
 import {createLoupeStepPlayback} from './loupe-step-playback.js?v=0.33.2';
 import {installLoupeStepShortcuts} from './loupe-step-shortcuts.js?v=0.33.2';
 import {bindDocumentResize} from './document-resize.js?v=0.33.2';
-import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.37.2';
+import {TOOL_ORGANIZATIONS,toolOrganization,mountToolCatalog} from './tool-organization.js?v=0.38.0';
 import {toolGroups} from './tool-tree.js?v=0.33.2';
 import {isExperimentalTool} from './extension-tools.js?v=0.33.2';
 import {createWorkspaceState} from './workspace-state.js?v=0.33.2';
@@ -58,7 +61,10 @@ function openingWorkerLease(url){
  return {take,close};
 }
 
+const courseHeadings=[["Tutoriels","Lire une carte ELA","Éclairage, retouche et grille"],["Tutorials","Read an ELA map","Lighting, retouching, and the grid"]];
+function elaCourseLabels(language,key){const row=courseHeadings[language==='en'?1:0];return {launch:row[0],title:row[key==='ela-2'?2:1]};}
 export function mountWorkspace(document=globalThis.document,{panelFactory,fetcher=fetch,batchFactory=async options=>(await import('./batch-ui.js?v=0.35')).mountBatchUI(options),localManagement,pdfFactory=async options=>(await import('./pdf-reader.js?v=0.33.2')).mountPdfReader(options),originalRegionsFactory,openingPreviewFactory=createOpeningImagePreview}={}) {
+const mountStarted=globalThis.performance?.now?.();
 const $=id=>document.getElementById(id),state=createWorkspaceState();
 let batchUI,batchOpening;
 const tutorialProgressKey='sherloq.tutorial.progress';
@@ -112,25 +118,35 @@ const tools=toolGroups.flatMap(g=>g.items),known=new Set(tools.map(t=>t.id));
 // The empty workspace needs no analysis client, source editor or worker pool.
 // Keep the existing synchronous factories once their shared module graph is ready.
 let runtimeReady,engineFactory,createBatchScopeEditor;
-let engineCreated=false,openingSelector;
+let engineCreated=false,openingSelector,pickerOpening;
+function retirePicker(ticket=pickerOpening){
+ if(!ticket||ticket!==pickerOpening)return;
+ pickerOpening=null;
+ if(ticket.workerLease)releaseOpeningPreview(ticket);
+}
+function pickerCurrent(ticket){
+ return pickerOpening===ticket&&generation===ticket.generation&&!sourceEntry&&!currentFile&&
+  !retiringEntries.size&&!retiringOpenings.size;
+}
 function canPrimeOriginal(){
  return !engineCreated&&!localFeaturePolicy.local&&globalThis.navigator?.onLine!==false&&
   !globalThis.navigator?.connection?.saveData&&typeof Worker==='function';
 }
 async function prepareOriginalWorker(record,ticket){
- if(!openingSelector||!canPrimeOriginal())return;
+ if(ticket.workerLease||!openingSelector||!canPrimeOriginal())return;
  const selector=await openingSelector;
- if(!selector||!canPrimeOriginal()||!currentOpening(record,ticket))return;
+ if(!selector||ticket.workerLease||!canPrimeOriginal()||!(record?currentOpening(record,ticket):pickerCurrent(ticket)))return;
  const url=selector.engineWorkerURL(new URL('./unified-engine/src/',import.meta.url));
  if(url.origin!==location.origin||!/^https?:$/.test(url.protocol))return;
  ticket.workerLease=openingWorkerLease(url);
 }
 function ensureRuntime(){
  if(runtimeReady)return runtimeReady;
- const workerClient=import('./unified-engine/src/worker-client.js');
+ // The selector is an immutable URL, independent of the client graph.
+ // Resolve it now. Only the matching client may claim this code-only peer.
  if(!panelFactory&&canPrimeOriginal())
-  openingSelector=Promise.all([import('./unified-engine/src/engine-worker-entry.js'),workerClient])
-   .then(([entry,client])=>client.acceptsOpeningWorker===true?entry:null).catch(()=>null);
+  openingSelector??=import('./unified-engine/src/engine-worker-entry.js').catch(()=>null);
+ const workerClient=import('./unified-engine/src/worker-client.js');
  return runtimeReady??=Promise.all([
  import('./app.js?v=0.35'),
  import('./workspace-engine-pool.js?v=0.33.2'),
@@ -141,7 +157,9 @@ function ensureRuntime(){
  panelFactory??=panel.mountAnalysisPanel;originalRegionsFactory??=regions.createOriginalSourceRegionsController;
  createBatchScopeEditor=editor.createBatchScopeEditor;engineFactory=pool.createWorkspaceEnginePool(options=>{
   engineCreated=true;
-  return client.createWorkerEngine(options,sourceOpening?.workerLease?.take);
+  const lease=sourceOpening?.workerLease;
+  if(lease&&client.acceptsOpeningWorker!==true)lease.close();
+  return client.createWorkerEngine(options,client.acceptsOpeningWorker===true?lease?.take:undefined);
  });
 });}
 const labels={
@@ -169,7 +187,7 @@ const deprecatedToolsUI=mountDeprecatedTools(document,{
  isOffline:()=>localFeaturePolicy.local,onChange:changeDeprecatedTool,
 });
 let templateReady;
-const template=()=>templateReady??=fetcher(new URL('./panel.html?v=0.33.2',import.meta.url)).then(async r=>{if(!r.ok)throw Error('Panel template unavailable');const page=new DOMParser().parseFromString(await r.text(),'text/html');page.querySelectorAll('script').forEach(s=>s.remove());return [...page.body.children];});
+const template=()=>templateReady??=fetcher(new URL('./panel.html?v=0.33.2',import.meta.url)).then(async r=>{if(!r.ok)throw Error('Panel template unavailable');const page=new DOMParser().parseFromString(await r.text(),'text/html');page.querySelectorAll('script').forEach(s=>s.remove());return [...page.body.children];}).catch(error=>{templateReady=null;throw error;});
 const organizationLabel=document.createElement('label');
 const organizationCaption=document.createElement('span');
 const organizationSelect=document.createElement('select');
@@ -203,7 +221,7 @@ function placementScopeEditor(options){return createBatchScopeEditor({...options
  openSettings:context=>mediaUI.openPlacementLoupe(context),closeSettings:parent=>mediaUI.closePlacementLoupe(parent),
  sourceOptions:{computeProfile:typeof options.computeProfile==='function'?options.computeProfile():options.computeProfile??computeProfile,engineFactory,getBorrowedSource:()=>{const record=sourceEntry,input=record?.controller?.input?.();return input?{...input,getClient:()=>record.controller.regionDetectionClient(),isCurrent:()=>sourceEntry===record&&record.controller?.input?.().source===input.source&&record.controller?.input?.().file===input.file}:null;}}
 }});}
-const mediaUI=mountMediaControls(document,{experimentalTools:()=>experimentalTools,getPreferences:()=>media,setPreferences:setMedia,onLoupePanel:pinLoupe,canLoupeStep,onLoupeStep:(direction,settings)=>stepPlayback.once(direction,{...settings,documentId:state.active,controller:activeLoupeController()}),onLoupeStepReset:()=>stepPlayback.reset(),onSweep:group=>state.documents.get(state.active)?.controller?.toggleLoupeSweep?.(group),stopSweep:()=>state.documents.get(state.active)?.controller?.stopLoupeSweep?.(),sweepState:()=>state.documents.get(state.active)?.controller?.loupeSweepState?.(),getEffectsContext:()=>state.documents.get(state.active)?.controller?.loupeEffectsContext?.(),setEffectsContext:value=>state.documents.get(state.active)?.controller?.setLoupeEffectsContext?.(value),getEnhancementContext:()=>state.documents.get(state.active)?.controller?.loupeEnhancement?.(),setEnhancementContext:value=>state.documents.get(state.active)?.controller?.setLoupeEnhancement?.(value),language:()=>state.language,getMinimumZoom:()=>state.documents.get(state.active)?.controller?.loupeMinimum?.()??2,getImageSize:()=>state.documents.get(state.active)?.controller?.exportSize?.()});
+const mediaUI=mountMediaControls(document,{experimentalTools:()=>experimentalTools,getPreferences:()=>media,setPreferences:setMedia,onLoupePanel:pinLoupe,canLoupeStep,onLoupeStep:(direction,settings)=>stepPlayback.once(direction,{...settings,documentId:state.active,controller:activeLoupeController()}),onLoupeStepReset:()=>stepPlayback.reset(),onSweep:group=>state.documents.get(state.active)?.controller?.toggleLoupeSweep?.(group),stopSweep:()=>state.documents.get(state.active)?.controller?.stopLoupeSweep?.(),sweepState:()=>state.documents.get(state.active)?.controller?.loupeSweepState?.(),getEffectsContext:()=>state.documents.get(state.active)?.controller?.loupeEffectsContext?.(),getEffectSizeOwner:group=>state.documents.get(state.active)?.controller?.loupeEffectSizeOwner?.(group),setEffectsContext:value=>state.documents.get(state.active)?.controller?.setLoupeEffectsContext?.(value),getEnhancementContext:()=>state.documents.get(state.active)?.controller?.loupeEnhancement?.(),setEnhancementContext:value=>state.documents.get(state.active)?.controller?.setLoupeEnhancement?.(value),language:()=>state.language,getMinimumZoom:()=>state.documents.get(state.active)?.controller?.loupeMinimum?.()??2,getImageSize:()=>state.documents.get(state.active)?.controller?.exportSize?.()});
 const stepShortcuts=installLoupeStepShortcuts({root:document,language:()=>state.language,canStep:()=>canLoupeStep()&&!document.querySelector('dialog[open]:not(#loupe-dialog)')&&(mediaUI.loupeOpen()||activeLoupeController()?.loupeDiagnostics?.()?.visible),down:(id,direction,details)=>stepPlayback.down(id,direction,{...details,target:media.loupe.stepTarget,step:media.loupe.stepSize,documentId:state.active,controller:activeLoupeController()}),up:id=>stepPlayback.up(id),onPair:pair=>mediaUI.setStepShortcuts(pair)});
 $('image-file').accept=imageAccept+',application/pdf,.pdf';
 function savePreferences(){const current=preferences();if(JSON.stringify(current)===JSON.stringify(lastPreferences))return true;const latest=preferenceAccess.read('sherloq.workspace.preferences').value||{},value=mergePreferenceChanges(lastPreferences,current,latest),saved=preferenceAccess.write('sherloq.workspace.preferences',value);if(saved)lastPreferences=structuredClone(current);return saved;}
@@ -299,6 +317,12 @@ function retireOpening(ticket){
  // decoder and any shared-source loan have acknowledged disposal.
  return releaseOpeningPreview(ticket);
 }
+function sourcePreviewSatisfied(record,file){
+ const ticket=sourceOpening;
+ // Only a completed browser preview makes the shared fallback redundant.
+ // Pending, unsupported or failed decodes still get the normal native path.
+ return ticket?.file===file&&currentOpening(record,ticket)&&ticket.presentedByBrowser===true;
+}
 function setSourcePreview(record,preview,identity){
  const ticket=sourceOpening;if(!ticket||ticket.closed||ticket.generation!==generation||record!==sourceEntry||record.closed||currentFile!==ticket.file||identity?.file!==ticket.file)return false;
  return ticket.sourcePreview.publish(preview);
@@ -335,9 +359,17 @@ function attachOpeningPreview(record,ticket=sourceOpening){
  if(!ticket||ticket.closed||ticket.generation!==generation||record.openingPreview?.ticket===ticket)return;
  clearOpeningPreview(record);const element=document.createElement('div');element.className='opening-image-preview';element.setAttribute('aria-hidden','true');record.element.append(element);
  const attachment=ticket.preview.attach(element);record.openingPreview={ticket,element,attachment};ticket.records.add(record);positionOpeningPreview(record);
- void ticket.preview.ready.then(available=>{if(available)traceOpening(record,'opening-preview-ready',{preview:ticket.preview.snapshot?.()??null});if(!available&&record.openingPreview?.ticket===ticket){clearOpeningPreview(record);releasePresentedOpening(ticket);}else if(available&&record.id==='original')return activateOpeningPresentation(record,ticket);}).catch(error=>{if(currentOpening(record,ticket))notify(error.message);});
+ void ticket.preview.ready.then(available=>{
+  if(available&&record.id==='original'&&openingPreviewFactory===createOpeningImagePreview&&
+     currentOpening(record,ticket)&&!ticket.sourcePreview.requested)ticket.presentedByBrowser=true;
+  if(available)traceOpening(record,'opening-preview-ready',{preview:ticket.preview.snapshot?.()??null});if(!available&&record.openingPreview?.ticket===ticket){clearOpeningPreview(record);releasePresentedOpening(ticket);}else if(available&&record.id==='original')return activateOpeningPresentation(record,ticket);}).catch(error=>{if(currentOpening(record,ticket))notify(error.message);});
 }
-function sourcePresented(record,presentation){traceOpening(record,'source-frame-drawn',{sourceSha256:presentation.sourceSha256,compositorAcknowledged:false});
+function sourcePresented(record,presentation){
+ if(record.initialPart){
+  record.sourcePainted=true;
+  if(record.manualOpening)scheduleRender();
+ }
+ traceOpening(record,'source-frame-drawn',{sourceSha256:presentation.sourceSha256,compositorAcknowledged:false});
  return clearPresentedOpening(record,presentation);
 }
 function toolPresented(record,presentation){if(presentation.operation!==record.id)return false;return clearPresentedOpening(record,presentation,'prepared-result-presented');}
@@ -350,6 +382,7 @@ function clearPresentedOpening(record,presentation,phase){
 }
 let settingsTimer;
 function scheduleRender(){if(framePending)return;framePending=true;requestAnimationFrame(()=>{framePending=false;renderStatus();clearTimeout(settingsTimer);settingsTimer=setTimeout(saveTools,250);});}
+const resultResidency=createWorkspaceResidency({entries,profile:()=>computeProfile,diagnose:diagnostic});
 function panelIsActive(record){return !attentionSuspended&&document.hidden!==true&&document.visibilityState!=='hidden'&&!record.closed&&state.active===record.id&&state.documents.get(record.id)===record&&!record.element.hidden;}
 function preparationBlocked(){return !!$('workspace-app').inert||!!batchOpening||!!batchUI?.busy||retiringEntries.size>0||entries().some(record=>record.loading||record.controller?.busy||record.controller?.importing||record.controller?.previewPreparationBusy===true||record.controller?.previewPreparationRetiring===true);}
 function panelPreparationAllowed(record){return panelIsActive(record)&&!preparationBlocked();}
@@ -357,6 +390,7 @@ function notifyPanelAttention(){
  const live=new Set(entries()),blocked=preparationBlocked();
  for(const record of new Set([...panelAttention.keys(),...live])){
   const controller=record.controller,active=panelIsActive(record),allowed=active&&!blocked,previous=panelAttention.get(record);
+  if(controller&&live.has(record))resultResidency.attention(record,active);
   if(controller&&(previous?.controller!==controller||previous.active!==active||previous.allowed!==allowed)){
    // Store before notifying: attention may schedule another status render.
    panelAttention.set(record,{controller,active,allowed});controller.attentionChanged?.();
@@ -378,13 +412,45 @@ async function exportTabs(){
  const tabs=exportTabRecords().map(record=>({record,title:title(record.id)}));
  if(!tabs.some(({record})=>tabExportView(record)))return;
  closeMenus();
- const ticket=new AbortController();tabExport=ticket;tabExportProgress=null;
+ const ticket=createArchiveTicket({language:()=>state.language,notify,diagnose:diagnostic});tabExport=ticket;tabExportProgress=null;
+ const display=createProgressDisplay({bar:$('workspace-progress'),publish:value=>{tabExportProgress=value;}});
+ let archiveMeter;
  exportTabsButton.disabled=true;
  try{
-  const archive=await mediaUI.requestExport(settings=>exportTabArchive(tabs,settings,{
+  const archive=await mediaUI.requestExport(settings=>{
+   // The dialog has been accepted. Parking previews and opening storage
+   // can already take time, before the first encoder reports progress.
+   const current=()=>tabExport===ticket&&!ticket.signal.aborted;
+   if(current()){
+    archiveMeter=display.begin({operation:'tabs.export',units:tabs.length},current);
+    renderStatus();
+   }
+   let lastPart=0,restart;
+   return exportTabArchive(tabs,settings,{
    language:state.language,computeProfile,download,signal:ticket.signal,
-   onProgress:value=>{tabExportProgress=value;renderStatus();},
-  }),null);
+   reserveArchive:async bytes=>{
+    const parent=parentBudgetSource(),client=await parent?.getClient();
+    if(!parent?.isCurrent()||!client?.reserveExport)throw Error('Missing Original export owner.');
+    return client.reserveExport(bytes);
+   },
+   reserveIndexedArchive:downloadShelf.manager.reserveIndexedArchive,
+   onTargets:ticket.capture,
+   onProgress:(value,retry=false)=>{
+    if(!current())return;
+    if(retry&&restart===undefined){
+     restart=lastPart;
+     archiveMeter.exclude();
+    }
+    if(restart===undefined){
+     // All input bytes can be read before the central directory and final
+     // file are available. Keep room even for a refusal at that point.
+     lastPart=Math.max(lastPart,.96*value);
+     archiveMeter.part(lastPart);
+    }else if(retry)archiveMeter.part(restart+(1-restart)*value,'memory');
+   },
+   });
+  },null);
+  if(archive)archiveMeter?.finish();else display.stop();
   tabExport=null;renderStatus();
   if(archive){
    const fr=state.language==='fr';
@@ -392,7 +458,7 @@ async function exportTabs(){
    const complete=fr?`${count} ${count===1?'onglet':'onglets'} dans le ZIP`:`${count} ${count===1?'tab':'tabs'} in the ZIP`;
    notify(skipped?complete+(fr?' · Manquants signalés dans le ZIP.':' · Missing tabs listed in the ZIP.'):complete+'.');
   }
- }catch(error){tabExport=null;renderStatus();if(!ticket.signal.aborted)notify(error.message);}
+ }catch(error){display.stop();tabExport=null;renderStatus();if(!ticket.signal.aborted)notify(error.message);}
 }
 function renderStatus(){
  syncOpeningControls();mediaUI.refreshLoupeStep();
@@ -404,10 +470,19 @@ function renderStatus(){
  const background=[...state.documents.values()].filter(e=>e.id!==state.active&&e.controller?.busy).length;
  $('background-status').textContent=background?background+' '+text('background'):'';
  if(entry?.error){notify(entry.error.message||String(entry.error));$('workspace-progress').value=0;$('zoom').value='—';}
- else if(entry?.loading&&!view?.busy&&!view?.importing){notify(text('loading'));$('workspace-progress').value=0;$('zoom').value='—';}
- else if(view){notify(view.status);if(view.progress===null)$('workspace-progress').removeAttribute('value');else $('workspace-progress').value=view.progress;$('zoom').value=view.zoom+'%';}
- else {notify(entry?text('loading'):text('ready'));$('workspace-progress').value=0;$('zoom').value='—';}
- if(tabExport&&tabExportProgress!==null){notify(state.language==='fr'?'Export des onglets…':'Exporting tabs…');$('workspace-progress').value=tabExportProgress;}
+ else if(entry?.openingMeter&&!tabExport){
+  notify(view?.status||text('loading'));$('workspace-progress').value=displayedProgress(entry,entry.openingMeter.value);
+  $('zoom').value=view?view.zoom+'%':'—';
+ }
+ else if(entry?.loading&&!view?.busy&&!view?.importing){notify(text('loading'));$('workspace-progress').value=displayedProgress(entry,0);$('zoom').value='—';}
+ else if(view){notify(view.status);if(!tabExport||tabExportProgress===null){if(view.progress===null&&!entry?.initialPart)$('workspace-progress').removeAttribute('value');
+   else $('workspace-progress').value=displayedProgress(entry,view.progress??0);}$('zoom').value=view.zoom+'%';}
+ else {notify(entry?text('loading'):text('ready'));$('workspace-progress').value=displayedProgress(entry,0);$('zoom').value='—';}
+ if(tabExport){
+  const message=tabExport.status();
+  if(message||tabExportProgress!==null)notify(message||(state.language==='fr'?'Export des onglets…':'Exporting tabs…'));
+  if(tabExportProgress!==null)$('workspace-progress').value=tabExportProgress;
+ }
  exportTabsButton.disabled=!!tabExport||!exportTabRecords().some(tabExportView);
  $('file-info').textContent=entry?.kind==='pdf'?entry.file.name:entry?.kind==='tutorial'?view?.fileInfo??'':sourceInput?.description||currentFile?.name||'';
  const available=!!entry?.controller&&!entry.loading,navigable=available||entry?.controller?.snapshot?.().openingPresentation===true;
@@ -468,7 +543,9 @@ function createEntry(id,{pdf=false,tutorial=false}={}){
  if(pdf){
   record.ready=Promise.resolve().then(async()=>{
    if(record.closed)return null;
-   const controller=await pdfFactory({document,parent:panel,file:record.file,language:state.language,theme,computeProfile,navigationMode,loupe:media.loupe,download,requestExport:(task,size)=>mediaUI.requestExport(task,size),onLoupeChange:value=>setMedia({...media,loupe:value}),onEffectsState:value=>loupeEffectsState(record,value),onPresented:value=>loupePresented(record,value),onInspect:file=>openImage(file,{preservePdfs:true}),changed:scheduleRender});
+   const controller=await pdfFactory({document,parent:panel,file:record.file,analysisProgress:value=>{
+    if(!tabExport&&state.documents.get(state.active)===record&&!record.closed&&!record.error)$('workspace-progress').value=value;
+   },language:state.language,theme,computeProfile,navigationMode,loupe:media.loupe,download,requestExport:(task,size)=>mediaUI.requestExport(task,size),onLoupeChange:value=>setMedia({...media,loupe:value}),onEffectsState:value=>loupeEffectsState(record,value),onPresented:value=>loupePresented(record,value),onInspect:file=>openImage(file,{preservePdfs:true}),changed:scheduleRender});
    record.controller=controller;if(record.closed)return controller;record.loading=false;controller.setTheme?.(theme);controller.setNavigation?.(navigationMode);controller.setLoupe?.(media.loupe);scheduleRender();return controller;
   });return record;
  }
@@ -478,7 +555,18 @@ function createEntry(id,{pdf=false,tutorial=false}={}){
   for(const name of ['app.css','tool-workspace.css','panel.css',...(tutorial?['tutorial-ela.css']:[])]){const link=document.createElement('link');link.rel='stylesheet';link.href=new URL(name,import.meta.url).href;link.onload=()=>{record.controller?.fit();positionOpeningPreview(record);};root.append(link);}
   for(const node of nodes)root.append(document.importNode(node,true));
   if(tutorial)for(const id of ['quality','scale','contrast'])root.getElementById(id).type='range';
-  record.controller=panelFactory(scopedDocument(root,panel),{managed:true,regionParent:record.regionElement,scopeEditorFactory:placementScopeEditor,download,toolId:id,sourceOnly:id==='original',language:state.language,theme,computeProfile,engineFactory,onSourcePresented:value=>sourcePresented(record,value),onToolPresented:value=>toolPresented(record,value),onSourcePreview:(value,identity)=>setSourcePreview(record,value,identity),onOpeningPhase:(phase,detail)=>traceOpening(record,phase,detail),getAllSliders:()=>allSliders,getExperimentalTools:()=>experimentalTools,requestExport:task=>mediaUI.requestExport(task),requestWholeSourceFallback:options=>scopeFallbackUI.request(options),openLoupeSettings:()=>mediaUI.openLoupe(),onLoupeContextChange:()=>{if(!applyingLoupeStep)stepPlayback.reset();mediaUI.sync();},onLoupeSweepChange:()=>mediaUI.sync(),onLoupeEffectsState:value=>loupeEffectsState(record,value),onLoupePresented:value=>loupePresented(record,value),exportOriginalImage:settings=>sourceEntry?.controller?.exportImage(settings),onLoupeChange:value=>setMedia({...media,loupe:value}),getParentBudgetSource:parentBudgetSource,getParentBudgetSourceReady:()=>parentBudgetSourceReady(record),sourceInput:()=>sourceInput,getOriginalSourceRegions:()=>sourceEntry?.originalRegions?.snapshot()??null,getOriginalSourceRegionOptions:()=>sourceEntry?.originalRegions?.serializeOptions?.()??null,getOriginalRegionsHighlight:()=>sourceEntry?.originalRegions?.highlight??null,onOriginalRegionsKeydown:event=>sourceEntry?.originalRegions?.keydown(event)??false,restoreOriginalSourceRegions:value=>restoreOriginalSourceRegions(value),visible:()=>!record.element.hidden&&!record.closed,isActive:()=>panelIsActive(record),previewPreparationAllowed:()=>panelPreparationAllowed(record),changed:scheduleRender,...(tutorial?{
+  record.controller=panelFactory(scopedDocument(root,panel),{managed:true,prepareResultSpace:reason=>resultResidency.prepare(record,reason),reclaimIdleGraphs:bytes=>resultResidency.reclaim(record,bytes),regionParent:record.regionElement,scopeEditorFactory:placementScopeEditor,download,toolId:id,sourceOnly:id==='original',language:state.language,theme,computeProfile,engineFactory,onSourcePresented:value=>sourcePresented(record,value),onToolPresented:value=>toolPresented(record,value),onSourcePreview:(value,identity)=>setSourcePreview(record,value,identity),sourcePreviewSatisfied:file=>sourcePreviewSatisfied(record,file),onOpeningPhase:(phase,detail)=>traceOpening(record,phase,detail),getAllSliders:()=>allSliders,getExperimentalTools:()=>experimentalTools,requestExport:task=>mediaUI.requestExport(task),requestWholeSourceFallback:options=>scopeFallbackUI.request(options),openLoupeSettings:()=>mediaUI.openLoupe(),onLoupeContextChange:()=>{if(!applyingLoupeStep)stepPlayback.reset();mediaUI.sync();},onLoupeSweepChange:()=>mediaUI.sync(),onLoupeEffectsState:value=>loupeEffectsState(record,value),onLoupePresented:value=>loupePresented(record,value),exportOriginalImage:settings=>sourceEntry?.controller?.exportImage(settings),onLoupeChange:value=>setMedia({...media,loupe:value}),getParentBudgetSource:parentBudgetSource,getParentBudgetSourceReady:()=>parentBudgetSourceReady(record),sourceInput:()=>sourceInput,getOriginalSourceRegions:()=>sourceEntry?.originalRegions?.snapshot()??null,getOriginalSourceRegionOptions:()=>sourceEntry?.originalRegions?.serializeOptions?.()??null,getOriginalRegionsHighlight:()=>sourceEntry?.originalRegions?.highlight??null,onOriginalRegionsKeydown:event=>sourceEntry?.originalRegions?.keydown(event)??false,restoreOriginalSourceRegions:value=>restoreOriginalSourceRegions(value),visible:()=>!record.element.hidden&&!record.closed,isActive:()=>panelIsActive(record),previewPreparationAllowed:()=>panelPreparationAllowed(record),changed:scheduleRender,
+   openingManual:()=>{
+    if(record.initialPart){record.manualOpening=true;scheduleRender();}
+   },
+   openingCancelled:()=>{
+    if(record.initialPart){record.initialPart=0;record.manualOpening=false;scheduleRender();}
+   },
+   combinedProgress:()=>!!(record.openingPart||record.initialPart),
+   analysisProgress:value=>{
+    if(value===1||record.manualOpening){record.initialPart=0;record.manualOpening=false;}
+    if(!tabExport&&state.documents.get(state.active)===record&&!record.closed&&!record.error)$('workspace-progress').value=displayedProgress(record,value);
+   },...(tutorial?{
    toolId:'ela.classic',tutorial:true,getExperimentalTools:()=>false,sourceInput:undefined,
    getParentBudgetSource:undefined,getParentBudgetSourceReady:undefined,getOriginalSourceRegions:undefined,
    getOriginalSourceRegionOptions:undefined,getOriginalRegionsHighlight:undefined,onOriginalRegionsKeydown:undefined,
@@ -514,6 +602,8 @@ async function openElaTutorial(lessonKey){
  try{
   const controller=await record.ready;
   if(!controller||record.closed)return;
+  const {mountElaCourse}=await import('./tutorial-ela.js?v=0.34');
+  if(record.closed)return;
   record.loading=false;
   const close=()=>void closeDocument(tutorialId,{force:true});
   record.course=mountElaCourse({document,root:record.panel.shadowRoot,controller,lessonKey,language:()=>state.language,
@@ -526,7 +616,7 @@ async function openElaTutorial(lessonKey){
   renderDocuments();
  }catch(error){if(!record.closed){record.loading=false;record.error=error;renderDocuments();}}
 }
-async function openTool(id){
+async function openTool(id,initialSource=null){
  id=currentToolId(id);
  diagnostic({level:'info',kind:'tool.open',operation:id});
  if(!known.has(id))return;
@@ -534,7 +624,10 @@ async function openTool(id){
  if(!experimentalTools&&isExperimentalTool(id)){notify(text('experimentalDisabled'));return;}
  if(!detectorAvailable(id)){notify(state.language==='fr'?'Cette fonction a été désinstallée. Réinstallez-la dans les réglages locaux.':'This feature was uninstalled. Reinstall it in local settings.');return;}
  if(id==='original'&&sourceEntry){if(state.documents.has(id)){selectDocument(id);return;}sourceEntry.closed=false;state.open(id,sourceEntry);$('workspace-desk').append(sourceEntry.element);attachOpeningPreview(sourceEntry);selectDocument(id);return;}
- const reader=state.documents.get(state.active);if(reader?.kind==='pdf'){const epoch=generation,file=await reader.controller?.selectedFile();if(reader.closed||state.documents.get(reader.id)!==reader||state.active!==reader.id||generation!==epoch)return;if(!file){notify(state.language==='fr'?'Attendez la première page.':'Wait for the first page.');return;}await openImage(file,{preservePdfs:true,confirmReplace:false});if(reader.closed||state.documents.get(reader.id)!==reader)return;}
+ const reader=state.documents.get(state.active);if(reader?.kind==='pdf'){const epoch=generation,file=await reader.controller?.selectedFile();if(reader.closed||state.documents.get(reader.id)!==reader||state.active!==reader.id||generation!==epoch)return;if(!file){notify(state.language==='fr'?'Attendez la première page.':'Wait for the first page.');return;}const opening=await openImage(file,{preservePdfs:true,confirmReplace:false});
+  if(opening?.refused)return opening;
+  if(reader.closed||state.documents.get(reader.id)!==reader||currentFile!==file||sourceInput?.file!==file||!sourceInput.source)return;
+ }
  if(!isToolLoaded(id))return;
  if(state.documents.has(id)){selectDocument(id);return;}
  if(retiringEntries.size||retiringOpenings.size){
@@ -544,7 +637,12 @@ async function openTool(id){
  }
  if(!currentFile){pickImage(id);return;}
  if(id==='inspection.magnifier'&&!media.loupe.enabled)setMedia({...media,loupe:{...media.loupe,enabled:true}});
- const sourceRecord=sourceEntry,inputReady=sourceRecord?.inputReady,record=createEntry(id);record.openingTrace=sourceRecord?.openingTrace;traceOpening(record,'tool-selected');void record.ready.then(controller=>controller?.prepareOpeningTool?.()).catch(error=>{if(!record.closed)diagnostic({level:'warning',kind:'opening.tool-preparation',operation:id,error:{code:error.code,message:error.message}});});state.open(id,record);attachOpeningPreview(record);renderDocuments();
+ const sourceRecord=sourceEntry,inputReady=sourceRecord?.inputReady,record=createEntry(id);
+ if(initialSource&&initialSource===sourceRecord){
+  record.initialPart=initialSource.openingPart;
+  initialSource.openingPart=0;
+ }
+ record.openingTrace=sourceRecord?.openingTrace;traceOpening(record,'tool-selected');void record.ready.then(controller=>controller?.prepareOpeningTool?.()).catch(error=>{if(!record.closed)diagnostic({level:'warning',kind:'opening.tool-preparation',operation:id,error:{code:error.code,message:error.message}});});state.open(id,record);attachOpeningPreview(record);renderDocuments();
  try{const [controller,input]=await Promise.all([record.ready,inputReady]);if(!controller||!input||record.closed||record.generation!==generation||sourceRecord!==sourceEntry)return;traceOpening(record,'tool-adopt-start');controller.adopt({...input,sourceRegions:sourceRecord.originalRegions?.serialize()??null});traceOpening(record,'tool-adopt-end');record.loading=false;renderDocuments();}
  catch(error){if(record.closed||record.generation!==generation)return;record.loading=false;clearOpeningPreview(record);notify(error.message);}
 }
@@ -647,6 +745,7 @@ async function retryRetirement(){
 async function closeDocument(id,{force=false}={}){
  diagnostic({level:'info',kind:'tool.close',operation:id});
  const record=state.documents.get(id);if(!record)return;
+ if(!force&&tabExport){const refusal=tabExport.refuse([record]);if(refusal)return refusal;}
  if(!force&&record.controller?.busy&&!confirm(text('busyClose')))return;
  remember(record);saveTools();state.close(id);record.element.remove();
  if(record===sourceEntry&&[...state.documents.values()].some(value=>value.kind!=='pdf'&&value.kind!=='tutorial')){const ticket=record.openingPreview?.ticket;clearOpeningPreview(record);releasePresentedOpening(ticket);record.element.hidden=true;renderDocuments();return;}
@@ -655,7 +754,12 @@ async function closeDocument(id,{force=false}={}){
  // Remove the view immediately; a queued worker cleanup may wait for another job.
  renderDocuments();return finishRetirement(closing);
 }
-async function closeAll({preservePdfs=false,preserveOriginal=false}={}){
+function refuseArchiveClose(preservePdfs){
+ return tabExport?.refuse(entries().filter(record=>!preservePdfs||record.kind!=='pdf'));
+}
+async function closeAll({preservePdfs=false,preserveOriginal=false,keepPicker}={}){
+ if(pickerOpening!==keepPicker)retirePicker();
+ const refusal=refuseArchiveClose(preservePdfs);if(refusal)return refusal;
  sourceEntry?.sourceLifetime?.abort();retireOpening(sourceOpening);
  generation++;const original=preserveOriginal&&sourceEntry&&!sourceEntry.closed?sourceEntry:null,kept=entries().filter(record=>(preservePdfs&&record.kind==='pdf')||record===original),previous=entries().filter(record=>!kept.includes(record));state.clear();for(const record of kept){record.generation=generation;state.open(record.id,record);}sourceEntry=original;sourceInput=null;currentFile=null;pendingSession=null;sessionIntent=null;$('image-file').value='';
  for(const record of previous){remember(record);record.closed=true;record.element.remove();}
@@ -663,6 +767,7 @@ async function closeAll({preservePdfs=false,preserveOriginal=false}={}){
  renderDocuments();return finishRetirement(previous);
 }
 async function closeAnalyses({preservePdfs=true}={}){
+ const refusal=refuseArchiveClose(preservePdfs);if(refusal)return refusal;
  const original=sourceEntry;if(!original)return closeAll({preservePdfs});
  const closing=entries().filter(record=>record!==original&&(!preservePdfs||record.kind!=='pdf'));
  for(const record of closing){remember(record);record.closed=true;state.close(record.id);record.element.remove();}
@@ -672,35 +777,78 @@ async function closeAnalyses({preservePdfs=true}={}){
  original.element.hidden=false;saveTools();renderDocuments();
  return finishRetirement(closing);
 }
-async function openImage(file,{preservePdfs=true,confirmReplace=true,requestedTool=null}={}){
- if(!file)return;const openingStartedAt=performance.now();const epoch=generation,kind=await detectWorkspaceFileKind(file);if(epoch!==generation)return;if(kind==='pdf')return openPDF(file);if(confirmReplace&&currentFile&&!confirm(text('replace')))return;
- const session=pendingSession,closing=closeAll({preservePdfs,preserveOriginal:true}),replacementGeneration=generation;pendingSession??=session;currentFile=file;
+async function openImage(file,{preservePdfs=true,confirmReplace=true,requestedTool=null,picker}={}){
+ if(!file)return;const openingStartedAt=performance.now();const epoch=generation,kind=await detectWorkspaceFileKind(file);if(epoch!==generation)return;if(kind==='pdf')return openPDF(file);const refusal=refuseArchiveClose(preservePdfs);if(refusal)return refusal;if(confirmReplace&&currentFile&&!confirm(text('replace')))return;
+ const keepPicker=picker&&pickerCurrent(picker)&&canPrimeOriginal()&&picker.workerLease?picker:null;
+ const session=pendingSession,closing=closeAll({preservePdfs,preserveOriginal:true,keepPicker}),replacementGeneration=generation;pendingSession??=session;currentFile=file;
  const record=sourceEntry??createEntry('original');record.sourceLifetime=new AbortController();record.openingTrace={generation:replacementGeneration,startedAt:openingStartedAt,events:[]};traceOpening(record,'file-entry');record.loading=true;record.panel.inert=true;for(const child of record.originalRegionsElement.children)child.hidden=true;sourceEntry=record;state.open('original',record);
- const opening={generation:replacementGeneration,file,records:new Set(),nativeReady:false,closed:false,preview:null,sourcePreview:null};sourceOpening=opening;const openingCurrent=()=>sourceOpening===opening&&!opening.closed&&generation===replacementGeneration&&currentFile===file;opening.sourcePreview=createOpeningSourcePreview({file,isCurrent:openingCurrent});opening.preview=openingPreviewFactory({file,document,isCurrent:openingCurrent,decodePreview:opening.sourcePreview.decodePreview});attachOpeningPreview(record,opening);renderDocuments();
+ record.openingMeter?.stop();
+ const selected=requestedTool&&currentToolId(requestedTool);
+ record.openingPart=selected&&!pendingSession&&selected!=='original'&&known.has(selected)&&isToolLoaded(selected)
+   ?openingShare(file,!record.controller,selected):0;
+ const currentFileEntry=()=>!record.closed&&replacementGeneration===generation&&currentFile===file;
+ const activeFileEntry=()=>state.documents.get(state.active)===record&&!tabExport;
+ const meter=createOpeningProgress(file,{
+  cold:!record.controller,valid:currentFileEntry,visible:activeFileEntry,
+  publish:value=>{if(activeFileEntry()&&currentFileEntry())$('workspace-progress').value=displayedProgress(record,value);},
+  release:()=>{if(record.openingMeter===meter)record.openingMeter=null;}
+ });
+ record.openingMeter=meter;
+ const opening={generation:replacementGeneration,file,records:new Set(),nativeReady:false,closed:false,preview:null,sourcePreview:null};
+ if(keepPicker&&pickerOpening===keepPicker){
+  opening.workerLease=keepPicker.workerLease;pickerOpening=null;
+ }
+ sourceOpening=opening;const openingCurrent=()=>sourceOpening===opening&&!opening.closed&&generation===replacementGeneration&&currentFile===file;opening.sourcePreview=createOpeningSourcePreview({file,isCurrent:openingCurrent});opening.preview=openingPreviewFactory({file,document,isCurrent:openingCurrent,decodePreview:opening.sourcePreview.decodePreview});attachOpeningPreview(record,opening);renderDocuments();
  record.inputReady=Promise.resolve(closing).then(async receipt=>{
   if(receipt?.refused||receipt?.pending)throw retirementFailure();
   if(record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration)return null;
   if(!engineCreated)void prepareOriginalWorker(record,opening).catch(()=>{});
   const controller=await record.ready;
-  if(!controller||record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration)return null;traceOpening(record,'panel-runtime-ready');if(await record.originalRegions?.dispose()===false)throw retirementFailure();if(record.closed||generation!==replacementGeneration)return null;record.originalRegions=null;await controller.load(file);traceOpening(record,'controller-load-settled');
+  if(!controller||record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration)return null;traceOpening(record,'panel-runtime-ready');if(await record.originalRegions?.dispose()===false)throw retirementFailure();if(record.closed||generation!==replacementGeneration)return null;record.originalRegions=null;await controller.load(file,meter);traceOpening(record,'controller-load-settled');
   if(record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration)return null;
   opening.draftControls?.remove();opening.draftControls=null;const originalRegions=originalRegionsFactory({scopeEditorFactory:placementScopeEditor,document,parent:record.originalRegionsElement,presentation:'toolbar',source:()=>{const input=record.controller?.input();return input?.file&&input.source?{blob:input.file,name:input.file.name,id:input.imageId,width:input.source.width,height:input.source.height,sourceSha256:input.hash}:null;},language:()=>state.language,computeProfile:()=>computeProfile,navigationMode:()=>navigationMode,getClient:()=>record.controller.regionDetectionClient(),onHighlight:()=>record.controller?.refreshOriginalRegions?.(),onError:error=>{if(!record.closed&&record.generation===replacementGeneration&&generation===replacementGeneration)notify(error.message);},onOpenBatch:snapshot=>openOriginalInBatch(record,snapshot),onChange:snapshot=>{if(record.closed||record!==sourceEntry||record.loading||record.generation!==replacementGeneration||generation!==replacementGeneration)return;sourceInput={...sourceInput,sourceRegions:snapshot};record.controller?.refreshOriginalRegions?.();for(const entry of entries())if(entry!==record&&entry.kind!=='pdf')entry.controller?.markSourceRegionsStale?.(snapshot);scheduleRender();}});record.originalRegions=originalRegions;
-  await originalRegions.ready;traceOpening(record,'canonical-region-state-ready');opening.canonicalRegions=originalRegions;await syncOpeningDraft(record,opening);if(record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration){await originalRegions.dispose();return null;}sourceInput={...controller.input(),sourceRegions:originalRegions.serialize()};record.loading=false;record.panel.inert=false;record.controller?.refreshOriginalRegions?.();opening.nativeReady=true;traceOpening(record,'original-input-ready');void finishOpeningDraft(record,opening).catch(error=>{if(currentOpening(record,opening))notify(error.message);});renderDocuments();releasePresentedOpening(opening);return sourceInput;
+  await originalRegions.ready;traceOpening(record,'canonical-region-state-ready');opening.canonicalRegions=originalRegions;await syncOpeningDraft(record,opening);if(record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration){await originalRegions.dispose();return null;}sourceInput={...controller.input(),sourceRegions:originalRegions.serialize()};record.loading=false;record.panel.inert=false;record.controller?.refreshOriginalRegions?.();opening.nativeReady=true;traceOpening(record,'original-input-ready');meter.loaded();void finishOpeningDraft(record,opening).catch(error=>{if(currentOpening(record,opening))notify(error.message);});renderDocuments();releasePresentedOpening(opening);return sourceInput;
  });
  try{const input=await record.inputReady;if(!input||record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration)return;if(pendingSession)await applySession(pendingSession);
   else if(requestedTool&&input.source&&state.active===record.id&&sourceEntry===record){
-   await openTool(requestedTool).catch(error=>{
+   await openTool(requestedTool,record).catch(error=>{
     if(generation===replacementGeneration)notify(error.message);
    });
   }
  }
- catch(error){if(record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration)return;record.loading=false;record.panel.inert=false;record.sourceLifetime?.abort();retireOpening(opening);notify(error.message);}
+ catch(error){meter.stop();if(record.closed||record.generation!==replacementGeneration||generation!==replacementGeneration)return;record.loading=false;record.panel.inert=false;record.sourceLifetime?.abort();retireOpening(opening);notify(error.message);}
+ finally{
+  if(currentFileEntry()&&record.openingPart){
+   record.openingPart=0;
+   scheduleRender();
+  }
+ }
 }
 function warmImagePanel(){void Promise.all([template(),ensureRuntime()]).catch(()=>{});}
+// Called only after the window is bound to the active delivery and visible.
+// Import UI code, with no worker, image bytes, pixel store or model attached.
+function prepareImagePanel(){
+ if(runtimeReady||panelFactory||!canPrimeOriginal())return;
+ // If this empty workspace already needed six 60 Hz frames of synchronous
+ // work, keep the full panel graph off the way to the first gesture. The
+ // verified decoder hint is independent. A real request never waits here.
+ if(!slowMount){warmImagePanel();return;}
+ openingSelector??=import('./unified-engine/src/engine-worker-entry.js').catch(()=>null);
+ void template().catch(()=>{});
+ void import('./unified-engine/src/worker-client.js').catch(()=>{});
+}
 let toolForImagePicker=null;
 function pickImage(tool=null){
- toolForImagePicker=tool;closeMenus();warmImagePanel();
- $('image-file').value='';$('image-file').click();
+ retirePicker();toolForImagePicker=tool;closeMenus();warmImagePanel();
+ const input=$('image-file');
+ // Selection is user initiated. Resolve code only, with no image, options,
+ // engine instance or budget until the normal client claims this peer.
+ if(openingSelector&&canPrimeOriginal()&&!sourceEntry&&!currentFile&&
+    !retiringEntries.size&&!retiringOpenings.size&&globalThis.navigator?.userActivation?.isActive!==false&&'oncancel' in input){
+  const picker=pickerOpening={generation,previewRetired:true};
+  void prepareOriginalWorker(null,picker).catch(()=>retirePicker(picker));
+ }
+ try{input.value='';input.click();}catch(error){retirePicker();toolForImagePicker=null;throw error;}
 }
 async function ensureBatch(){
  if((retiringEntries.size||retiringOpenings.size)&&!(await retryRetirement()))throw retirementFailure();
@@ -709,10 +857,10 @@ async function openOriginalInBatch(record,snapshot){await record.originalRegions
 if($('batch-open'))$('batch-open').onclick=async()=>{closeMenus();try{(await ensureBatch()).open();}catch(error){notify(error.message);}};
 
 for(const id of ['open-image','open-file-menu','welcome-open'])$(id).onclick=()=>pickImage();
-$('image-file').addEventListener('cancel',()=>{toolForImagePicker=null;});
+$('image-file').addEventListener('cancel',()=>{toolForImagePicker=null;retirePicker();});
 $('image-file').onchange=e=>{
- const requestedTool=toolForImagePicker;toolForImagePicker=null;
- void openImage(e.target.files[0],{requestedTool});
+ const requestedTool=toolForImagePicker,picker=pickerOpening;toolForImagePicker=null;
+ void openImage(e.target.files[0],{requestedTool,picker}).finally(()=>{if(picker)retirePicker(picker);});
 };
 tutorialNarrow.addEventListener('change',()=>{if(tutorialActive())renderDocuments();});
 $('toggle-tools').onclick=()=>{if(tutorialMobile()){tutorialToolsOpen=!tutorialToolsOpen;renderDocuments();return;}state.toggleTools();renderDocuments();savePreferences();};
@@ -774,7 +922,7 @@ $('confirm-close').onclick=()=>{
  const mode=workspaceCloseMode();
  if(mode&&mode!==closeMode){describeWorkspaceClose(mode);return;}
  closeDialog.close();
- if(!mode)return;
+ if(!mode||refuseArchiveClose(false))return;
  if(mode==='others'){
   pendingSession=null;
   sessionIntent=null;
@@ -820,10 +968,16 @@ async function applySession(value){
  if(!sourceInput){pendingSession=value;sessionIntent=value;notify(text('sessionImage'));pickImage();return;}
  const originalRecord=sourceEntry,ticket=generation;sessionSourceCurrent(originalRecord,ticket);
  if(value.sha256&&value.sha256!==sourceInput.hash)throw Error(text('missingImage'));
+ if(tabExport){
+  const affected=value.originalSourceRegions||originalOptions||state.documents.get(state.active)?.kind==='pdf'
+   ?entries():[state.documents.get(id)].filter(Boolean);
+  const refusal=tabExport.refuse(affected);if(refusal)return refusal;
+ }
  sessionIntent=value;pendingSession=null;
  if(value.originalSourceRegions)await restoreOriginalSourceRegions(value.originalSourceRegions,{record:originalRecord,ticket,intent:value});
  sessionSourceCurrent(originalRecord,ticket,value);if(originalOptions)originalRecord.originalRegions.restoreOptions(originalOptions);
- await openTool(id);sessionSourceCurrent(originalRecord,ticket,value);const record=state.documents.get(id);if(!record)return;const controller=await record.ready;sessionSourceCurrent(originalRecord,ticket,value);
+ const launch=await openTool(id);if(launch?.refused)return launch;
+ sessionSourceCurrent(originalRecord,ticket,value);const record=state.documents.get(id);if(!record)return;const controller=await record.ready;sessionSourceCurrent(originalRecord,ticket,value);
  if(record.closed)return;if(id==='original'){if(pendingSession===value)pendingSession=null;renderDocuments();return;}await controller.restoreSession(new Blob([JSON.stringify(value)],{type:'application/json'}));sessionSourceCurrent(originalRecord,ticket,value);if(record.closed||state.documents.get(id)!==record)return;controller.adopt({...sourceInput,sourceRegions:value.sourceRegions??originalRecord.originalRegions?.serialize()??null});record.loading=false;if(pendingSession===value)pendingSession=null;renderDocuments();
 }
 $('restore-session').onclick=()=>{closeMenus();$('session-file').value='';$('session-file').click();};$('session-file').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>1024**2)throw Error(text('invalid'));const value=JSON.parse(await file.text());if(value.schema!=='sherloq.session/1')throw Error(text('invalid'));await applySession(value);}catch(e){notify(e.message);}};
@@ -898,8 +1052,10 @@ applyPreferences();translate();renderDocuments();
 if(tutorialLessons.includes(query.get('tutorial')))void openElaTutorial(query.get('tutorial'));
 if(storedPreferences.issues.length)notify(state.language==='fr'?'Réglages récupérés partiellement. L’original reste conservé ; exportez la sauvegarde de secours dans les réglages locaux.':'Settings partially recovered. The original is retained; export a recovery backup from local settings.');
 window.addEventListener('local-feature-change',()=>{syncDeprecatedTools();renderCatalog();batchUI?.refreshExperimentalTools?.();});
-window.addEventListener('pagehide',()=>{tabExport?.abort();attentionSuspended=true;notifyPanelAttention();hoverSliders.dispose();for(const menu of viewportMenus)menu.dispose();stepShortcuts.dispose();stepPlayback.dispose();clearTimeout(settingsTimer);saveTools();savePreferences();});
+window.addEventListener('pagehide',()=>{retirePicker();tabExport?.abort();attentionSuspended=true;notifyPanelAttention();hoverSliders.dispose();for(const menu of viewportMenus)menu.dispose();stepShortcuts.dispose();stepPlayback.dispose();clearTimeout(settingsTimer);saveTools();savePreferences();});
 localManagement?.mount(document,{isBusy:()=>entries().some(entry=>entry.loading||entry.controller?.busy)||!!batchUI?.busy,onBeforeBackup:()=>{saveTools();savePreferences();},onFreeze:value=>{if(value){saveTools();savePreferences();}$('workspace-app').inert=value;notifyPanelAttention();},onPolicyChange:renderCatalog});
 
-return {state,openImage,openPDF,openTool,closeAll,closeAnalyses,selectDocument,closeDocument,savePreferences,saveTools,restoreOriginalSourceRegions};
+// Measure synchronous UI work, independently of server or picker latency.
+const slowMount=Number.isFinite(mountStarted)&&performance.now()-mountStarted>=100;
+return {state,prepareImagePanel,openImage,openPDF,openTool,closeAll,closeAnalyses,selectDocument,closeDocument,savePreferences,saveTools,restoreOriginalSourceRegions};
 }

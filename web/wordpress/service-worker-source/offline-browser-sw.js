@@ -1,5 +1,5 @@
 import {sha256,dependencyResponse,publicDependencyEntries,remoteBase,validateManifest} from './dependency-core.js';
-import {createChunkLoader} from './dependency-store.js';
+import {createChunkLoader,primeImageDecoders} from './dependency-store.js';
 import {resourceTarStream,indexResourceTar,archiveChunkReader} from './dependency-tar.js';
 import {selectActiveFiles,normalizeFeatureState} from './feature-catalog.js';
 import {browserUpdateStore,activateCandidate,rollbackReference,pruneUpdateCaches,journal} from './local-update-store.js';
@@ -28,7 +28,83 @@ const notify=async type=>{for(const c of await scopedClients())c.postMessage({ty
 async function syncFeaturePolicy(client,policy){return new Promise(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false);},7000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.ready===true);};client.postMessage({type:'local-feature-policy',policy},[channel.port2]);});}
 async function probeClient(client){return new Promise(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false);},7000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.ready===true);};client.postMessage({type:'local-update-probe'},[channel.port2]);});}
 async function helperFetchPinned(event){const state=await updates.read().catch(()=>null),id=event.request.mode==='navigate'?(state?.active?.identity||identity):(clientVersions.get(event.clientId)||state?.clientVersions?.[event.clientId]||state?.active?.identity||identity),headers=new Headers(event.request.headers);headers.set('X-Sherloq-Release',id);const response=await fetch(new Request(event.request.url,{method:event.request.method,headers,credentials:'omit',referrerPolicy:'no-referrer',mode:'same-origin',cache:'no-store'}));if(response.ok&&response.headers.get('X-Sherloq-Release')!==id)return new Response('The local helper does not contain this exact SHERLOQ release. Restore the matching updated archive and launcher; your saved preferences remain local.',{status:409,headers:offlineHeaders('text/plain')});return response;}
-async function installationFor(event){const state=await updates.read().catch(()=>null),id=event.request.mode==='navigate'?(state?.active?.identity||identity):(clientVersions.get(event.clientId)||state?.clientVersions?.[event.clientId]||state?.active?.identity||identity);if(event.clientId&&!clientVersions.has(event.clientId))clientVersions.set(event.clientId,id);if(event.resultingClientId){clientVersions.set(event.resultingClientId,id);if(state?.clientVersions)void updates.change(s=>({...s,clientVersions:{...s.clientVersions,[event.resultingClientId]:id}}));}if(!installations.has(id))installations.set(id,readOfflineInstallation(offlineBase,id));return {id,...await installations.get(id)};}
+// The read/write update transaction is still required for a navigation,
+// a new client or a restored service worker. Never use an in-memory
+// release pin to answer questions about current local server permissions.
+async function installationFor(event){
+ let id, state;
+ if(event.request.mode!=='navigate'&&event.clientId&&!event.resultingClientId)
+  id=clientVersions.get(event.clientId);
+ if(!id){
+  state=await updates.read().catch(()=>null);
+  id=event.request.mode==='navigate'?(state?.active?.identity||identity):
+   (clientVersions.get(event.clientId)||state?.clientVersions?.[event.clientId]||state?.active?.identity||identity);
+ }
+ if(event.clientId&&!clientVersions.has(event.clientId))clientVersions.set(event.clientId,id);
+ if(event.resultingClientId){
+  clientVersions.set(event.resultingClientId,id);
+  if(state?.clientVersions)void updates.change(s=>({...s,clientVersions:{...s.clientVersions,[event.resultingClientId]:id}}));
+ }
+ let pending=installations.get(id);
+ if(!pending){
+  pending=readOfflineInstallation(offlineBase,id);
+  installations.set(id,pending);
+ }
+ try{return {id,...await pending};}
+ catch(error){
+  // A transient read cannot invalidate the next attempt, or discard a
+  // newer snapshot installed while the old request was still pending.
+  if(installations.get(id)===pending)installations.delete(id);
+  throw error;
+ }
+}
+
+// Both objects belong to an immutable installation snapshot, not merely
+// a manifest hash. A policy change replaces the snapshot, even at the
+// same release. An older pinned window can keep its own selection.
+const offlineSelections=new WeakMap();
+function activeOfflineFiles({catalog,featurePolicy}){
+ if(!catalog)return null;
+ let entry=offlineSelections.get(catalog);
+ if(!entry||entry.policy!==featurePolicy){
+  entry={policy:featurePolicy,paths:selectActiveFiles(catalog,featurePolicy||{})};
+  offlineSelections.set(catalog,entry);
+ }
+ return entry.paths;
+}
+
+// The loader already indexes each hash by path and offset. A directory
+// archive need not rescan all model files for every script it serves.
+function offlineLoader({id,receipt,manifest}){
+ if(loads.has(id))return loads.get(id);
+ const scope=new URL(receipt?.sourceBase||sourceBase);
+ const archive=receipt?.transport==='local-server'?async(hash,locations)=>{
+  const size=manifest.chunks[hash];
+  try{
+   const response=await fetch(new URL('__managed/chunks/'+hash,offlineBase));
+   if(response.ok&&response.headers.get('content-length')===String(size)){
+    const bytes=new Uint8Array(size),reader=response.body.getReader();
+    let at=0;
+    for(;;){
+     const {done,value}=await reader.read();
+     if(done)break;
+     if(at+value.length>size){await reader.cancel();throw Error('Local dependency chunk too large');}
+     bytes.set(value,at);at+=value.length;
+    }
+    if(at===size)return bytes;
+   }
+  }catch{}
+  for(const {path,offset} of locations||[]){
+   const response=await fetch(new URL(path,offlineBase),{headers:{Range:'bytes='+offset+'-'+(offset+size-1)}});
+   if(response.status===206&&response.headers.get('content-length')===String(size))
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  return null;
+ }:null;
+ const load=createChunkLoader(manifest,{base:null,scope,fetcher:noNetwork,folder:async()=>null,archive});
+ loads.set(id,load);
+ return load;
+}
 self.addEventListener('message',event=>{if(!(event.source?.url?.startsWith(offlineBase.href)||(fromInstaller(event.source)||fromArchiveBridge(event.source))&&event.data?.type==='local-install-adopt')||!event.data?.type?.startsWith('local-update-')&&!event.data?.type?.startsWith('local-feature-')&&event.data?.type!=='local-install-adopt')return;event.waitUntil((async()=>{const data=event.data;
  if(data.type==='local-install-adopt'){if(activationLock)throw Error('Another local change is being activated');const state=await updates.read(),candidate=state.bootstrapCandidate;if(!candidate||candidate.identity!==data.identity||candidate.status!=='ready')throw Error('Prepared installation reference missing');const current=await readOfflineInstallation(offlineBase,candidate.identity),policy=installationPolicy(state);if(current.catalog)await current.cache.put(new URL('__feature-policy.json',offlineBase),new Response(JSON.stringify(policy),{headers:offlineHeaders('application/json')}));if(!current.receipt?.complete||current.receipt.transport!=='local-server'&&(await offlineMissing({manifest:current.manifest,sourceBase:new URL(current.receipt.sourceBase),catalog:current.catalog,featurePolicy:policy})).length)throw Error('Prepared installation resources missing; choices changed, prepare again');const windows=await installationClients(event.source);activationLock={kind:'install',identity:candidate.identity,owner:event.source.id,clients:windows.map(c=>c.id)};clearTimeout(lockTimer);lockTimer=setTimeout(()=>{activationLock=null;void notify('local-update-cancel');},30000);try{if(state.active&&!(await Promise.all(windows.map(probeClient))).every(Boolean))throw Error('Close older local windows after their calculations before activating this installation');const now=await installationClients(event.source);if(now.some(client=>!activationLock?.clients.includes(client.id)))throw Error('A new local window opened; activate this installation again');await updates.change(s=>{if(s.active?.identity!==candidate.expectedActive||s.bootstrapCandidate?.identity!==candidate.identity||JSON.stringify(installationPolicy(s))!==JSON.stringify(policy))throw Error('Another local version or feature choice changed; prepare again');return {...s,previous:s.active?.identity===candidate.identity?s.previous:s.active,active:{...(s.active?.identity===candidate.identity?s.active:{}),...candidate,status:'active',policy},bootstrapCandidate:null,journal:journal(s,'installation-activated',{identity:candidate.identity})};});installations.clear();loads.delete(candidate.identity);activationLock=null;clearTimeout(lockTimer);await notify('local-update-activated');return {ok:true};}catch(error){activationLock=null;clearTimeout(lockTimer);await notify('local-update-cancel');throw error;}}
  if(data.type==='local-update-network-open'){networkSessions.set(event.source.id,Date.now()+30*60*1000);return {ok:true};}
@@ -50,6 +126,25 @@ self.addEventListener('message',event=>{
 });
 const noNetwork=async()=>{throw Error('Offline dependency missing. Restore your archive.');};
 
+// Only a visible, already-bound client can prepare installed components.
+// This path is independent of the optional public update session.
+self.addEventListener('message',event=>{
+ const {data,source}=event;
+ if(data?.type!=='dependency-image-open'||data.localOnly!==true||
+    source?.type!=='window'||source.visibilityState!=='visible'||
+    !source.url?.startsWith(offlineBase.href)||!source.id||activationLock)return;
+ const id=clientVersions.get(source.id),snapshot=id&&installations.get(id);
+ if(!snapshot)return;
+ event.waitUntil((async()=>{
+  const entry=await snapshot;
+  if(!entry.receipt?.complete||entry.shell.manifest!==data.manifest||
+     activationLock||installations.get(id)!==snapshot||clientVersions.get(source.id)!==id)return;
+  await primeImageDecoders(entry.manifest,offlineLoader({id,...entry}),{
+   onlyLocal:true,selected:activeOfflineFiles(entry)
+  });
+ })().catch(()=>{}));
+});
+
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
  let finishArchive=()=>{};
@@ -64,22 +159,21 @@ self.addEventListener('fetch',event=>{
   if(name==='dependency-config.json')return new Response(JSON.stringify({schema:'sherloq.dependency-config/1',enabled:false,offline:true,offlineMode:receipt?.transport==='local-server'?'archive':'browser',workerType:shell.workerType||'module',manifest:shell.manifest,version:shell.version,sourceBase:chunkScope.href,managedStorage:receipt?.managedStorage===true,updaterChannel:'https://raw.githubusercontent.com/Kinkazma/sherloq-web/main/releases/stable.json'}),{headers:offlineHeaders('application/json')});
   if(name==='__offline-status.json'){const missing=await offlineMissing(plan);return new Response(JSON.stringify({complete:!!receipt?.complete&&(!missing.length||receipt.transport==='local-server'),missing:missing.length,storage:receipt?.transport==='local-server'?'archive':'browser',version:shell.version}),{headers:offlineHeaders('application/json')});}
   if(name.startsWith('__managed/')&&(receipt?.managedStorage===true||receipt?.transport==='local-server'&&(name.startsWith('__managed/chunks/')||name==='__managed/inventory')))return fetch(event.request);
-  if(!loads.has(id)){const archive=receipt?.transport==='local-server'?async hash=>{const size=manifest.chunks[hash];try{const response=await fetch(new URL('__managed/chunks/'+hash,offlineBase));if(response.ok&&response.headers.get('content-length')===String(size)){const bytes=new Uint8Array(size),reader=response.body.getReader();let at=0;for(;;){const {done,value}=await reader.read();if(done)break;if(at+value.length>size){await reader.cancel();throw Error('Local dependency chunk too large');}bytes.set(value,at);at+=value.length;}if(at===size)return bytes;}}catch{}for(const [path,file]of Object.entries(manifest.files)){let offset=0;for(const h of file.chunks){if(h===hash){const size=manifest.chunks[h],response=await fetch(new URL(path,offlineBase),{headers:{Range:'bytes='+offset+'-'+(offset+size-1)}});if(response.status===206&&response.headers.get('content-length')===String(size))return new Uint8Array(await response.arrayBuffer());}offset+=manifest.chunks[h];}}return null;}:null;loads.set(id,createChunkLoader(manifest,{base:null,scope:chunkScope,fetcher:noNetwork,folder:async()=>null,archive}));}const offlineLoad=loads.get(id);
+  const offlineLoad=offlineLoader(installation);
   if(name==='__dependency_download__/kit.tar'){
    const headers={...offlineHeaders('application/x-tar'),'Content-Disposition':'attachment; filename="SHERLOQ-complet.tar"'};
    if(event.request.method==='HEAD')return new Response(null,{headers});
    const id=url.searchParams.get('id'),requested=localExports.get(id);localExports.delete(id);if(!requested)throw Error('Start archive creation from the offline setup');
    let archiveReader;if(requested.archive){const index=await indexResourceTar(requested.archive),member=index.files.get('manifest.json');let previousManifest=manifest;if(member&&member.size<=8_000_000)previousManifest=validateManifest(JSON.parse(await index.blob.slice(member.offset,member.offset+member.size).text()));archiveReader=archiveChunkReader(index,previousManifest);}const publicBase=requested.allowPublicNetwork?remoteBase(manifest.remoteBase):null;if(publicBase&&!publicBase.startsWith('https://raw.githubusercontent.com/Kinkazma/sherloq-web/'))throw Error('Unexpected public archive source');const exportLoad=requested.allowPublicNetwork||archiveReader?createChunkLoader(manifest,{base:publicBase,scope:chunkScope,fetcher:requested.allowPublicNetwork?fetch:noNetwork,archive:archiveReader}):offlineLoad;
-   const selectedPaths=catalog?selectActiveFiles(catalog,featurePolicy||{}):undefined;
+   const selectedPaths=activeOfflineFiles(installation)??undefined;
    const extras=(async function*(){for(const [route,path]of [['__features.json','feature-catalog.json'],['__feature-policy.json','feature-policy.json'],['__release.json','local-release.json']]){const r=await cache.match(new URL(route,offlineBase));if(r)yield [path,new Uint8Array(await r.arrayBuffer())];}const metadata=await cache.match(new URL('__shell.json',offlineBase));yield ['offline-kit.json',new Uint8Array(await metadata.arrayBuffer())];for(const [path,meta]of Object.entries(shell.files)){const r=await cache.match(new URL(path,offlineBase));if(!r)throw Error('Offline application file missing');const bytes=new Uint8Array(await r.arrayBuffer());if(bytes.length!==meta.size||await sha256(bytes)!==meta.sha256)throw Error('Offline application integrity failure');yield ['app/'+path,bytes];}})();
    const notify=data=>self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>clients.filter(c=>c.url.startsWith(offlineBase.href)||fromInstaller(c)).forEach(c=>c.postMessage({type:'dependency-download-progress',id,...data})));
    const stream=resourceTarStream(manifest,exportLoad,{extras,selectedPaths,manifestBytes:new Uint8Array(await(await cache.match(new URL('__manifest.json',offlineBase))).arrayBuffer()),progress:value=>void notify({value,total:publicDependencyEntries(manifest).filter(([path])=>!selectedPaths||selectedPaths.has(path)).length}),finished:error=>{void notify({done:true,error:error?.message}).finally(finishArchive);}});
    return new Response(stream,{headers});
   }
-  if(manifest.files[name]){if(catalog&&!selectActiveFiles(catalog,featurePolicy||{}).has(name))return new Response('FEATURE_UNINSTALLED: This local function was voluntarily removed',{status:410,headers:offlineHeaders('text/plain')});return dependencyResponse(manifest.files[name],manifest,offlineLoad,event.request);}
+  if(manifest.files[name]){if(catalog&&!activeOfflineFiles(installation).has(name))return new Response('FEATURE_UNINSTALLED: This local function was voluntarily removed',{status:410,headers:offlineHeaders('text/plain')});return dependencyResponse(manifest.files[name],manifest,offlineLoad,event.request);}
   if(name==='app.html'){
-   const missing=await offlineMissing(plan);
-   if(!receipt?.complete||(missing.length&&receipt.transport!=='local-server'))return Response.redirect(new URL('offline-setup.html',offlineBase),302);
+   if(!receipt?.complete||(receipt.transport!=='local-server'&&(await offlineMissing(plan)).length))return Response.redirect(new URL('offline-setup.html',offlineBase),302);
   }
   const cachePath=name==='__shell-file/dependency-config.json'?'dependency-config.json':name;
   const response=await cache.match(new URL(cachePath,offlineBase));

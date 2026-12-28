@@ -112,9 +112,14 @@ export async function projectNativeSdr({pin,decodedMetadata,colorContract,admiss
   }finally{bandHeadroom();}
   let windows=0,pixels=0;
   const tileWidth=Math.min(p.width,bandPixels),rows=tileWidth===p.width?Math.max(1,Math.floor(bandPixels/p.width)):1;
+  // A full first CMM chunk supplies the useful serial observation on
+  // floating ICC inputs. Keep the larger admitted windows afterwards.
+  // Never create workers outside the canonical scheduler and cost model.
+  const firstRows=p.floating&&!p.codeView&&p.totalPixels>bandPixels&&tileWidth===p.width
+   &&getExecutionScheduler(budget).capacity.cpu>1?Math.min(rows,Math.max(1,Math.floor(65536/p.width))):rows;
   try{
-   for(const [start,end] of opening?.rowSpans()??[[0,p.height]])for(let y=start;y<end;y+=rows)for(let x=0;x<p.width;x+=tileWidth){
-   checkAbort(s);const width=Math.min(tileWidth,p.width-x),height=Math.min(rows,end-y),n=width*height;
+   for(const [start,end] of opening?.rowSpans()??[[0,p.height]])for(let y=start;y<end;y+=y===0?firstRows:rows)for(let x=0;x<p.width;x+=tileWidth){
+   checkAbort(s);const width=Math.min(tileWidth,p.width-x),height=Math.min(y===0?firstRows:rows,end-y),n=width*height;
    // B and A admit the real typed window, row/IO scratch and receipt before
    // allocating them. A already applies the single canonical orientation.
    window=await pin.readWindow({x,y,width,height},{signal:s});

@@ -1,8 +1,7 @@
-import test from 'node:test';
+import {afterEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {createHash} from 'node:crypto';
 
 // Protocol only: actual Source app functions, no pixels or engine.
 const appURL=new URL('../sherloq-browser/assets/app.js',import.meta.url),original=await readFile(appURL,'utf8'),appText=original,spec={source:appURL.pathname};
@@ -13,11 +12,18 @@ const paint=fragment('reportPreparedMagnifierPainted','beginSourceFrame');
 const drawGuard=appText.split('\n').find(line=>line.includes('if(nextSurface?.sherloqToken&&'));
 assert.ok(drawGuard?.includes('sherloqPresentationCurrent'));
 const stopStart=appText.indexOf('function stop('),stopPrefix=appText.slice(appText.indexOf('){',stopStart)+2,appText.indexOf('firstSourceFrame.clear();',stopStart));
+assert.ok(stopStart>=0&&stopPrefix.includes('cancelSherloqPresentation('),'Exercise the real cancellation path');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+// A failed assertion must not leave the VM polling for a frame forever.
+// Never issue a synthetic acknowledgement or resolve an unfinished request.
+const polls=new Set();
+afterEach(()=>{for(const timer of polls)clearTimeout(timer);polls.clear();});
 function fixture({equalized=false,classic=false,operation:requestedOperation}={}){
  if(classic)equalized=true;
  let c;const bank={generation:0},jobs=[],calls=[],frames=new Map(),settings=equalized?{equalization:{method:'sherloq7c',values:[0,25],sherloq7c:{micro:100,precision:'1e-2',maxSide:'native',computationMode:'fast',backend:'auto'}}}:{revelation:25,micro:100,precision:'1e-2',maxSide:'native',computationMode:'fast'},operation=requestedOperation??(classic?'ela.classic':equalized?'inspection.magnifier':'inspection.sherloq7c');let visible=true,nextFrame=0;
- c=vm.createContext({Promise,JSON,Math,Object,Number,Map,Set,WeakMap,WeakSet,Error,structuredClone,performance,setTimeout,clearTimeout,
+ c=vm.createContext({Promise,JSON,Math,Object,Number,Map,Set,WeakMap,WeakSet,Error,structuredClone,performance,clearTimeout,
+  setTimeout(...args){const timer=setTimeout(...args);polls.add(timer);return timer;},
+  sourceMeter:{stop:()=>calls.push('source-stop')},progressDisplay:{stop:()=>calls.push('progress-stop')},
   destroyed:false,fileInput:{name:'protocol-owner'},imageId:'original-id',hash:'original-sha',revision:0,source:{id:'original-surface'},activeAnalysis:operation,params:classic?settings:{},regions:[],regionController:{scope:{fingerprint:'scope'}},sourceRegionsLocalOverride:false,sourceRegionsSnapshot:()=>null,currentCloneWindowMode:()=> 'independent',currentWorkingDepth:()=>16,
   individualMode:()=>!classic,energyMode:false,synthesisState:{enabled:false},individualUI:{serialize:()=>({[c.activeAnalysis]:settings,uiOptions:{}}),backend:()=> 'auto',taskOptions:()=>({}),sherloqDynamic:true},equalizationMethods:[{id:'histogram'},{id:'sherloq7c'}],
   busy:false,energyViewBusy:false,elaPreviewBusy:false,individualCancelled:false,individualClient:{cancel:()=>calls.push('cancel'),invalidateFinalDepthResults:reason=>{bank.generation++;calls.push({kind:'bank.invalidate',reason,generation:bank.generation});}},worker:null,diagnostic:event=>calls.push(event),controls:()=>{},result:null,resultMeta:null,presentedSurface:null,previousPresentation:null,
@@ -41,8 +47,33 @@ test('returning to active revelation replaces a different pending value and ends
 test('microcontrast change cancels active work and rejects its stale publication',async()=>{
  const h=fixture(),p=h.c.requestSherloq();h.settings.micro=99;h.c.requestSherloq();assert.equal(h.jobs[0].token.cancelled,true);assert.equal(h.calls.filter(x=>x==='cancel').length,1);h.jobs[0].complete();await tick();assert.equal(h.c.__scheduler.stats().discarded,1);assert.equal(h.jobs.length,2);assert.equal(h.guard({sherloqToken:h.jobs[0].token}),null);h.jobs[1].complete();await tick();await h.paint();await p;assert.equal(h.c.__scheduler.stats().published,1);
 });
-test('actual Stop prefix releases a paint wait and cancels its pending latest',async()=>{
- const h=fixture(),p=h.c.requestSherloq();h.value(75);h.c.requestSherloq();h.jobs[0].complete();await tick();assert.equal(h.jobs.length,1);h.c.__scheduler.stop();await p;assert.equal(h.jobs.length,1);assert.equal(h.jobs[0].token.cancelled,true);assert.equal(h.c.__scheduler.pending(),null);
+test('actual Stop prefix releases a paint wait and cancels its pending latest',{timeout:3000},async()=>{
+ const h=fixture(),p=h.c.requestSherloq();h.value(75);h.c.requestSherloq();h.jobs[0].complete();await tick();
+ assert.equal(h.jobs.length,1);assert.equal(typeof h.jobs[0].token.resolvePaint,'function');
+ assert.equal(h.c.__scheduler.pending().requestedSnapshot.revelation,75);
+ h.c.__scheduler.stop();await p;
+ assert.equal(h.jobs.length,1);assert.equal(h.jobs[0].token.cancelled,true);assert.equal(h.c.__scheduler.pending(),null);
+ assert.equal(h.c.sourceMeter,null);
+ assert.deepEqual(h.calls.filter(x=>typeof x==='string'&&x.endsWith('-stop')),['source-stop','progress-stop']);
+ assert.equal(h.calls.filter(x=>x?.kind==='sherloq.latest.presentation-ack').length,0);
+});
+
+test('changing mode or output size rejects the old request even with identical revelation',async()=>{
+ for(const equalized of [false,true])for(const field of ['computationMode','maxSide']){
+  const h=fixture({equalized}),params=equalized?h.settings.equalization.sherloq7c:h.settings;
+  params.computationMode='mini';
+  const pending=h.c.requestSherloq(),first=h.jobs[0];
+  assert.equal(first.token.requestedSnapshot.computationMode,'mini');
+  params[field]=field==='maxSide'?512:'precision';
+  h.c.requestSherloq();
+  assert.equal(first.token.cancelled,true);assert.equal(h.calls.filter(x=>x==='cancel').length,1);
+  first.complete();await tick();
+  assert.equal(h.c.__scheduler.stats().discarded,1);
+  assert.equal(h.jobs[1].token.requestedSnapshot[field],params[field]);
+  h.jobs[1].complete();await tick();await h.paint();await pending;
+  assert.equal(h.c.__scheduler.stats().published,1);
+  assert.equal(h.calls.filter(x=>x?.kind==='sherloq.latest.presentation-ack').length,1);
+ }
 });
 test('hidden panel does not block the pump or falsely claim a painted frame',async()=>{
  const h=fixture(),p=h.c.requestSherloq();h.value(75);h.c.requestSherloq();h.setVisible(false);h.jobs[0].complete();await tick();assert.equal(h.jobs.length,2);h.jobs[1].complete();await p;assert.equal(h.c.__scheduler.stats().published,2);assert.equal(h.c.__scheduler.stats().discarded,0);assert.equal(h.calls.filter(x=>x?.kind==='sherloq.latest.presentation-ack').length,0);
@@ -75,4 +106,54 @@ test('incompatible edits, other reasons, cancelled jobs and idle edits retain fi
  h.settings.equalization.sherloq7c.micro=100;h.c.revokeFinalDepthResults('scope-change');assert.equal(h.bank.generation,2,'scope changes still revoke even in the same family');
  h.c.__scheduler.stop();h.c.revokeFinalDepthResults('parameter-edit');assert.equal(h.bank.generation,3,'cancelled work never suppresses invalidation');h.jobs[0].complete();await p;
  h.c.revokeFinalDepthResults('settings-edit');assert.equal(h.bank.generation,4,'idle editing retains the existing invalidation policy');
+});
+test('Mini sliders ignore a trailing change but keep a real edit or an open draft',()=>{
+ const h=fixture({classic:true}),c=h.c;
+ h.settings.equalization.sherloq7c.computationMode='mini';
+ new vm.Script(fragment('repeatedMiniChange','takeManualControl')).runInContext(c);
+ for(const value of [80,1.25,4,256]){
+  c.elaParameterDraft=false;
+  const repeated=(raw,editing=false)=>c.repeatedMiniChange({value:raw},value,editing);
+  assert.equal(repeated(String(value)),true);
+  assert.equal(repeated(String(value),true),false);
+  assert.equal(repeated(String(value-1)),false);
+  assert.equal(repeated(''),false);
+  c.elaParameterDraft=true;
+  assert.equal(repeated(String(value)),false);
+ }
+ c.elaParameterDraft=false;
+ h.settings.equalization.sherloq7c.computationMode='fast';
+ assert.equal(c.repeatedMiniChange({value:'80'},80,false),false);
+});
+test('a committed return to the in-flight ELA Mini quality reuses that job only',async()=>{
+ const h=fixture({classic:true}),c=h.c;
+ h.settings.equalization.sherloq7c.computationMode='mini';
+ h.settings.quality=80;
+ const flight=c.requestSherloq();
+ h.settings.quality=75;
+ Object.assign(c,{elaParameterDraft:true,elaPreviewCommit:false,elaParameterKind:'classic'});
+ h.settings.quality=80;
+ c.requestSherloq();
+ assert.equal(c.elaParameterDraft,true,'keep an open gesture');
+ c.elaPreviewCommit=true;
+ c.requestSherloq();
+ assert.equal(c.elaParameterDraft,false);
+ assert.equal(c.elaPreviewCommit,false);
+ assert.equal(c.elaParameterKind,null);
+ assert.equal(c.__scheduler.pending(),null);
+ h.jobs[0].complete();await tick();await h.paint();await flight;
+ assert.equal(h.jobs.length,1);
+ assert.equal(c.__scheduler.stats().published,1);
+});
+test('a replaced ELA Mini result cannot satisfy a new commit while waiting for paint',async()=>{
+ const h=fixture({classic:true}),c=h.c;
+ h.settings.equalization.sherloq7c.computationMode='mini';
+ const flight=c.requestSherloq();
+ h.jobs[0].complete();await tick();
+ Object.assign(c,{elaParameterDraft:true,elaPreviewCommit:true,elaParameterKind:'classic',result:null});
+ c.revision++;
+ c.requestSherloq();await tick();
+ assert.equal(h.jobs.length,2);
+ assert.equal(h.jobs[0].token.cancelled,true);
+ h.jobs[1].complete();await tick();await h.paint();await flight;
 });

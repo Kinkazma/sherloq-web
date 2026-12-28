@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inflateSync} from 'node:zlib';
 import {createAdaptivePreview,ADAPTIVE_PREVIEW_MAX_SIDE} from '../sherloq-browser/assets/adaptive-preview.js';
-import {encodeParameterPreviewPng,createParameterPreview,projectParameterPreviewParams} from '../sherloq-browser/assets/tool-parameter-preview.js';
+import {miniPreviewPixelTime,encodeParameterPreviewPng,createParameterPreview,projectParameterPreviewParams} from '../sherloq-browser/assets/tool-parameter-preview.js';
 const pixels=(w=8,h=6)=>({width:w,height:h,format:'rgb8',data:Uint8Array.from({length:w*h*3},(_,i)=>(i*13+17)%256)});
 const request=(patch={})=>({operation:'inspection.adjust',params:{brightness:7},field:'brightness',sourceIdentity:'native-A/1',logicalWidth:800,logicalHeight:600,...patch});
 function harness({source=pixels(),readSource,readReference,run,load,readDisplay,reserve,release}={}){
@@ -117,3 +117,71 @@ test('gradient palettes190 and191 keep one performance family and distinct scien
 });
 
 test('provisional kernels preserve explicit GPU backend selection',async()=>{const {preview,calls}=harness();await preview.preview(request({backend:'webgpu'}));assert.equal(calls.runs[0].backend,'webgpu');await preview.dispose();});
+
+test('Mini preview cost is measured only on the current tool and an actual Mini solve',()=>{
+ const task={operation:'detail.gradient',params:{equalization:{method:'sherloq7c',sherloq7c:{computationMode:'mini'}}}};
+ const metrics={effectiveComputationMode:'mini',mini:{solves:2},cache:'miss',elapsedMs:2200,outputDimensions:{width:2400,height:2400}};
+ const owner=(edits={},operation=task.operation)=>({operation,metrics:{equalization:{sherloq7c:{...metrics,...edits}}}});
+ assert.equal(miniPreviewPixelTime(task,owner()),2200/(2400*2400));
+ assert.equal(miniPreviewPixelTime(task,owner({},'detail.echo')),undefined);
+ for(const edits of [{effectiveComputationMode:'fast'},{elapsedMs:NaN},{elapsedMs:0},{cache:'hit'},{mini:{solves:0}},{outputDimensions:{width:0,height:2400}}]){
+  assert.equal(miniPreviewPixelTime(task,owner(edits)),undefined);
+ }
+ for(const mode of ['precision','fast']){
+  task.params.equalization.sherloq7c.computationMode=mode;
+  assert.equal(miniPreviewPixelTime(task,owner()),undefined);
+ }
+});
+test('a measured Mini cost seeds only the cold grid and permits full recovery',()=>{
+ const bounds={key:'pixels/detail.gradient/eq=sherloq7c',sourceIdentity:'source',width:2400,height:2400};
+ const adaptive=createAdaptivePreview({calibrations:new Map(),persist:false});
+ const request={...bounds,initialPixelMs:2200/(2400*2400)};
+ assert.equal(adaptive.plan(bounds).side,2400);
+ assert.equal(adaptive.plan({...bounds,initialPixelMs:20/(2400*2400)}).side,2400);
+ assert.equal(adaptive.plan({...request,maxSide:300}).side,300);
+ let plan=adaptive.plan(request);
+ assert.equal(plan.side,480);
+ for(let i=0;i<2;i++){
+  const unpainted=adaptive.observe(plan,{milliseconds:1});
+  assert.equal(unpainted.qualityPolicy.completedEvidence,false);
+  plan=adaptive.plan(request);
+  assert.equal(plan.side,480,'a reply without a completed frame cannot raise the grid');
+ }
+ const presented=p=>adaptive.observe(p,{milliseconds:1,displayMilliseconds:0});
+ assert.equal(presented(plan).qualityPolicy.completedEvidence,true);
+ plan=adaptive.plan({...bounds,initialPixelMs:1});
+ assert.equal(plan.side,480,'same source keeps the measured grid');
+ assert.equal(presented(plan).qualityPolicy.completedEvidence,true);
+ assert.equal(adaptive.plan(request).side,2400);
+ assert.equal(adaptive.plan({...request,sourceIdentity:'other'}).side,480);
+});
+test('Echo preview charges the real worker heap once, with enough room for consecutive changes',async()=>{
+ const MiB=1024**2;
+ for(const echoHeapCapacityBytes of [64*MiB,0]){
+  let starts=0,loads=0;
+  const preview=createParameterPreview({
+   side:192,adaptive:false,memoryBudgetBytes:96*MiB,readSource:async()=>pixels(192,144),
+   engineFactory:async()=>{
+    starts++;
+    let resident=false;
+    return {
+     capabilities:async()=>({memory:{knownHeapCapacityBytes:resident?64*MiB:0,
+      echoHeapCapacityBytes:resident?echoHeapCapacityBytes:0,activeReservationBytes:65536,retainedBytes:resident?192*144*6:0}}),
+     async load({id}){loads++;return{id,surface:{id,revision:1,width:192,height:144,format:'rgb8'}}},
+     async run(){resident=true;return{pixels:pixels(192,144)}},
+     async unload(){},async dispose(){}
+    };
+   }
+  });
+  const task=radius=>request({operation:'detail.echo',field:'radius',params:{radius,contrast:50}});
+  try{
+   await preview.preview(task(4));
+   const prep=await preview.prepare({request:task(5),warmSource:true,isCurrent:()=>true});
+   if(echoHeapCapacityBytes)assert.equal(prep.sourceReady,true);
+   await preview.preview(task(5));
+   // An unrelated 64 MiB reservation cannot be counted as warm Echo storage.
+   assert.equal(starts,echoHeapCapacityBytes?1:2);
+   assert.equal(loads,starts);
+  }finally{await preview.dispose()}
+ }
+});

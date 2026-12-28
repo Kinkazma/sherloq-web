@@ -7,6 +7,7 @@ import secrets
 import subprocess
 import time
 from ci.photo_link import require
+from ci.gpu_host import visibility
 
 ROOT=Path("/sys/fs/cgroup")
 
@@ -24,7 +25,9 @@ def fields(path):
 
 def capacity():
     mem=next(line for line in Path("/proc/meminfo").read_text().splitlines() if line.startswith("MemTotal:"))
-    return dict(architecture=platform.machine(),cpuCount=os.cpu_count(),allowedCpus=len(os.sched_getaffinity(0)),
+    # This process remains outside the browser namespace. Sample once per job.
+    return dict(gpuBeforeIsolation=visibility(),architecture=platform.machine(),
+                cpuCount=os.cpu_count(),allowedCpus=len(os.sched_getaffinity(0)),
                 memoryBytes=int(mem.split()[1])*1024,system=platform.freedesktop_os_release()["VERSION_ID"])
 
 

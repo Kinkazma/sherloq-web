@@ -1,3 +1,5 @@
+import {withImportedArchive,mergeImageAttempt} from './batch-restore-commit.js';
+import {largeResults,defaultFileBytes,defaultExpandedBytes} from './batch-scientific-archive.js';
 import {validateOriginalSourceRegions,compileOriginalSourceRegions} from './original-source-regions.js?v=0.33.2';
 import {verifyOriginalBatchSource,originalBatchScientificScope} from './original-source-regions-batch.js?v=0.33.2';
 import {readBatchZip} from './batch-zip.js?v=0.33.2';
@@ -10,7 +12,7 @@ import {serializeEngineError} from './unified-engine/src/errors.js';
 import {validateBatchImageExport} from './batch-image-export.js?v=0.33.2';
 import {validateBatchDisplayPreferences} from './batch-result-display.js?v=0.33.2';
 const MiB=1024**2;
-export const IMPORT_LIMITS={fileBytes:256*MiB,expandedBytes:1024*MiB,entries:2000,pixels:150000000};
+export const IMPORT_LIMITS={fileBytes:defaultFileBytes,expandedBytes:defaultExpandedBytes,entries:2000,pixels:150000000};
 import {isImportImage} from './media-settings.js?v=0.33.2';
 import {isCameraRaw} from './unified-engine/src/media-format.js';
 export {isCameraRaw};
@@ -105,6 +107,11 @@ export function pdfPagePaintCapabilities(list,OPS){
 }
 export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDocument=false,limits=IMPORT_LIMITS,identify=(retainPDFDocument||onPage)?pixelIdentity:batchPixelIdentity,artifactStoreFactory=createBatchArtifactStore,libraryLoader=batchLibraries,sourceByteIdentity}={}){
  const pdfDocuments=new Map();
+ let progressCursor;
+ function advanceInput(phase,detail={}){
+  if(phase==='pdf'&&progressCursor)Object.assign(progressCursor,{page:detail.page,pages:detail.pages});
+  onProgress({phase,...progressCursor,...detail});
+ }
  const studies=[],images=[],archivedComparisons=[],importedBatchContexts=[],byHash=new Map(),errors=[],artifacts=await artifactStoreFactory(),restoredImages=new WeakMap();let total=0,filesCount=0,retainedBytes=0,imageExportSettings,globalContextRestored=false;
  const contextFields=['engine','configuration','startedAt','finishedAt','cancelled','resumeEvents','resumePlan','excludedFeatures'];
  function excludedFeatures(value){
@@ -148,10 +155,10 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   const id='import-'+crypto.randomUUID(),parent=importedBatchContexts.find(context=>context.id===archiveContextId);importedBatchContexts.push({id,sourceArchive:parent?.sourceArchive,...value});return id;
  }
  function admit(bytes){if(bytes>limits.expandedBytes-total)throw Error('Le lot dépasse 1 Gio de fichiers décompressés. Fractionnez le lot.');total+=bytes;}
- async function addImage(blob,occurrence,{name,encoding='original',identity,sourceRegions,sourcePreparation}={},signal){
-  check(signal);const info=identity??await identify(blob,{signal});check(signal);const domainKey=sourceRegions?info.hash+':source-regions:'+sourceRegions.fingerprint:info.hash;let image=byHash.get(domainKey);
+ async function addImage(blob,occurrence,{name,encoding='original',identity,sourceRegions,sourcePreparation,watch}={},signal){
+  check(signal);const info=identity??await identify(blob,{signal});check(signal);const domainKey=sourceRegions?info.hash+':source-regions:'+sourceRegions.fingerprint:info.hash;let image=byHash.get(domainKey);watch?.(domainKey,image);
   if(!image){if(images.length>=limits.entries||retainedBytes+blob.size+info.thumbnail.size>limits.expandedBytes)throw Error('Trop d’images extraites pour ce lot. Fractionnez les documents.');image={id:'image-'+info.hash.slice(0,24)+(sourceRegions?'-scope-'+sourceRegions.fingerprint.slice(0,12):''),hash:info.hash,name:safeName(name??'image.png'),blob,thumbnail:info.thumbnail,width:info.width,height:info.height,encoding,...(info.hasAlpha!==undefined?{hasAlpha:info.hasAlpha,hasSemiAlpha:info.hasSemiAlpha}:{}),selected:true,family:'unknown',occurrences:[],runs:[],state:'ready'};if(sourceRegions){image.originalSourceRegions=structuredClone(sourceRegions);image.sourceSha256=sourceRegions.sourceSha256;image.preparation=sourcePreparation??await originalBatchScientificScope(image);image.selected=image.preparation.status==='ready';}check(signal);retainedBytes+=blob.size+info.thumbnail.size;byHash.set(domainKey,image);images.push(image);}
-  image.occurrences.push(occurrence);onProgress({phase:'image',images:images.length,occurrences:images.reduce((n,i)=>n+i.occurrences.length,0)});return image;
+  image.occurrences.push(occurrence);advanceInput('image',{images:images.length,occurrences:images.reduce((n,i)=>n+i.occurrences.length,0)});return image;
  }
  // Restore source selection only after independently binding both encoded
  // bytes and native pixel identity. Archive IDs are locators, not authority.
@@ -215,17 +222,29 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   // native outputs. Keep them for inspection without marking a current run.
   return{...old,preparation:prepared.preparation,runs:[],state:'ready',score:undefined,resumeState:undefined,finalDisplay:undefined,resultDisplay:undefined,history:[...(Array.isArray(history)?history:[]),...((old.runs?.length||old.finalDisplay||old.resultDisplay)?[attempt]:[])]};
  }
- async function restoreImage(image,old,manifest,zip,signal,owners,studyRemap,importedContextId,binding){
+ async function restoreImage(live,old,manifest,zip,signal,owners,studyRemap,importedContextId,binding,prepared,archived,write){
+  const seen=restoredImages.get(live)??new WeakSet();
+  if(seen.has(archived))return;
+  await mergeImageAttempt(live,importedContextId,signal,async(image,destination)=>{
+   image.family=['unknown','microscopy','gel','photography','schematic'].includes(old.family)?old.family:'unknown';image.selected=old.selected!==false&&(!prepared||prepared.preparation.status==='ready');if(prepared?.migrated)image.archiveScopeMigration={schema:'sherloq.batch-source-scope-migration/1',archivedFingerprint:archived.preparation.fingerprint,fingerprint:prepared.preparation.fingerprint,scientificResultsReusable:false};
+   const copy=(file,path,target,paths)=>write(path,target,()=>restoreOne(file,path,target,paths,signal));
+   await restoreAttempt(image,old,manifest,zip,signal,owners,studyRemap,importedContextId,binding,copy,destination);
+  });
+  seen.add(archived);
+  restoredImages.set(live,seen);
+ }
+ async function restoreAttempt(image,old,manifest,zip,signal,owners,studyRemap,importedContextId,binding,copy,destination){
   const historical=binding.historical===true;
   if(!historical)image.importedContextId=old.importedContextId??importedContextId;
   if(!historical&&old.displayPreferences)try{image.displayPreferences=validateBatchDisplayPreferences(old.displayPreferences);}catch{}
   if(old.archiveSourceConversion&&old.archiveSourceConversion.scientificSourceCompatible!==true){
-   const seen=restoredImages.get(image)??new Set();if(seen.has(old))return;seen.add(old);restoredImages.set(image,seen);image.history??=[];
+   image.history??=[];
    const remapOccurrences=occurrences=>(occurrences??[]).map(occurrence=>({...structuredClone(occurrence),studyId:studyRemap?.get(occurrence.studyId)??occurrence.studyId,originalStudyId:occurrence.originalStudyId??occurrence.studyId})),sourceIdentity={id:old.id,pixelHash:old.hash,width:old.width,height:old.height,encodedSha256:old.sourceSha256??old.archiveSourceConversion.originalSha256,name:old.originalName??old.name,occurrences:remapOccurrences(old.occurrences)},rawConversion=structuredClone(old.archiveSourceConversion),{files:conversionFiles,...conversionFields}=rawConversion,conversion={...conversionFields,originalArchivePath:conversionFiles?.visual,sourceFileEmbedded:false};
    for(const [index,attempt]of [old,...(Array.isArray(old.history)?old.history:[])].entries()){
     if(!Array.isArray(attempt?.runs)||!attempt.runs.length&&!attempt.finalDisplay&&!attempt.resultDisplay)continue;
     const prefix='historique/source-convertie-'+index+'/resultats/'+image.id,paths=restoredArtifactPaths({id:old.id,runs:attempt.runs,finalDisplay:attempt.finalDisplay,resultDisplay:attempt.resultDisplay},manifest,owners,()=>true,{prefix});if(!paths)continue;
-    for(const [path,target]of paths){const entry=zip.file(path);if(entry&&!artifacts.has(target)){check(signal);await artifacts.set(target,await remapBatchEvidence(await entry.async('blob'),path,paths));}}
+    for(const [path,target]of paths)paths.set(path,destination(target));
+    for(const [path,target]of paths){const entry=zip.file(path);if(entry)await copy(entry,path,target,paths);}
     const archived=remapBatchFilePointers({runs:attempt.runs,score:attempt.score,finalDisplay:attempt.finalDisplay,resultDisplay:attempt.resultDisplay,displayPreferences:attempt.displayPreferences??old.displayPreferences,preparation:attempt.preparation??(index===0?old.preparation:undefined),...(attempt.engine?{engine:attempt.engine}:index===0?{engine:manifest.engine}:{}),...(attempt.configuration?{configuration:attempt.configuration}:{}),importedContextId:index===0?old.importedContextId??importedContextId:historicalContext(attempt,importedContextId),archiveContextId:importedContextId,...(attempt.at?{at:attempt.at}:{})},paths);
     const original=attempt.sourceIdentity?{...structuredClone(attempt.sourceIdentity),occurrences:remapOccurrences(attempt.sourceIdentity.occurrences)}:sourceIdentity;
     image.history.push({...structuredClone(archived),sourceIdentity:original,sourceConversion:structuredClone(attempt.sourceConversion??conversion),scientificallyReusable:false,restoredDiagnostics:true});
@@ -233,12 +252,13 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
    image.archiveDiagnostics={schema:'sherloq.batch-converted-source/1',original:sourceIdentity,conversion,message:'Les fichiers source ont été convertis pour cet export. Les analyses de l’original sont conservées dans l’historique ; elles ne sont pas réutilisées pour analyser la source convertie.'};return;
   }
   if(old.id!==image.id||old.hash!==image.hash||old.width!==image.width||old.height!==image.height)return;
-  const seen=restoredImages.get(image)??new Set();if(seen.has(old))return;seen.add(old);restoredImages.set(image,seen);
+  
   const flatPaths=new Map();
   if(manifest.archiveLayout==='flat/1'){
    const convert=(attempt,prefix)=>{
     if(!Array.isArray(attempt?.runs))return attempt;
     const paths=restoredArtifactPaths({id:old.id,runs:attempt.runs,finalDisplay:attempt.finalDisplay,resultDisplay:attempt.resultDisplay},manifest,owners,()=>true,{prefix});
+    if(paths)for(const [path,target] of paths)paths.set(path,destination(target));
     if(!paths||[...paths].some(([path,target])=>flatPaths.has(path)&&flatPaths.get(path)!==target))return {...attempt,runs:null,finalDisplay:undefined,resultDisplay:undefined};
     for(const [path,target]of paths)flatPaths.set(path,target);return remapBatchFilePointers(attempt,paths);
    };
@@ -256,10 +276,14 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   const validResultDisplay=display=>display?.schema==='sherloq.batch-result-display/1'&&['biomes','corroboration'].includes(display.mode)&&Number.isFinite(display.opacity)&&display.opacity>=0&&display.opacity<=1&&Array.isArray(display.files)&&display.files.every(permitted);
   const requiredRecords=attempt=>[...(attempt.runs??[]),...(validDisplay(attempt.finalDisplay)&&attempt.finalDisplay?[attempt.finalDisplay]:[])];
   const records=attempt=>[...requiredRecords(attempt),...(validResultDisplay(attempt.resultDisplay)?[attempt.resultDisplay]:[])];
-  if(manifest.archiveLayout!=='flat/1')for(const attempt of [old,...(Array.isArray(old.history)?old.history:[])])if(validRuns(attempt?.runs))for(const record of records(attempt))for(const path of record.files)flatPaths.set(path,path);
+  if(manifest.archiveLayout!=='flat/1'){
+   for(const attempt of [old,...(Array.isArray(old.history)?old.history:[])])if(validRuns(attempt?.runs))for(const record of records(attempt))for(const path of record.files)flatPaths.set(path,destination(path));
+   const current=remapBatchFilePointers({runs:old.runs,finalDisplay:old.finalDisplay,resultDisplay:old.resultDisplay},flatPaths);
+   old={...old,...current};
+  }
   const diagnosticRuns=runs=>structuredClone(runs).map(r=>r.status==='running'?{...r,archivedStatus:'running',status:'partial',error:r.error??{code:'INTERRUPTED_ARCHIVE',message:'Ce calcul était actif lors de l’export ; il n’est pas en cours dans cette session.'}}:r);
   const archives=new Map([...flatPaths].map(([a,b])=>[b,a])),entry=path=>zip.file(archives.get(path)??path);
-  const restoreFiles=async runs=>{for(const path of runs.flatMap(r=>r.files))if(entry(path)&&!artifacts.has(path)){check(signal);const archivePath=archives.get(path)??path;await artifacts.set(path,await remapBatchEvidence(await entry(path).async('blob'),archivePath,flatPaths));}};
+  const restoreFiles=async runs=>{for(const path of runs.flatMap(r=>r.files))if(entry(path))await copy(entry(path),archives.get(path)??path,path,flatPaths);};
   const history=(old.history??[]);if(Array.isArray(history)&&history.length<=1000){image.history??=[];for(const attempt of history)if(attempt&&validRuns(attempt.runs)){const repaired=remapBatchFilePointers(attempt,flatPaths,{contextPath:attempt.finalDisplay?.files?.[0]??attempt.runs[0]?.files?.[0]});await restoreFiles(records(repaired));image.history.push({...structuredClone(repaired),importedContextId:historicalContext(attempt,importedContextId),archiveContextId:importedContextId,runs:diagnosticRuns(repaired.runs),...(validDisplay(repaired.finalDisplay)?{}:{finalDisplay:null,restoredDiagnostics:true})});}}
   if(!validRuns(old.runs))return;
   if(historical){
@@ -276,8 +300,7 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
    }
    for(const [path,target]of moved){
     check(signal);const file=entry(path);if(!file)continue;
-    const data=await remapBatchEvidence(await file.async('blob'),archives.get(path)??path,paths);
-    check(signal);await artifacts.set(target,data);
+    await copy(file,archives.get(path)??path,target,paths);
    }
    check(signal);
    (image.history??=[]).push({...remapBatchFilePointers(attempt,moved),importedContextId,
@@ -300,15 +323,15 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   if(old.state==='done'&&old.runs.every(r=>r.status==='done')&&scoreValid&&validDisplay(old.finalDisplay)&&requiredRecords(old).flatMap(r=>r.files).every(path=>entry(path))&&!old.finalDisplay?.pendingRendering&&!old.finalDisplay?.error){image.runs=structuredClone(old.runs);image.score=structuredClone(old.score);image.state='done';image.restored={configuration:manifest.configuration,engine:manifest.engine};if(old.preparation)image.preparation=structuredClone(old.preparation);if(typeof old.sourceSha256==='string'&&/^[a-f0-9]{64}$/.test(old.sourceSha256))image.sourceSha256=old.sourceSha256;}
   else if(old.runs.length){image.runs=diagnosticRuns(old.runs);image.state='incomplete';image.score={...(scoreValid?structuredClone(old.score):{clones:0,additional:0,total:0}),incomplete:true};if(image.resumeState)image.restored={configuration:manifest.configuration,engine:manifest.engine};image.restoredDiagnostics=true;}
  }
- async function restoreArchivedComparisons(manifest,zip,signal,studyRemap,importedContextId){
+ async function restoreArchivedComparisons(manifest,zip,signal,studyRemap,importedContextId,write){
   const existing=Array.isArray(manifest.archivedComparisons)?manifest.archivedComparisons:[],current=Array.isArray(manifest.comparisons)?manifest.comparisons:[],pairs=[...current,...existing];if(pairs.length>limits.entries)throw Error('Trop de comparaisons archivées.');
   const sourceById=new Map(manifest.images.map(image=>[image.id,image])),safe=path=>typeof path==='string'&&path.split('/').every(part=>part&&part!=='.'&&part!=='..'&&!part.includes('\\'))&&(manifest.archiveLayout==='flat/1'?/^resultats\/(?:images|donnees)\/[^/]+\.(?:png|jpe?g|webp|avif|tiff?|heic|json|npz)$/i.test(path):path.startsWith('comparaisons/')||path.startsWith('historique/'));
   for(const pair of pairs){
    if(!pair||typeof pair!=='object'||!Array.isArray(pair.files)||pair.files.length>limits.entries||!pair.files.every(safe))continue;
    const active=current.includes(pair)&&pair.status==='done'&&typeof pair.resumeKey==='string'&&pair.resumeKey.length<=8192&&Array.isArray(pair.images)&&pair.images.length===2&&pair.images.every(id=>{const archived=sourceById.get(id),image=images.find(i=>i.id===id);return image&&archived&&checkedEntries.has(archived)&&archived.archiveSourceConversion?.scientificSourceCompatible===true&&archived.hash===image.hash&&archived.width===image.width&&archived.height===image.height&&archived.sourceSha256===image.sourceSha256&&image.resumeState?.sourceSha256===image.sourceSha256;})&&pair.files.every(path=>!!zip.file(path));
-   if(active){const paths=new Map(pair.files.map((path,index)=>[path,'comparaisons/reprise-'+crypto.randomUUID()+'-'+index+path.slice(path.lastIndexOf('.'))]));for(const [path,target]of paths){check(signal);await artifacts.set(target,await remapBatchEvidence(await zip.file(path).async('blob'),path,paths));}(model.comparisons??=[]).push({...structuredClone(remapBatchFilePointers(pair,paths)),restored:true});continue;}
+   if(active){const paths=new Map(pair.files.map((path,index)=>[path,'comparaisons/reprise-'+crypto.randomUUID()+'-'+index+path.slice(path.lastIndexOf('.'))]));for(const [path,target]of paths){check(signal);await write(path,target,()=>restoreOne(zip.file(path),path,target,paths,signal));}(model.comparisons??=[]).push({...structuredClone(remapBatchFilePointers(pair,paths)),restored:true});continue;}
    const prefix='comparaisons/archive-'+crypto.randomUUID()+'/',paths=new Map([...new Set(pair.files)].map((path,index)=>[path,prefix+'resultat-'+index+path.slice(path.lastIndexOf('.'))]));let incomplete=false;
-   for(const [path,target]of paths){check(signal);const entry=zip.file(path);if(!entry){incomplete=true;continue;}await artifacts.set(target,await remapBatchEvidence(await entry.async('blob'),path,paths));}
+   for(const [path,target]of paths){check(signal);const entry=zip.file(path);if(!entry){incomplete=true;continue;}await write(path,target,()=>restoreOne(entry,path,target,paths,signal));}
    const sourceIdentities=(Array.isArray(pair.sourceIdentities)?pair.sourceIdentities:(pair.images??[]).map(id=>{const image=sourceById.get(id);return {id,name:image?.originalName??image?.name,pixelHash:image?.hash,width:image?.width,height:image?.height,encodedSha256:image?.sourceSha256??image?.archiveSourceConversion?.originalSha256,occurrences:image?.occurrences??[]};})).map(source=>({...structuredClone(source),occurrences:(source.occurrences??[]).map(occurrence=>({...structuredClone(occurrence),studyId:studyRemap.get(occurrence.studyId)??occurrence.studyId,originalStudyId:occurrence.originalStudyId??occurrence.studyId}))}));
    archivedComparisons.push({...structuredClone(remapBatchFilePointers(pair,paths)),importedContextId:pair.importedContextId??importedContextId,sourceIdentities,archived:true,scientificallyReusable:false,restoredDiagnostics:true,...(incomplete?{incomplete:true}:{}),archiveReason:'Comparaison de sources originales conservée pour inspection ; aucune réutilisation comme comparaison des pixels courants.'});
   }
@@ -328,7 +351,7 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
    parser=pdfjs.getDocument({data:new Uint8Array(await blob.arrayBuffer()),isEvalSupported:false,useWasm:false,useSystemFonts:true,disableFontFace:true,stopAtErrors:true,maxImageSize:limits.pixels});
    const doc=await parser.promise;study.pages=doc.numPages;if(retainPDFDocument)pdfDocuments.set(study.id,{parser,document:doc});
    for(let pageNumber=1;pageNumber<=doc.numPages;pageNumber++){
-    check(signal);onProgress({phase:'pdf',name:study.name,page:pageNumber,pages:doc.numPages});const page=await doc.getPage(pageNumber),list=await page.getOperatorList(),textPolygons=pdfTextPolygons(await page.getTextContent()),stack=[];let matrix=[1,0,0,1,0,0];const OPS=pdfjs.OPS;
+    check(signal);advanceInput('pdf',{name:study.name,page:pageNumber,pages:doc.numPages});const page=await doc.getPage(pageNumber),list=await page.getOperatorList(),textPolygons=pdfTextPolygons(await page.getTextContent()),stack=[];let matrix=[1,0,0,1,0,0];const OPS=pdfjs.OPS;
     (study.pageText??=[]).push({page:pageNumber,polygons:textPolygons,source:'pdf-native-text',coordinates:'pdf-points'});
     const occurrence=(at,index,width,height)=>({studyId:study.id,page:pageNumber,matrix:at.slice(),operator:index,textExclusions:projectPdfExclusions(textPolygons,at,width,height)});
     const record=async(image,at,index)=>{
@@ -368,22 +391,52 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   }catch(error){check(signal);study.errors.push(error.message);errors.push({name:study.name,message:error.message});}
   finally{if(!pdfDocuments.has(study.id)){pdfDocuments.delete(study.id);await parser?.destroy();}}
  }
+ const streamed=new WeakSet();
+ async function restoreOne(entry,path,target,paths,signal){
+  check(signal);
+  if(streamed.has(entry)){
+   await artifacts.writeScientific(target,sink=>entry.streamScientific(sink,signal),{signal});
+   return;
+  }
+  const data=await remapBatchEvidence(await entry.async('blob'),path,paths);
+  check(signal);
+  await artifacts.set(target,data);
+ }
  async function importFile(file,name=file.name,signal){
   check(signal);if(filesCount>=limits.entries)throw Error('Maximum : 2 000 fichiers.');if(file.size>limits.fileBytes&&!/\.zip$/i.test(name))throw Error('Fichier supérieur à 256 Mio : '+name);
   if(/\.zip$/i.test(name)){
    const {JSZip}=await libraryLoader();const stored=await readBatchZip(file,{maximumEntries:limits.entries});if(!stored&&file.size>limits.fileBytes)throw Error('ZIP compressé supérieur à 256 Mio. Les archives SHERLOQ sont lues par morceaux.');const zip=stored??await JSZip.loadAsync(file,{checkCRC32:false,createFolders:false});
    const entries=Object.values(zip.files).filter(x=>!x.dir&&!x.name.startsWith('__MACOSX/')&&!x.name.split('/').some(p=>p.startsWith('.')));
    if(entries.length>limits.entries)throw Error('Archive contenant trop de fichiers.');let expanded=0;
-   for(const entry of entries){const size=entry._data?.uncompressedSize;if(!Number.isSafeInteger(size)||size>limits.fileBytes)throw Error('Entrée ZIP trop grande ou invalide : '+entry.name);expanded+=size;}
+   for(const entry of entries){const size=entry._data?.uncompressedSize;if(!Number.isSafeInteger(size)||size<0||!Number.isSafeInteger(expanded+size))throw Error('Entrée ZIP trop grande ou invalide : '+entry.name);expanded+=size;}
    const manifestEntry=entries.find(x=>x.name==='sherloq-batch.json');let manifest;
    if(manifestEntry){if(manifestEntry._data.uncompressedSize>8*MiB)throw Error('Inventaire de reprise trop grand.');manifest=JSON.parse(await manifestEntry.async('string'));if(manifest.schema!=='sherloq.batch/1')manifest=null;}
    if(manifest){
+    const checkpoint={total,filesCount,retainedBytes,imageExportSettings,globalContextRestored};
+    try{
+     await withImportedArchive(model,contextFields,byHash,signal,async(write,watch)=>{
+      await importManifest(write,watch);
+     });
+    }catch(error){
+     ({total,filesCount,retainedBytes,imageExportSettings,globalContextRestored}=checkpoint);
+     throw error;
+    }
+    return;
+   }
+   async function importManifest(write,watch){
     if(manifest.imageExportSettings)try{imageExportSettings=validateBatchImageExport(manifest.imageExportSettings);}catch{}
     if(!Array.isArray(manifest.studies)||!Array.isArray(manifest.images)||manifest.studies.length>limits.entries||manifest.images.length>limits.entries)throw Error('Inventaire de reprise invalide.');
+    const owners=batchArtifactOwners(manifest);
+    for(const entry of largeResults(entries,limits,manifest,owners)){
+     if(typeof artifacts.writeScientific!=='function')throw Error('Écriture scientifique indisponible.');
+     streamed.add(entry);
+    }
     filesCount++;
-    const importedContextId=restoreContext(manifest,name),remap=new Map(),owners=batchArtifactOwners(manifest);
+    const importedContextId=restoreContext(manifest,name),remap=new Map();
     for(const old of manifest.studies??[]){const entry=zip.file(old.archivePath);if(!entry)continue;const bytes=await entry.async('blob'),blob=old.kind==='image'?archiveImage(bytes,old):bytes;admit(blob.size);const study={id:'study-'+crypto.randomUUID(),name:safeName(old.name),kind:old.kind,blob,manualMarked:!!old.retained,errors:Array.isArray(old.errors)?structuredClone(old.errors):[],restored:true,...(old.pageText?{pageText:old.pageText}:{})};studies.push(study);remap.set(old.id,study.id);}
-    for(const archived of manifest.images??[]){const entry=zip.file(archived.archivePath);if(!entry)continue;const blob=archiveImage(await entry.async('blob'),archived);admit(blob.size);const prepared=await archivedSourceRegions(archived,blob,signal),old=prepared?migratedSourceAttempt(archived,prepared):archived;
+    for(const [member,archived]of manifest.images.entries()){
+     progressCursor={fileIndex:progressCursor.fileIndex,member,members:manifest.images.length};
+     const entry=zip.file(archived.archivePath);if(!entry)continue;const blob=archiveImage(await entry.async('blob'),archived);admit(blob.size);const prepared=await archivedSourceRegions(archived,blob,signal),old=prepared?migratedSourceAttempt(archived,prepared):archived;
      let measured=prepared?.identity,placements=0,binding=prepared;
      for(const occurrence of old.occurrences??[]){
       if(!remap.has(occurrence.studyId))continue;
@@ -398,18 +451,24 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
       if(measured&&!prepared&&++placements%32===0)await nextFrame();
       check(signal);
       if(!measured&&identify===batchPixelIdentity)measured=await identify(blob,{signal});
-      const image=await addImage(blob,{...occurrence,studyId:remap.get(occurrence.studyId)},{name:old.name,encoding:old.encoding,identity:measured,...(prepared?{sourceRegions:prepared.sourceRegions,sourcePreparation:prepared.preparation}:{})},signal);image.family=['unknown','microscopy','gel','photography','schematic'].includes(old.family)?old.family:'unknown';image.selected=old.selected!==false&&(!prepared||prepared.preparation.status==='ready');if(prepared?.migrated)image.archiveScopeMigration={schema:'sherloq.batch-source-scope-migration/1',archivedFingerprint:archived.preparation.fingerprint,fingerprint:prepared.preparation.fingerprint,scientificResultsReusable:false};
+      const image=await addImage(blob,{...occurrence,studyId:remap.get(occurrence.studyId)},{name:old.name,encoding:old.encoding,identity:measured,watch,...(prepared?{sourceRegions:prepared.sourceRegions,sourcePreparation:prepared.preparation}:{})},signal);
      if(old.archiveSourceConversion&&old.width>0&&old.height>0&&(old.width!==image.width||old.height!==image.height)&&Array.isArray(occurrence.textExclusions)){
       const current=image.occurrences.at(-1);current.textExclusions=occurrence.textExclusions.map(polygon=>polygon.map(([x,y])=>[x*image.width/old.width,y*image.height/old.height]));current.textExclusionTransform={sourceDimensions:[old.width,old.height],dimensions:[image.width,image.height],reason:'export-only-source-resize'};
      }
      if(binding.sha&&image.blob!==binding.retained)throw Object.assign(Error('La source du lot a changé.'),{code:'BATCH_ARCHIVE_SOURCE_CHANGED'});
       if((prepared||binding.sha)&&image.hash===old.hash&&image.id===old.id)checkedEntries.add(archived);
-      await restoreImage(image,old,manifest,zip,signal,owners,remap,importedContextId,binding);
+      await restoreImage(image,old,manifest,zip,signal,owners,remap,importedContextId,binding,prepared,archived,write);
     }}
-    await restoreArchivedComparisons(manifest,zip,signal,remap,importedContextId);if(Array.isArray(manifest.errors)&&manifest.errors.length<=limits.entries)errors.push(...structuredClone(manifest.errors));return;
+    await restoreArchivedComparisons(manifest,zip,signal,remap,importedContextId,write);if(Array.isArray(manifest.errors)&&manifest.errors.length<=limits.entries)errors.push(...structuredClone(manifest.errors));return;
    }
+   largeResults(entries,limits);
    if(expanded+total>limits.expandedBytes)throw Error('Archive dépassant la limite de 1 Gio décompressé.');
-   for(const entry of entries){check(signal);if(/\.pdf$/i.test(entry.name)||isImportImage(entry.name))await importFile(await entry.async('blob'),entry.name.split('/').pop(),signal);}
+   const children=entries.filter(entry=>/\.pdf$/i.test(entry.name)||isImportImage(entry.name));
+   for(const [member,entry]of children.entries()){
+    check(signal);
+    progressCursor={fileIndex:progressCursor.fileIndex,member,members:children.length};
+    await importFile(await entry.async('blob'),entry.name.split('/').pop(),signal);
+   }
   }else if(/\.pdf$/i.test(name)){admit(file.size);filesCount++;await extractPdf(file,name,signal);}
   else if(isImportImage(name)){file=namedSource(file,name);admit(file.size);filesCount++;const study={id:'study-'+crypto.randomUUID(),name:safeName(name),kind:'image',blob:file,manualMarked:/^(?:A_VERIFIER|\[?SUSPECT|★)/i.test(name),errors:[]};studies.push(study);try{await addImage(file,{studyId:study.id,page:null},{name},signal);}catch(error){
    if(signal?.aborted&&!images.some(image=>image.occurrences.some(o=>o.studyId===study.id))){
@@ -420,5 +479,19 @@ export async function createBatchImporter({onProgress=()=>{},onPage,retainPDFDoc
   }}
   else throw Error('Format non pris en charge : '+name);
  }
- const model={studies,images,errors,artifacts,archivedComparisons,importedBatchContexts,getPdfDocument(studyId){return pdfDocuments.get(studyId)?.document;},async releasePdfDocuments(){const entries=[...pdfDocuments.values()];pdfDocuments.clear();await Promise.all(entries.map(entry=>entry.parser.destroy()));},async importSource(input,signal){check(signal);if(filesCount>=limits.entries||input.file?.size>limits.fileBytes)throw Error('The original source exceeds batch admission limits.');const sourceRegions=await verifyOriginalBatchSource(input,{signal,...(sourceByteIdentity?{identifyBytes:sourceByteIdentity}:{})}),info=await identify(input.file,{signal});check(signal);if(info.width!==sourceRegions.width||info.height!==sourceRegions.height)throw Error('The original source pixel grid does not match its regions.');const name=safeName(input.file.name??'original.png'),study={id:'study-'+crypto.randomUUID(),name,kind:'image',blob:input.file,manualMarked:false,errors:[]};admit(input.file.size);let image;try{image=await addImage(input.file,{studyId:study.id,page:null},{name,identity:info,sourceRegions},signal);}catch(error){total-=input.file.size;throw error;}studies.push(study);filesCount++;return image;},get imageExportSettings(){return imageExportSettings;},set imageExportSettings(value){imageExportSettings=validateBatchImageExport(value);},async import(files,signal){for(const file of files){try{await importFile(file,file.name,signal);}catch(error){check(signal);errors.push({name:file.name,message:error.message});}}return {studies,images,errors};},async clear(){await model.releasePdfDocuments();studies.length=images.length=errors.length=archivedComparisons.length=importedBatchContexts.length=0;globalContextRestored=false;for(const key of [...contextFields,'mixedImportedContexts','comparisons'])delete model[key];byHash.clear();total=filesCount=retainedBytes=0;return artifacts.clear();}};return model;
+ const model={studies,images,errors,artifacts,archivedComparisons,importedBatchContexts,getPdfDocument(studyId){return pdfDocuments.get(studyId)?.document;},async releasePdfDocuments(){const entries=[...pdfDocuments.values()];pdfDocuments.clear();await Promise.all(entries.map(entry=>entry.parser.destroy()));},async importSource(input,signal){check(signal);if(filesCount>=limits.entries||input.file?.size>limits.fileBytes)throw Error('The original source exceeds batch admission limits.');const sourceRegions=await verifyOriginalBatchSource(input,{signal,...(sourceByteIdentity?{identifyBytes:sourceByteIdentity}:{})}),info=await identify(input.file,{signal});check(signal);if(info.width!==sourceRegions.width||info.height!==sourceRegions.height)throw Error('The original source pixel grid does not match its regions.');const name=safeName(input.file.name??'original.png'),study={id:'study-'+crypto.randomUUID(),name,kind:'image',blob:input.file,manualMarked:false,errors:[]};admit(input.file.size);let image;try{image=await addImage(input.file,{studyId:study.id,page:null},{name,identity:info,sourceRegions},signal);}catch(error){total-=input.file.size;throw error;}studies.push(study);filesCount++;return image;},get imageExportSettings(){return imageExportSettings;},set imageExportSettings(value){imageExportSettings=validateBatchImageExport(value);},async import(files,signal){
+  let fileIndex=0;
+  try{
+   for(const file of files){
+    check(signal);progressCursor={fileIndex};
+    advanceInput('file-start',{images:images.length});
+    try{await importFile(file,file.name,signal);}
+    catch(error){check(signal);errors.push({name:file.name,message:error.message});}
+    check(signal);progressCursor={fileIndex};
+    advanceInput('file-end',{images:images.length});
+    fileIndex++;
+   }
+   return {studies,images,errors};
+  }finally{progressCursor=undefined;}
+ },async clear(){await model.releasePdfDocuments();studies.length=images.length=errors.length=archivedComparisons.length=importedBatchContexts.length=0;globalContextRestored=false;for(const key of [...contextFields,'mixedImportedContexts','comparisons'])delete model[key];byHash.clear();total=filesCount=retainedBytes=0;return artifacts.clear();}};return model;
 }

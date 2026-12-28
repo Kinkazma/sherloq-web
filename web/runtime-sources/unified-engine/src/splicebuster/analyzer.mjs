@@ -37,6 +37,18 @@ export function createSplicebusterAnalyzer({budget:providedBudget,memoryBudgetBy
  const stats=new ResourceWorkerPool(budget,{kind:'statistics',maxWorkers,workerFactory,runtime});
  let gpu,disposed=false,disposing,active,serial=0;const retirements=createSplicebusterRetirementRegistry();let disposalOwners;
  function alive(){if(disposed)throw new EngineError('DISPOSED','Splicebuster analyzer disposed.');}
+ function reusable(){
+  if(disposed||active||!front.idleForReuse()||!stats.idleForReuse())return false;
+  if(!gpu)return true;
+  if(gpu.disposed||gpu.pendingJobs!==0||gpu.job||gpu.initPromise||gpu.closing||gpu.pendingRpc.size)return false;
+  if(!gpu.worker)return !gpu.deviceRelease;
+  return !!(gpu.workerReady&&gpu.protocol&&gpu.limits&&gpu.deviceRelease?.bytes===gpu.deviceReserveBytes);
+ }
+ async function retireResultsForReuse(){
+  if(!reusable())return {reusable:false,reason:'retained-work'};
+  await retirements.drain();
+  return {reusable:!retirements.pending&&reusable()};
+ }
  async function clearCache(){const outcome=await cleanAll([()=>retirements.drain(),()=>front.clearIdle(),()=>stats.clearIdle(),async()=>{if(gpu&&!active&&!gpu.pendingJobs){await gpu.dispose();gpu=null;}}]);if(outcome.failed)throw outcome.error;}
  async function readSource(source,g,band,signal){
   const {top,height}=band.window;
@@ -67,7 +79,12 @@ export function createSplicebusterAnalyzer({budget:providedBudget,memoryBudgetBy
   const getSession=async()=>session??(sessionPromise??=(async()=>{session=await createTemporarySession({budget,signal,id:'job-'+crypto.randomUUID()});return session;})());
   const createBank=async(Type,shape,options={})=>{
    const bytes=shape.reduce((a,b)=>a*b,Type.BYTES_PER_ELEMENT),room=budget.limit-budget.total();
-   const selected=storage==='auto'?(bytes+48*MiB<room?'memory':'temporary'):storage;
+   // Do not spill a new feature bank solely because an idle statistics
+   // heap from a previous analysis remains in the shared budget.
+   if(storage==='auto'&&(options.label==='sb-spam'||options.label==='sb-valid')&&
+      bytes+48*MiB>=room&&bytes+48*MiB<room+stats.snapshot().retainedBytes)
+    stats.clearIdle();
+   const selected=storage==='auto'?(bytes+48*MiB<budget.limit-budget.total()?'memory':'temporary'):storage;
    const bank=await createNumericBank(Type,shape,{budget,storage:selected,signal,getTemporarySession:getSession,owner:OWNER,label:options.label??'sb-scientific-bank',chunkBytes:MiB});banks.add(bank);return bank;
   };
   const drop=async bank=>{if(bank){await bank.dispose();banks.delete(bank);}};
@@ -97,7 +114,10 @@ export function createSplicebusterAnalyzer({budget:providedBudget,memoryBudgetBy
    const featureStart=performance.now(),spam=await createBank(Float32Array,[g.cells,50],{label:'sb-spam'}),valid=await createBank(Uint8Array,[g.cells],{label:'sb-valid'});
    let nValid=0,completedBands=0,gpuFeatureEnabled=backend==='gpu',gpuBands=0,cpuBands=0;
    const backendRecoveries=[];
-   const featurePlan=planFeatureBands(g,params,{availableBytes:budget.limit-budget.total(),maxWorkers,backend,targetRows:featureRows});
+   // Choose the cold-start geometry, freeing idle heaps first if required.
+   const roomForBands=budget.limit-budget.total();
+   const featurePlan=planFeatureBands(g,params,{availableBytes:roomForBands+stats.snapshot().retainedBytes,maxWorkers,backend,targetRows:featureRows});
+   if(featurePlan.maximumWorkingBytes>roomForBands)stats.clearIdle();
    const iterator=featurePlan.bands();
    const writePooled=async(local,top,left=0)=>{
     const [rows,cols]=local.shape;
@@ -243,7 +263,8 @@ export function createSplicebusterAnalyzer({budget:providedBudget,memoryBudgetBy
    if(cleanupError.failed&&!hasFailure)throw cleanupError.error;
   }
  }
- return {analyze,clearCache,budget,scheduler,
+ return {analyze,clearCache,budget,scheduler,retireResultsForReuse,
+  retainedRuntimeBytes:()=>gpu?.deviceRelease?.bytes??0,
   memory:()=>({...budget.snapshot(),resources:budget.resourceSnapshot(),execution:scheduler.snapshot()}),
   dispose(){if(disposing)return disposing;disposed=true;active?.controller.abort();const task=(async()=>{await active?.completed;disposalOwners??=createSplicebusterRetirement({independent:[()=>front.dispose(),()=>stats.dispose(),async()=>{await gpu?.dispose();gpu=null;}],children:[()=>retirements.drain()],final:[()=>{if(ownsBudget)scheduler.dispose();}]});await disposalOwners.release();})();disposing=task.finally(()=>{disposing=null;});return disposing;}};
 }

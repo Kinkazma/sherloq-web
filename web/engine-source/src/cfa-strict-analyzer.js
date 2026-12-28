@@ -69,9 +69,9 @@ export function createCfaStrictAnalyzer({budget,analyzer,analyzerFactory=createC
   },
   renderWindow(image,result,mode,rect,options={}){return renderCfaStrictWindow(image,result,mode,rect,{...options,budget});},
   render(image,result,mode=0,options={}){return this.renderWindow(image,result,mode,{x:0,y:0,width:result.data.width,height:result.data.height},options);},
-  clearCache(){
+  clearCache({reuse=false}={}){
    if(disposed)return;if(disposal)return disposal;if(maintenance)return maintenance;
-   const task=(async()=>{const pending=active;pending?.controller.abort();await pending?.done;await retirePending();await native.clearCache();})();
+   const task=(async()=>{const pending=active;pending?.controller.abort();await pending?.done;await retirePending();await (reuse&&native.retireResultsForReuse?native.retireResultsForReuse():native.clearCache());})();
    maintenance=task.finally(()=>{maintenance=undefined;});return maintenance;
   },
   dispose(){

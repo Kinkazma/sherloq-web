@@ -175,7 +175,7 @@ import {prepareNative16AdjustCaches} from './native16-adjust.js';
 import {native16AdjustParams} from './native16-adjust-contract.js';
 import {native16MagnifierParams,native16MagnifierParametersAdmitted,magnifierOriginalRectangleParams} from './native16-magnifier-contract.js';
 import {segmentedBitPlanes} from './segmented-planes.js';
-import {segmentedPixelStats,createResultSurfaces} from './segmented-results.js';
+import {segmentedPixelStats,createResultSurfaces,createPresentationFile} from './segmented-results.js';
 import {native16Descriptor} from './rgb16-surface.js';
 import {createNative16PreviewOwner} from './native16-preview.js';
 import {createNativeGpuRetirementObserver} from './native-gpu-retirement-observer.js';
@@ -262,15 +262,36 @@ const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-
 // The caller's real reservation remains active throughout the display frame.
 // Destinations consume capacity until the caller retires that frame; scratch
 // returns only local capacity after the numeric read has acknowledged cleanup.
-function externalWorkspaceOwner(reservation){
+function externalWorkspaceOwner(reservation,budget){
+ // Only external loans can vary. Splitting a reservation never admits extra
+ // memory or releases a byte still in use by a previous child.
+ const shares=[reservation];
+ let granted=reservation.bytes;
  let closed=false,activeBytes=0,committedBytes=0,pins=0,closing,acknowledge;
- const settle=()=>{if(closed&&!pins){reservation();acknowledge?.();}};
+ const settle=()=>{if(closed&&!pins){for(const share of shares)share();acknowledge?.();}};
  return{
   get live(){return !closed;},
   get reading(){return pins>0;},
+  resize(fromBytes,bytes,heap){
+   requireValue(!closed&&!pins&&!committedBytes&&Number.isSafeInteger(fromBytes)&&fromBytes>0&&
+    (granted===fromBytes||granted===bytes),'Stale or active workspace loan.');
+   const delta=bytes-granted;
+   if(delta>0){
+    budget.room(delta+heap);
+    shares.push(budget.reserve(delta));
+   }else if(delta<0){
+    let left=-delta;
+    while(left>0){
+     const piece=shares.at(-1),cut=Math.min(piece.bytes,left);
+     if(cut===piece.bytes)shares.pop()();else piece.split(cut)();
+     left-=cut;
+    }
+   }
+   granted=bytes;
+  },
   claim(bytes){
    requireValue(!closed&&Number.isSafeInteger(bytes)&&bytes>0,'A live numeric sample workspace is required.');
-   const availableBytes=reservation.bytes-activeBytes-committedBytes;if(bytes>availableBytes)throw markNumericSamplingAdmission(new EngineError('MEMORY_LIMIT','The numeric sample exceeds its external workspace capacity.',{details:{requestedBytes:bytes,availableBytes}}));
+   const availableBytes=granted-activeBytes-committedBytes;if(bytes>availableBytes)throw markNumericSamplingAdmission(new EngineError('MEMORY_LIMIT','The numeric sample exceeds its external workspace capacity.',{details:{requestedBytes:bytes,availableBytes}}));
    activeBytes+=bytes;pins++;let remaining=bytes,finished=false;
    const check=()=>{if(closed)throw new EngineError('CANCELLED','The numeric display workspace was retired.');};
    return{
@@ -284,10 +305,11 @@ function externalWorkspaceOwner(reservation){
 }
 // The per-page allowance is independent of the session's learned rung.
 // No reserved byte is released by reducing the next admission.
-function phoneBudget(profile,budget,knownHeapBytes){
-  if(profile.workingSet?.form!=='phone')return null;
+function phoneBudget(profile,budget,knownHeapBytes,financedEla){
+  if(profile.workingSet?.form!=='phone'&&!(financedEla&&profile.workingSet?.form==='tablet'))return null;
+  const maximum=profile.workingSet.requestedLimit??budget.limit;
   const page=budget.pageAllowance={
-    learned:budget.limit,ceiling:profile.workingSet.requestedLimit,
+    learned:budget.limit,ceiling:maximum,
     apply(){
       const next=Math.min(page.learned,page.ceiling);
       if(next>0)budget.setLimit(next);
@@ -300,10 +322,12 @@ function phoneBudget(profile,budget,knownHeapBytes){
     }
   };
   return hints=>{
+    // A worker settling a page loan must return every optional byte.
+    if(hints.pageLedger==='snapshot')budget.discardIdle();
     if(hints.pageLedger==='grant'){
       const bytes=hints.bytes;
       requireValue(Number.isSafeInteger(bytes)&&bytes>=0,'Invalid page allowance');
-      page.ceiling=Math.min(profile.workingSet.requestedLimit,bytes);
+      page.ceiling=Math.min(maximum,bytes);
       page.apply();
       budget.tabletMemory?.plan();
     }
@@ -311,7 +335,7 @@ function phoneBudget(profile,budget,knownHeapBytes){
   };
 }
 
-export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imageCodec,cpuKernel='auto',computeProfile='aggressive',resourceHints,onTemporarySession,onExternalCacheReclaim,waveletRetirementDiagnostics=false,neuralWindowGpuAvailable=false,sourceSamplesControlFactory}={}) {
+export function createEngine({previewSession=false,financedEla=false,batchModelReuse=false,memoryBudgetBytes,codec=imageCodec,cpuKernel='auto',computeProfile='aggressive',resourceHints,onTemporarySession,onExternalCacheReclaim,waveletRetirementDiagnostics=false,neuralWindowGpuAvailable=false,sourceSamplesControlFactory}={}) {
  const profile=resolveComputeProfile(computeProfile,resourceHints,memoryBudgetBytes);
  const tablet=['tablet','phone'].includes(profile.workingSet?.form);
  const explicitMemoryCeiling=tablet?
@@ -342,7 +366,7 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
   for(const [key,owner]of [...failedImports]){if(id!==undefined&&key!==id)continue;await owner.dispose();if(failedImports.get(key)===owner)failedImports.delete(key);}
  }
  const execution=getExecutionScheduler(budget,{maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1,maxGpuJobs:profile.workingSet?.gpuJobs??(computeProfile==='maximum'?2:1)});
- const pageLedger=phoneBudget(profile,budget,()=>knownHeapBytes());
+ const pageLedger=phoneBudget(profile,budget,()=>knownHeapBytes(),financedEla);
  const liveMemory=new LiveMemoryPolicy(budget,{profile:computeProfile,ceiling:explicitMemoryCeiling});
  if(tablet)trackTabletMemory(liveMemory,profile,execution,cpuKernel==='auto');
  const analysisCodec=codec.workingSetBytes?Object.assign(Object.create(codec),Object.fromEntries(['decode','decodeGray'].filter(method=>typeof codec[method]==='function').map(method=>[method,async(bytes,hooks)=>{
@@ -885,14 +909,14 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
    return {id:task.id,imageId:task.imageId,operation:task.operation,status:'ok',data:record.data,layers:[],semantics:record.semantics,provenance:{engine:VERSION,operation:task.operation,params:p,backend:record.metrics.backend??'cpu',originalSha256:im.sha256,decode:structuredClone(im.provenance),native:operation.native,references:[{id:ids[0],kind:reference.kind,originalSha256:reference.sha256,...structuredClone(reference.provenance)}],kernelParity:record.metrics.backend==='webgpu'?'Same zero-padded3x3 Wiener correlations onGPU with native global noise/NCC and decision refinement; numerical maximum error qualified within1e-4':'Pinned complete-axis pocketfft and global Wiener/NCC reductions preserve native binary64 on qualified corpus',layout:'segmented'},metrics:{...record.metrics,totalMs:performance.now()-started,temporaryBackend:im.session?.backend??null,cache:{residual:record.metrics.residualCached},memory:budget.snapshot()}};
   }catch(error){if(record?.prnuCache&&record.prnuCache!==im.prnuCache)await record.prnuCache.dispose();throw error;}finally{resident?.();busy=false;}
  }
- async function runSegmentedResult(task,im,p,{signal,onProgress}){
+ async function runSegmentedResult(task,im,p,{signal,onProgress,interactiveEcho=false}){
   const operation=PIXEL_OPERATIONS[task.operation],referenceIds=operation.references?.(p)??[],references=referenceIds.map(id=>{identity(id);const value=asset(id);requireValue(value.kind===(operation.referenceKind??'image'),'Reference source has the wrong kind for this operation.');return {id,...value};});
   const referenceKey=references.length?'/references/'+JSON.stringify(references.map(r=>[r.id,r.sha256])):'',dependencies=references.length?[task.imageId,...referenceIds]:[];
   busy=true;let resident,record,recompressed,pcaCompat,pcaPublicData,published=false;const started=performance.now();
   try{
    if(task.operation==='detail.gradient'&&p.recompression)recompressed=await acquireRecompression(im,p,{budget,signal,onProgress:event=>onProgress?.({id:task.id,...event})});
    const input=recompressed?{...im,pixelStoreCaches:(im.pixelStoreCaches??=new Map()),surface:recompressed.surface,store:recompressed.store,segmented:true}:im;
-   resident=budget.reserve(knownHeapBytes()-(task.operation==='inspection.adjust'?adjustHeapBytes():task.operation==='detail.gradient'&&!isGradientField(p)?gradientHeapBytes():task.operation==='detail.echo'?echoHeapBytes():task.operation==='tampering.contrast'?contrastHeapBytes():task.operation==='various.median'?medianHeapBytes():task.operation==='noise.separation'?separationHeapBytes():task.operation==='various.stereogram'?stereoStreamHeapBytes():task.operation==='noise.noisesniffer'?noisesnifferStreamHeapBytes():task.operation==='tampering.resampling.fourier'?resamplingStreamHeapBytes():task.operation==='detail.frequency'?frequencyStreamHeapBytes():task.operation==='colors.pca'?pcaStreamHeapBytes():['detail.wavelets','noise.blocking'].includes(task.operation)?waveletStreamHeapBytes():0));if(task.operation==='detail.wavelets'&&im.waveletCache?.wavelet!==p.wavelet){await im.waveletCache?.dispose();im.waveletCache=null;}const basisKey=task.imageId+'\0segmented/pca-basis',basis=task.operation==='colors.pca'?budget.get(basisKey)?.value:undefined;record=task.operation==='ela.bitrate'&&im.elabitratePreviewOwner?.fingerprint===null?im.elabitratePreviewOwner.takeExact(p,cpuKernel==='reference'?'cpu':task.backend??'auto'):null;const promotedElabitrate=!!record;if(!record)record=await ({'inspection.adjust':segmentedAdjust,'noise.separation':segmentedSeparation,'various.median':segmentedMedian,'tampering.contrast':segmentedContrast,'various.illuminant':segmentedIlluminant,'detail.echo':segmentedEcho,'detail.gradient':segmentedGradient,'colors.space':segmentedColorSpaces,'tampering.resampling':segmentedResamplingAnalysis,'various.stereogram':segmentedStereogram,'noise.noisesniffer':segmentedNoisesniffer,'tampering.resampling.fourier':segmentedResamplingFourier,'detail.frequency':segmentedFrequency,'noise.blocking':segmentedBlocking,'detail.wavelets':segmentedWavelet,'colors.pca':segmentedPca,'pixels.defects':segmentedDefects,'noise.planes':segmentedBitPlanes,'noise.minmax':segmentedMinmax,'colors.stats':segmentedPixelStats,'ela.bitrate':segmentedElabitrate}[task.operation])(input,p,{budget,signal,imageId:task.imageId,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1,adaptive:task.operation==='inspection.adjust'?adjustAdaptive:task.operation==='noise.separation'?separationAdaptive:echoAdaptive,model:references[0]?.model,medianPool:cpuKernel==='auto'?medianPool:null,cpuKernel,dependencies,cacheKey:task.imageId+'\0segmented/'+task.operation+'/'+referenceKey+(recompressed?'/recompression/'+recompressed.plan.identity:''),backend:task.backend??'auto',frequencyGpu:task.operation==='detail.frequency'&&(task.backend??'auto')!=='cpu'&&(cpuKernel==='auto'||task.backend==='webgpu')?frequencyGpu:null,decodeGray:codec.decodeGray?.bind(codec),profile:{maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},basis,original:cpuKernel==='reference',cache:task.operation==='tampering.resampling'?im.emCache:task.operation==='various.stereogram'?im.stereoCache:task.operation==='noise.noisesniffer'?im.noisesnifferCache:task.operation==='tampering.resampling.fourier'?im.resamplingCache:task.operation==='detail.frequency'?im.frequencyCache:task.operation==='detail.wavelets'?im.waveletCache:task.operation==='noise.blocking'?im.blockingCache:undefined,onProgress:f=>onProgress?.(typeof f==='number'?{id:task.id,phase:'kernel',fraction:f}:{id:task.id,...f,fraction:f.completed/f.total})});if(promotedElabitrate)record={...record,metrics:{...record.metrics,originalCalculation:{...record.metrics},promotedPreview:true,nativeComputations:0,sourceReads:0,gpuJobs:0,workerJobs:0,renderBackend:'retained-proxy'}};checkAbort(signal);
+   resident=budget.reserve(knownHeapBytes()-(task.operation==='inspection.adjust'?adjustHeapBytes():task.operation==='detail.gradient'&&!isGradientField(p)?gradientHeapBytes():task.operation==='detail.echo'?echoHeapBytes():task.operation==='tampering.contrast'?contrastHeapBytes():task.operation==='various.median'?medianHeapBytes():task.operation==='noise.separation'?separationHeapBytes():task.operation==='various.stereogram'?stereoStreamHeapBytes():task.operation==='noise.noisesniffer'?noisesnifferStreamHeapBytes():task.operation==='tampering.resampling.fourier'?resamplingStreamHeapBytes():task.operation==='detail.frequency'?frequencyStreamHeapBytes():task.operation==='colors.pca'?pcaStreamHeapBytes():['detail.wavelets','noise.blocking'].includes(task.operation)?waveletStreamHeapBytes():0));if(task.operation==='detail.wavelets'&&im.waveletCache?.wavelet!==p.wavelet){await im.waveletCache?.dispose();im.waveletCache=null;}const basisKey=task.imageId+'\0segmented/pca-basis',basis=task.operation==='colors.pca'?budget.get(basisKey)?.value:undefined;record=task.operation==='ela.bitrate'&&im.elabitratePreviewOwner?.fingerprint===null?im.elabitratePreviewOwner.takeExact(p,cpuKernel==='reference'?'cpu':task.backend??'auto'):null;const promotedElabitrate=!!record;if(!record)record=await ({'inspection.adjust':segmentedAdjust,'noise.separation':segmentedSeparation,'various.median':segmentedMedian,'tampering.contrast':segmentedContrast,'various.illuminant':segmentedIlluminant,'detail.echo':segmentedEcho,'detail.gradient':segmentedGradient,'colors.space':segmentedColorSpaces,'tampering.resampling':segmentedResamplingAnalysis,'various.stereogram':segmentedStereogram,'noise.noisesniffer':segmentedNoisesniffer,'tampering.resampling.fourier':segmentedResamplingFourier,'detail.frequency':segmentedFrequency,'noise.blocking':segmentedBlocking,'detail.wavelets':segmentedWavelet,'colors.pca':segmentedPca,'pixels.defects':segmentedDefects,'noise.planes':segmentedBitPlanes,'noise.minmax':segmentedMinmax,'colors.stats':segmentedPixelStats,'ela.bitrate':segmentedElabitrate}[task.operation])(input,p,{budget,signal,...(interactiveEcho?{interactiveEcho}:{}),imageId:task.imageId,maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1,adaptive:task.operation==='inspection.adjust'?adjustAdaptive:task.operation==='noise.separation'?separationAdaptive:echoAdaptive,model:references[0]?.model,medianPool:cpuKernel==='auto'?medianPool:null,cpuKernel,dependencies,cacheKey:task.imageId+'\0segmented/'+task.operation+'/'+referenceKey+(recompressed?'/recompression/'+recompressed.plan.identity:''),backend:task.backend??'auto',frequencyGpu:task.operation==='detail.frequency'&&(task.backend??'auto')!=='cpu'&&(cpuKernel==='auto'||task.backend==='webgpu')?frequencyGpu:null,decodeGray:codec.decodeGray?.bind(codec),profile:{maxWorkers:cpuKernel==='auto'?profile.maxWorkers:1},basis,original:cpuKernel==='reference',cache:task.operation==='tampering.resampling'?im.emCache:task.operation==='various.stereogram'?im.stereoCache:task.operation==='noise.noisesniffer'?im.noisesnifferCache:task.operation==='tampering.resampling.fourier'?im.resamplingCache:task.operation==='detail.frequency'?im.frequencyCache:task.operation==='detail.wavelets'?im.waveletCache:task.operation==='noise.blocking'?im.blockingCache:undefined,onProgress:f=>onProgress?.(typeof f==='number'?{id:task.id,phase:'kernel',fraction:f}:{id:task.id,...f,fraction:f.completed/f.total})});if(promotedElabitrate)record={...record,metrics:{...record.metrics,originalCalculation:{...record.metrics},promotedPreview:true,nativeComputations:0,sourceReads:0,gpuJobs:0,workerJobs:0,renderBackend:'retained-proxy'}};checkAbort(signal);
    if(record.emCache)im.emCache=record.emCache;
    if(record.stereoCache)im.stereoCache=record.stereoCache;
    if(record.noisesnifferCache)im.noisesnifferCache=record.noisesnifferCache;
@@ -929,11 +953,62 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
  }
  const api={
   waveletRetirementDiagnostics:null,
-  async prepareExternalCacheHeadroom({bytes,all=false},{signal}={}){
+  async preparePreviewReuse(){
+   idle();
+   // Only the private bounded preview worker has this lifecycle. The full
+   // Original engine, exports and external loans must never cross borrowers.
+   if(!previewSession||externalMemory.size||externalCaches.size||resultSurfaces.hasAny()||
+      failedImports.size||ordinaryRetirementOwners.size||knownHeapBytes())return {reusable:false};
+   for(const id of [...images.keys()])await api.unload(id);
+   idle();
+   const reusable=!images.size&&!surfaces.size&&!knownHeapBytes()&&!budget.recovering&&
+    (retirementDiagnostics?retirementDiagnostics.parkIfAlone():budget.total()===0);
+   return {reusable};
+  },
+  // The slot owns an in-process file, never a serializable RPC method.
+  async [Symbol.for('sherloq.presentation.open')]({imageId,sourceSha256,...file},{signal}={}){
+   idle();busy=true;let resident;
+   try{
+    checkAbort(signal);
+    const im=image(imageId);
+    requireValue(!!sourceSha256&&im.sha256===sourceSha256,'Stale presentation source.');
+    resident=budget.reserve(knownHeapBytes());
+    return await createPresentationFile(imageId,im,file,{signal,budget,results:resultSurfaces});
+   }finally{resident?.();busy=false;}
+  },
+  async coolElaCaches({imageId},{signal}={}){
+   idle();busy=true;
+   try{
+    checkAbort(signal);
+    const im=image(imageId),before=budget.total();
+    await im.energyPreparationContexts?.reclaimIdle();
+    budget.clearPrefix(imageId+'\0ela-classic-preview/');
+    await disposeElaGpuService(budget);visibleElaPreparation=null;
+    return {releasedBytes:Math.max(0,before-budget.total())};
+   }finally{busy=false;}
+  },
+  async coolResults(request,hooks={}){
+   idle();busy=true;
+   try{
+    const stats=await resultSurfaces.cool(request,hooks);
+    return await sherloq7cAdapter.cool(request,stats,{signal:hooks.signal,mobile:tablet,surfaces,presentation:sherloqPresentationCache});
+   }
+   finally{busy=false;}
+  },
+  resizeExternalMemory({id,fromBytes,bytes}){
+   idle();
+   const owner=externalMemory.get(id);
+   requireValue(owner?.live&&Number.isSafeInteger(bytes)&&bytes>0,'Invalid workspace loan.');
+   owner.resize(fromBytes,bytes,bytes>fromBytes?knownHeapBytes():0);
+   return {id,bytes};
+  },
+  async prepareExternalCacheHeadroom({bytes,all=false},{signal,operation}={}){
    idle();
    requireValue(typeof all==='boolean'&&(all||Number.isSafeInteger(bytes)&&bytes>0),'Invalid external workspace.');
    checkAbort(signal);
-   // The ordinary pre-operation sweep only retires parked external previews.
+   // Unload + open may share verified decoder code. The loader releases
+   // it for other inputs. A real workspace or tool always has priority.
+   if(!all||!['unload','load','loadBlob'].includes(operation))budget.discardIdle();
    if(all&&!externalCaches.size)return;
    let requested=all?budget.limit:bytes+knownHeapBytes();
    if(!all&&budget.total()+requested<=budget.limit)return;
@@ -958,7 +1033,7 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
   async reserveExternalCache(input,hooks){idle();busy=true;try{return await externalCaches.reserve(input,hooks);}finally{busy=false;}},
   async updateExternalCache(input,hooks){idle();busy=true;try{return await externalCaches.update(input,hooks);}finally{busy=false;}},
   releaseExternalCache(id){idle();return externalCaches.release(id);},
-  reserveExternalMemory({bytes}){idle();requireValue(Number.isSafeInteger(bytes)&&bytes>0,'Invalid external workspace size.');budget.room(bytes+knownHeapBytes());const id=crypto.randomUUID(),release=budget.reserve(bytes);externalMemory.set(id,externalWorkspaceOwner(release));return{id,bytes};},
+  reserveExternalMemory({bytes}){idle();requireValue(Number.isSafeInteger(bytes)&&bytes>0,'Invalid external workspace size.');budget.room(bytes+knownHeapBytes());const id=crypto.randomUUID(),release=budget.reserve(bytes);externalMemory.set(id,externalWorkspaceOwner(release,budget));return{id,bytes};},
   releaseExternalMemory(id){alive();const owner=externalMemory.get(id);if(!owner)return;if(busy&&!owner.reading)idle();const pending=owner.release(),retired=()=>{if(externalMemory.get(id)===owner)externalMemory.delete(id);};if(pending?.then)return pending.then(retired);retired();},
   // Direct in-worker borrowing only: never send this provider through the SDK.
   // The admitted caller owns its arrays; the image retains its existing GPU
@@ -990,7 +1065,7 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
    if(plan)task={...task,params:plan.base};
    const im=image(imageId??task?.imageId);return nativeUsefulOwner(task,{version:VERSION,profile,budget,cpuKernel,image:im,getReference:asset,m3Resources:m3?.usefulSnapshot?.(),extensionResources:extensions?.usefulSnapshot?.(),automaticResources:automatic?.usefulSnapshot?.(),d2Admission:d2prlUsefulAdmission(budget)});
   },
-  capabilities(){return {version:VERSION,precision:{workingDepths:[8,16],native16Operations:NATIVE16_OPERATIONS.map(native16Capability),unportedInput:'declared-sdr-rgb8-presentation'},usefulWork:{nlm:nlmOwnerState(separationRuntimeState(),cpuKernel)},externalPreviewCaches:externalCaches.snapshot(),sourceRegions:sourceRegions.capabilities(),ocr:ocr?.snapshot()??{configured:false},browserMemory:browserMemoryObservation(),operations:[aiDetectorCapability({configured:aiDetectorsConfigured,gpuQualifiedMethods:aiDetectorsGpuQualifiedMethods,gpuQualifiedBrowserFamilies:aiDetectorsGpuQualifiedBrowserFamilies,qualificationEvidence:aiDetectorsQualificationEvidence}),{id:'various.ocr',status:ocr?'available':'model-required',backends:['cpu','webgpu','auto'],algorithms:['ppocr-medium','tesseract'],regions:['full-frame'],sourceConstraint:'Native source coordinates; OCR preprocessing and model identities are recorded.'},denseCapability(),...['analysis.complete','analysis.clones'].map(id=>({id,status:'available',backends:['cpu','auto'],resources:automatic?.configured()??{forgeryscope:false,ocr:!!m3?.automaticLanguage(),d2prl:!!d2prl?.configured()},missingAssets:'per-group MODEL_UNAVAILABLE',sourceConstraint:'PM, D2 and SIFT Panels+Text consume original segmented surfaces; OCR and SIFT use bounded rows/windows, and Forgeryscope crops require admission; no resizing.'})),{id:'ela.classic',status:'available',backends:['cpu','webgpu'],regions:['full-frame'],kernelParity:'bit-exact on 40 native fixture outputs',codecParity:codec.parity??'unverified'},...pixelCapabilities(),...extensionCapabilities(extensions?.configured()??false),...(m3?.capabilities()??Object.keys(M3_OPERATIONS).map(id=>({id,status:id==='tampering.copyMove.sparse'?'available':'model-required',backends:['cpu','webgpu']}))),{id:'ai.clones.d2prl',status:d2prl?.configured()?'experimental-qualified-corpus':'model-required',backends:['cpu','webgpu'],regions:['full-frame','independent'],modelRequired:true,side:448,inputSides:[448,896,1344,1792],experimentalInputSides:[896,1344,1792],iterations:40,seed:22},{id:'ai.clones.segmentation',status:segmentation?.configured()?'experimental-qualified-corpus':'model-required',backends:segmentation?.backends()??['cpu'],regions:['full-frame','independent'],modelRequired:true,variants:[...SEGMENTATION_WINDOW_VARIANTS],unavailableVariants:{},configuredVariant:segmentation?.configured()??null,...segmentationCapabilityDeclaration({configuredVariant:segmentation?.configured()??null,backends:segmentation?.backends()??['cpu'],selected:segmentation?.windowCapabilities?.()}),compare:false}],sourceAccess:{blob:true,windows:true,numericSamplingExternalWorkspace:true,imageImportFormats:IMAGE_IMPORT_FORMATS,headerInspection:true,exiftoolInspection:true,derivedOriginal:true,sourceLayouts:['auto','segmented'],segmentedFormats:['image/jpeg','image/png','image/tiff','image/avif','image/webp','image/heic','image/heif','image/jp2','image/jxl','image/gif','image/bmp','image/vnd.adobe.photoshop'],segmentedOperations:['ai.generation.detect','various.ocr','analysis.complete','analysis.clones','metadata.thumbnail','ela.energy','jpeg.zero','jpeg.multiple','ela.biomes','jpeg.ghosts','ela.classic','metadata.c2pa','metadata.exiftool','jpeg.recompression','jpeg.quality','various.stereogram','noise.noisesniffer','comparison.image','tampering.resampling','tampering.resampling.fourier','noise.prnu','detail.frequency','noise.blocking','detail.wavelets','colors.pca',DENSE_OPERATION,...Object.keys(M3_OPERATIONS),...Object.keys(EXTENSION_OPERATIONS),'tampering.copyMove.brisk','tampering.copyMove.orb','tampering.copyMove.akaze','inspection.histogram','inspection.magnifier','inspection.sherloq7c','inspection.adjust','noise.separation','various.median','tampering.contrast','various.illuminant','detail.echo','detail.gradient','colors.space','colors.stats','noise.planes','noise.minmax','pixels.defects','metadata.structure','file.hex','file.digest','ai.clones.d2prl','ai.clones.segmentation'],segmentedOperationConstraints:{'inspection.magnifier':{workingSet:'bounded-row-windows',resultLayout:'contiguous-or-surface'}},resultSurfaces:true,scientificWindows:true,rasterExports:['png','webp','avif','heic','tiff'],scientificExports:['npz-zero','npz-energy','npz-neural','npz-extensions'],rasterExportPages:true,nativeRgb16Export:{format:'png',bitDepth:16,sourceFormat:'rgb16',resize:false,pages:true},numericWindows:true,scientificExportPages:true,scientificExportFormats:['npz'],maskWindows:true,flagWindows:true,tablePages:true,tableCsvPages:true,noisesnifferNpzPages:true},formats:['image/jpeg (8-bit gray/YCbCr direct; CMYK/YCCK via color-managed RGB8 import; original encoded bytes retained)','image/png (1/2/4-bit gray/palette,8-bit palette,8/16-bit gray/RGB/alpha,Adam7,EXIF orientation; native alpha policy)','image/tiff (bilevel/CCITT,8-bit palette,8/16-bit gray/RGB/alpha,planar and tiled; classic/BigTIFF bounded subset)','AVIF, WebP, HEIC/HEIF, JPEG 2000, JPEG XL, GIF, BMP, PSD, ICO, PNM, TGA and supported camera RAW (first image, SDR RGB8 analysis)', 'explicit rgb8 with provenance'],unavailable:['ela.ghosts','onnx'],energyProfile:DEFAULT_ENERGY_PROFILE,memory:{...budget.snapshot(),knownHeapCapacityBytes:knownHeapBytes()},resources:budget.resourceSnapshot?.()??null,extensions:extensions?.snapshot()??null,execution:execution.snapshot(),workerThreads:pool.selected??1,calculationProfile:profile.id,resourceProfile:profile,concurrencyReason:'One codec thread; ELA classic and energy, JPEG quality, Ghost, ZERO, Noisesniffer, median-feature, ORB grouping and Fourier presentation pools start requested work immediately under one shared budget, with single-thread workers and adaptation from completed useful tasks. No runtime calibration or synthetic probes. Frequency mask smoothing can use the offline-qualified WebGPU path; DFT and reconstruction remain on CPU. Single-thread MGCF CPU models admit independent zone jobs under the shared budget; TNT and VIG execute their qualified native-order backbones with useful fixed64MiB single-thread workers and release them before their512MiB neural decoders; MPDN can select its measured WebGPU/CPU hybrid with a pinned GPU mirror; VIG can select ordered WebGPU convolutions and graph dot products and TNT ordered WebGPU linear layers plus outer attention matrices, using shared CPU/GPU assets with CPU VIG normalization/TopK/gather, TNT inner attention/normalization/softmax, and decoders. Selection uses capabilities and memory, with explicit CPU retained. CMSeg512 uses bounded CPU global-correlation workers between single-thread CNN stages; admission can reduce the workers without changing the all-pairs domain. Generalization uses native-order CPU convolution workers or ordered WebGPU convolutions with shared assets, retaining CPU Winograd, and releases backbone resources before the CNN head; its hybrid route streams complete GPU dot rows for the largest global correlation while preserving CPU Gaussian/softmax/TopK and both smaller correlations; addnoise retains its CPU ONNX encoder/decoder and separate normalization, with an optional resident-input GPU dot stage for the largest correlation; CPU remains available and complete native decision differences are measured. Segmented Echo uses bounded single-thread row workers with global extrema and ordered storage; segmented median reuses bounded feature workers and preserves window headroom; segmented separation and adjustments overlap bounded single-thread row jobs with ordered storage; residual equalization, CLAHE and Otsu remain global; segmented gradient, contrast, illuminant and color-space conversions admit useful parallel row jobs; large magnifier regions publish bounded pixel surfaces.'};},
+  capabilities(){return {version:VERSION,precision:{workingDepths:[8,16],native16Operations:NATIVE16_OPERATIONS.map(native16Capability),unportedInput:'declared-sdr-rgb8-presentation'},usefulWork:{nlm:nlmOwnerState(separationRuntimeState(),cpuKernel)},externalPreviewCaches:externalCaches.snapshot(),sourceRegions:sourceRegions.capabilities(),ocr:ocr?.snapshot()??{configured:false},browserMemory:browserMemoryObservation(),operations:[aiDetectorCapability({configured:aiDetectorsConfigured,gpuQualifiedMethods:aiDetectorsGpuQualifiedMethods,gpuQualifiedBrowserFamilies:aiDetectorsGpuQualifiedBrowserFamilies,qualificationEvidence:aiDetectorsQualificationEvidence}),{id:'various.ocr',status:ocr?'available':'model-required',backends:['cpu','webgpu','auto'],algorithms:['ppocr-medium','tesseract'],regions:['full-frame'],sourceConstraint:'Native source coordinates; OCR preprocessing and model identities are recorded.'},denseCapability(),...['analysis.complete','analysis.clones'].map(id=>({id,status:'available',backends:['cpu','auto'],resources:automatic?.configured()??{forgeryscope:false,ocr:!!m3?.automaticLanguage(),d2prl:!!d2prl?.configured()},missingAssets:'per-group MODEL_UNAVAILABLE',sourceConstraint:'PM, D2 and SIFT Panels+Text consume original segmented surfaces; OCR and SIFT use bounded rows/windows, and Forgeryscope crops require admission; no resizing.'})),{id:'ela.classic',status:'available',backends:['cpu','webgpu'],regions:['full-frame'],kernelParity:'bit-exact on 40 native fixture outputs',codecParity:codec.parity??'unverified'},...pixelCapabilities(),...extensionCapabilities(extensions?.configured()??false),...(m3?.capabilities()??Object.keys(M3_OPERATIONS).map(id=>({id,status:id==='tampering.copyMove.sparse'?'available':'model-required',backends:['cpu','webgpu']}))),{id:'ai.clones.d2prl',status:d2prl?.configured()?'experimental-qualified-corpus':'model-required',backends:['cpu','webgpu'],regions:['full-frame','independent'],modelRequired:true,side:448,inputSides:[448,896,1344,1792],experimentalInputSides:[896,1344,1792],iterations:40,seed:22},{id:'ai.clones.segmentation',status:segmentation?.configured()?'experimental-qualified-corpus':'model-required',backends:segmentation?.backends()??['cpu'],regions:['full-frame','independent'],modelRequired:true,variants:[...SEGMENTATION_WINDOW_VARIANTS],unavailableVariants:{},configuredVariant:segmentation?.configured()??null,...segmentationCapabilityDeclaration({configuredVariant:segmentation?.configured()??null,backends:segmentation?.backends()??['cpu'],selected:segmentation?.windowCapabilities?.()}),compare:false}],sourceAccess:{blob:true,windows:true,numericSamplingExternalWorkspace:true,imageImportFormats:IMAGE_IMPORT_FORMATS,headerInspection:true,exiftoolInspection:true,derivedOriginal:true,sourceLayouts:['auto','segmented'],segmentedFormats:['image/jpeg','image/png','image/tiff','image/avif','image/webp','image/heic','image/heif','image/jp2','image/jxl','image/gif','image/bmp','image/vnd.adobe.photoshop'],segmentedOperations:['ai.generation.detect','various.ocr','analysis.complete','analysis.clones','metadata.thumbnail','ela.energy','jpeg.zero','jpeg.multiple','ela.biomes','jpeg.ghosts','ela.classic','metadata.c2pa','metadata.exiftool','jpeg.recompression','jpeg.quality','various.stereogram','noise.noisesniffer','comparison.image','tampering.resampling','tampering.resampling.fourier','noise.prnu','detail.frequency','noise.blocking','detail.wavelets','colors.pca',DENSE_OPERATION,...Object.keys(M3_OPERATIONS),...Object.keys(EXTENSION_OPERATIONS),'tampering.copyMove.brisk','tampering.copyMove.orb','tampering.copyMove.akaze','inspection.histogram','inspection.magnifier','inspection.sherloq7c','inspection.adjust','noise.separation','various.median','tampering.contrast','various.illuminant','detail.echo','detail.gradient','colors.space','colors.stats','noise.planes','noise.minmax','pixels.defects','metadata.structure','file.hex','file.digest','ai.clones.d2prl','ai.clones.segmentation'],segmentedOperationConstraints:{'inspection.magnifier':{workingSet:'bounded-row-windows',resultLayout:'contiguous-or-surface'}},resultSurfaces:true,scientificWindows:true,rasterExports:['png','webp','avif','heic','tiff'],scientificExports:['npz-zero','npz-energy','npz-neural','npz-extensions'],rasterExportPages:true,nativeRgb16Export:{format:'png',bitDepth:16,sourceFormat:'rgb16',resize:false,pages:true},numericWindows:true,scientificExportPages:true,scientificExportFormats:['npz'],maskWindows:true,flagWindows:true,tablePages:true,tableCsvPages:true,noisesnifferNpzPages:true},formats:['image/jpeg (8-bit gray/YCbCr direct; CMYK/YCCK via color-managed RGB8 import; original encoded bytes retained)','image/png (1/2/4-bit gray/palette,8-bit palette,8/16-bit gray/RGB/alpha,Adam7,EXIF orientation; native alpha policy)','image/tiff (bilevel/CCITT,8-bit palette,8/16-bit gray/RGB/alpha,planar and tiled; classic/BigTIFF bounded subset)','AVIF, WebP, HEIC/HEIF, JPEG 2000, JPEG XL, GIF, BMP, PSD, ICO, PNM, TGA and supported camera RAW (first image, SDR RGB8 analysis)', 'explicit rgb8 with provenance'],unavailable:['ela.ghosts','onnx'],energyProfile:DEFAULT_ENERGY_PROFILE,memory:{...budget.snapshot(),knownHeapCapacityBytes:knownHeapBytes(),...(previewSession?{echoHeapCapacityBytes:echoHeapBytes()}:{})},resources:budget.resourceSnapshot?.()??null,extensions:extensions?.snapshot()??null,execution:execution.snapshot(),workerThreads:pool.selected??1,calculationProfile:profile.id,resourceProfile:profile,concurrencyReason:'One codec thread; ELA classic and energy, JPEG quality, Ghost, ZERO, Noisesniffer, median-feature, ORB grouping and Fourier presentation pools start requested work immediately under one shared budget, with single-thread workers and adaptation from completed useful tasks. No runtime calibration or synthetic probes. Frequency mask smoothing can use the offline-qualified WebGPU path; DFT and reconstruction remain on CPU. Single-thread MGCF CPU models admit independent zone jobs under the shared budget; TNT and VIG execute their qualified native-order backbones with useful fixed64MiB single-thread workers and release them before their512MiB neural decoders; MPDN can select its measured WebGPU/CPU hybrid with a pinned GPU mirror; VIG can select ordered WebGPU convolutions and graph dot products and TNT ordered WebGPU linear layers plus outer attention matrices, using shared CPU/GPU assets with CPU VIG normalization/TopK/gather, TNT inner attention/normalization/softmax, and decoders. Selection uses capabilities and memory, with explicit CPU retained. CMSeg512 uses bounded CPU global-correlation workers between single-thread CNN stages; admission can reduce the workers without changing the all-pairs domain. Generalization uses native-order CPU convolution workers or ordered WebGPU convolutions with shared assets, retaining CPU Winograd, and releases backbone resources before the CNN head; its hybrid route streams complete GPU dot rows for the largest global correlation while preserving CPU Gaussian/softmax/TopK and both smaller correlations; addnoise retains its CPU ONNX encoder/decoder and separate normalization, with an optional resident-input GPU dot stage for the largest correlation; CPU remains available and complete native decision differences are measured. Segmented Echo uses bounded single-thread row workers with global extrema and ordered storage; segmented median reuses bounded feature workers and preserves window headroom; segmented separation and adjustments overlap bounded single-thread row jobs with ordered storage; residual equalization, CLAHE and Otsu remain global; segmented gradient, contrast, illuminant and color-space conversions admit useful parallel row jobs; large magnifier regions publish bounded pixel surfaces.'};},
   async loadAiDetectors(config,hooks={}){idle();busy=true;try{checkAbort(hooks.signal);const gpuMethods=aiDetectorGpuMethods(config?.gpuQualifiedMethods??[]),gpuBrowserFamilies=aiDetectorGpuBrowserFamilies(config?.gpuQualifiedBrowserFamilies??[]),qualificationEvidence=aiDetectorQualification(config?.qualificationEvidence).qualificationEvidence,answer=await aiDetectorsAdapter().configure(config);checkAbort(hooks.signal);aiDetectorsConfigured=true;aiDetectorsGpuQualifiedMethods=gpuMethods;aiDetectorsGpuQualifiedBrowserFamilies=gpuBrowserFamilies;aiDetectorsQualificationEvidence=qualificationEvidence;return answer??{configured:true,parametersFetched:false,runtimeInferencePerformed:false};}finally{busy=false;}},
   async unloadAiDetectors(){idle();busy=true;try{await aiDetectors?.dispose();aiDetectors=null;aiDetectorsConfigured=false;aiDetectorsGpuQualifiedMethods=[];aiDetectorsGpuQualifiedBrowserFamilies=[];aiDetectorsQualificationEvidence=null;}finally{busy=false;}},
   async loadAutomaticModels(input,hooks){idle();busy=true;try{sourceRegions.clearContexts(['analysis.complete','analysis.clones']);return await(await automaticAdapter()).load(input,hooks);}finally{busy=false;}},
@@ -1024,6 +1099,7 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
     const copy=budget.reserve(input.bytes.byteLength);let blob;try{blob=new Blob([input.bytes],{type:sourceFile.declaredMimeType??''});}finally{copy();}
     return api.loadBlob({...input,blob},{signal,onProgress});
    }
+   budget.discardIdle();
    if(input.pixels)validatePixels(input.pixels);
    const shape=input.pixels??codec.inspect(input.bytes);const n=shape.width*shape.height;
    const release=budget.reserve(Math.max(RUNTIME_RESERVE,knownHeapBytes())+Math.max(input.bytes.length*3+n*24,codec.workingSetBytes?.(input.bytes.length,shape)??0));busy=true;
@@ -1079,11 +1155,27 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
    const segmented=async(header,animationDetected)=>{const resident=budget.reserve(Math.max(0,knownHeapBytes()-(header?0:jpegCodec.memoryBytes())));try{const load=header?.format==='tiff'?loadSegmentedTiff:header?loadSegmentedPng:loadSegmentedJpeg;return await load(input.blob,{header,animationDetected,budget,signal,colorBackend:input.colorBackend??'auto',onProgress:progress,temporarySessionId:input.temporarySessionId,onTemporarySession});}finally{resident();}};
    try{
     headerResident=budget.reserve(knownHeapBytes());const signature=await source.read(0,Math.min(8,input.blob.size),{signal});let jpeg,png,tiff;try{const b=signature.bytes;tiff=codec===imageCodec&&((b[0]===73&&b[1]===73)||(b[0]===77&&b[1]===77));jpeg=b[0]===255&&b[1]===216;png=codec===imageCodec&&b.length===8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v);}finally{signature.release();}
-    const jpegImport=codec===imageCodec&&jpeg?await inspectJpegBlob(source,{signal,allowCmyk:true}):null;
+    // Only the managed RGB JPEG path may borrow a parked Q8 program.
+    // Preserve the usual header prefetch and release even on invalid input.
+    if(png||tiff||isCameraRaw(sourceFile.name)||jpeg&&budget.limit-budget.total()<2*1024**2+Math.min(16*1024,source.byteLength))budget.discardIdle();
+    let jpegImport=null;
+    if(jpeg){
+     try{if(codec===imageCodec)jpegImport=await inspectJpegBlob(source,{signal,allowCmyk:true,groupJpegHeaders:true,budget});}
+     finally{if(jpegImport?.channels!==3||!jpegImport.icc)budget.discardIdle();}
+    }
     if(codec===imageCodec&&(!jpeg&&!png&&!tiff||isCameraRaw(sourceFile.name)||jpegImport?.channels===4||jpegImport?.icc)){
      record=await loadExtendedImage(input.blob,{name:sourceFile.name,layout:input.layout??'auto',colorBackend:input.colorBackend,budget,signal,onProgress:progress,temporarySessionId:input.temporarySessionId,onTemporarySession,highPrecisionSource:source});headerResident();headerResident=null;
     }else{
-    let header,bytes,animationDetected,managedTiff=false;if(jpeg)header=jpegImport??await inspectJpegBlob(source,{signal});else if(png||tiff){const metadata=budget.reserve(4*1024**2);try{const result=await (png?inspectPngSource:inspectTiffSource)(source,{signal,account:n=>budget.reserve(n)});header=result.header;animationDetected=result.metrics.animationDetected;if(header.depth>8||header.icc||tiff&&managedCmykTiff(header))managedTiff=true;else (png?validatePngHeader:validateTiffHeader)(header);}finally{metadata();}}else{release=budget.reserve(input.blob.size);bytes=new Uint8Array(await input.blob.arrayBuffer());checkAbort(signal);header=codec.inspect(bytes);release();release=null;}
+    let header,bytes,animationDetected,managedTiff=false;if(jpeg)header=jpegImport??await inspectJpegBlob(source,{signal});else if(png||tiff){const metadata=budget.reserve(4*1024**2);try{const result=await (png?inspectPngSource:inspectTiffSource)(source,{signal,account:n=>budget.reserve(n),...(png?{groupPngHeaders:true,budget}:{})});header=result.header;animationDetected=result.metrics.animationDetected;
+     // Mixed CMYK sample widths cannot be opened by either the native
+     // unsigned-16 reader or libtiff through the managed decoder. A 16-bit
+     // maximum must not turn this into a full worker launch and transfer.
+     if(tiff&&codec===imageCodec&&header.photometric===5&&header.samples===4&&
+        Array.isArray(header.bits)&&header.bits.some(n=>n!==header.bits[0]))
+      throw new EngineError('UNSUPPORTED_FORMAT','CMYK TIFF channels with different BitsPerSample are not supported.');
+     if(header.depth>8||header.icc||tiff&&managedCmykTiff(header))managedTiff=true;
+     else (png?validatePngHeader:validateTiffHeader)(header);
+    }finally{metadata();}}else{release=budget.reserve(input.blob.size);bytes=new Uint8Array(await input.blob.arrayBuffer());checkAbort(signal);header=codec.inspect(bytes);release();release=null;}
     headerResident();headerResident=null;
     if(managedTiff){
      if(tiff)genericCoder={format:'TIFF',header};
@@ -1364,6 +1456,7 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
   },
   async deriveSourceRegionInput(input,hooks={}){idle();identity(input?.imageId);return sourceRegions.deriveInput(input,hooks);},
   async run(task,{signal,onProgress}={}) {
+   budget.discardIdle();
    requireValue(task?.workingDepth===undefined||[8,16].includes(task.workingDepth),'Invalid requested working depth.');
    validateAdjustUnits(task);
    requireValue(task?.native16PreviewIntent===undefined||(['inspection.adjust','detail.gradient','noise.separation','detail.echo'].includes(task.operation)||task.operation==='noise.blocking'&&requestsNative16(task)||task.operation==='colors.pca'&&native16CompositeEqualizationPlan(task.operation,task.params)?.kind==='post')&&['auto','cpu','webgpu'].includes(task.native16PreviewIntent)&&(task.operation!=='detail.echo'||['cpu','auto'].includes(task.native16PreviewIntent)),'Invalid native gradient preview intent.');
@@ -1388,6 +1481,7 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
      const progress=e=>onProgress?.({id:task.id,...e});
      const executeEqualization=()=>equalizationSurface(input,plan,{budget,signal,onProgress:progress,contains,temporarySession:original.session,getTemporarySession:original.ensureTemporarySession,backend:cpuKernel==='reference'?'cpu':task.backend??'auto',sherloqRuntime,sherloqSourceTransaction});record=plan.method.id==='sherloq7c'?await runWithResourceRecovery(executeEqualization,{budget,signal,owner:'sherloq7c-equalization',operation:'presentation-equalization',onRecovery:progress,onReclaim:progress,onWait:progress}):await executeEqualization();checkAbort(signal);
      const previous=answer.surface;bundle=resultSurfaces.publishBundle(task.imageId,record);const surface=bundle.surface;published=true;
+     if(sherloqRuntime)sherloq7cAdapter.trackPublication(task.imageId,bundle);
      const outputGeometry=plan.method.id==='sherloq7c'?{width:surface.width,height:surface.height,data:{...answer.data,width:surface.width,height:surface.height,coordinateDomain:'selected-output-resolution'},presentationCoordinateTransform:{sourceWidth:input.descriptor.width,sourceHeight:input.descriptor.height,outputWidth:surface.width,outputHeight:surface.height,toSource:[input.descriptor.width/surface.width,input.descriptor.height/surface.height],toOutput:[surface.width/input.descriptor.width,surface.height/input.descriptor.height]}}:{};const result={...answer,...outputGeometry,...bundle,...(bundle.planeSurfaces?{planeSurfaces:{...answer.planeSurfaces,...bundle.planeSurfaces}}:{}),pixels:undefined,surface,layout:'surface',...(answer.display?.id===previous?.id?{display:surface}:{}),layers:answer.layers?.map(layer=>({...layer,...(!layer.surfaceId||layer.surfaceId===previous?.id?{surfaceId:surface.id}:{})})),provenance:{...answer.provenance,params:{...answer.provenance?.params,...task.params,equalization:plan.state},presentationEqualization:record.metrics.equalization,...(plan.method.id==='sherloq7c'?{kernelParity:'Upstream native proxy parity is separate; Sherloq effective mode, approximation contract and numerical bounds are declared in presentationEqualization.sherloq7c metrics.'}:{})},metrics:{...answer.metrics,...record.metrics,...(plan.method.id==='sherloq7c'&&answer.metrics?.usefulWork?{upstreamUsefulWork:answer.metrics.usefulWork,usefulWork:undefined}:{}),memory:budget.snapshot()}};
      if(previous&&!sherloqSourceTransaction?.hit)await resultSurfaces.release(previous.id);checkAbort(signal);sherloqSourceTransaction?.commit(answer,input.descriptor);onProgress?.({id:task.id,phase:'complete',fraction:1});return result;
     }catch(error){
@@ -1525,6 +1619,12 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
    if(task.operation==='ela.classic'&&usesAlternateRecompression(task.params))return runSegmentedEla(task,selected,{signal,onProgress});
    if(task.operation==='detail.gradient'&&isGradientField(task.params))return runSegmentedResult(task,selected,PIXEL_OPERATIONS[task.operation].validate(task.params),{signal,onProgress});
    if(task.operation==='detail.gradient'&&task.params?.recompression)return runSegmentedResult(task,selected,PIXEL_OPERATIONS[task.operation].validate(task.params),{signal,onProgress});
+   // Keep one arithmetic heap for the whole gesture, including small
+   // radii. Switching at radius 5 would strand the first heap on mobile.
+   if(previewSession&&task.operation==='detail.echo'&&!selected.segmented&&cpuKernel!=='reference'&&
+      selected.pixels?.format==='rgb8'&&selected.provenance?.decoder==='bounded-parameter-preview'&&
+      selected.provenance.derived===true&&selected.provenance.exact===false)
+    return runSegmentedResult(task,selected,PIXEL_OPERATIONS[task.operation].validate(task.params),{signal,onProgress,interactiveEcho:true});
    // Interactive RGB samples already own their pixels. Reuse the bounded
    // derivative cache rather than the contiguous OpenCV scratch envelope.
    if(task.operation==='detail.gradient'&&!selected.segmented&&cpuKernel!=='reference'&&selected.provenance?.decoder==='bounded-parameter-preview')return runSegmentedResult(task,selected,PIXEL_OPERATIONS[task.operation].validate(task.params),{signal,onProgress});
@@ -1660,7 +1760,7 @@ export function createEngine({batchModelReuse=false,memoryBudgetBytes,codec=imag
  const runWithoutEvidence=api.run,acknowledgedScalarCaches=new WeakSet();let usefulRunDepth=0;
  api.run=async(task,hooks)=>{task=defaultPerceptualAdjustTask(efficientLoFtrComparisonTask(task),images.get(task?.imageId));const outer=usefulRunDepth++===0;let owner;try{if(outer&&finalLifetimes?.hasParked())await prepareFinalDepthAdmission(task,hooks?.signal);if(outer)try{owner=nativeUsefulOwner(task,{version:VERSION,profile,budget,cpuKernel,image:image(task.imageId),getReference:asset,m3Resources:m3?.usefulSnapshot?.(),extensionResources:extensions?.usefulSnapshot?.(),automaticResources:automatic?.usefulSnapshot?.(),d2Admission:d2prlUsefulAdmission(budget)});}catch{}let answer=await runWithoutEvidence.call(api,task,hooks);const precisionImage=outer?images.get(task.imageId):null;if(precisionImage?.nativeSurface&&!answer.provenance?.precision){const capability=native16Capability(task.operation),nativeExisting=task.operation==='inspection.sherloq7c';answer={...answer,provenance:{...answer.provenance,precision:{requestedWorkingDepth:task.workingDepth??precisionImage.workingDepth??16,effectiveWorkingDepth:nativeExisting?16:8,nativeSource:native16Descriptor(precisionImage.nativeSurface),capability,conversion:nativeExisting?'none-native16-input':'declared-sdr-rgb8-presentation',...(requestsNative16(task)?{}:{scope:task.sourceRegionDomain?sourceRegionDomainShape(task.sourceRegionDomain):'full-frame'})}}};}if(!outer||!owner)return answer;try{const key=nativeUsefulCacheKey(task,answer),raw=key?budget.cache.get(key)?.value:null,hit=answer.metrics?.cache?.result===true||answer.metrics?.analysisCacheHit===true,attested=nativeUsefulEvidence(owner,answer,{cacheAcknowledged:!!raw&&typeof raw==='object'&&acknowledgedScalarCaches.has(raw)});if(!hit&&raw&&typeof raw==='object')acknowledgedScalarCaches.add(raw);return attested?{...answer,metrics:{...answer.metrics,usefulWork:attested}}:answer;}catch{return answer;}}finally{usefulRunDepth--;}};
  const ordinaryRun=api.run;api.run=(task,hooks)=>{if(!ordinaryOperation(task?.operation)&&!ordinaryRetirementOwners.size&&!ordinaryRunDepth)return ordinaryRun(task,hooks);const outer=ordinaryRunDepth===0;ordinaryRunDepth++;const execute=async()=>{let entered=false;try{if(outer&&ordinaryRetirementOwners.size){idle();checkAbort(hooks?.signal);busy=true;try{await retireOrdinaryOwners();}finally{busy=false;}}entered=true;return await ordinaryRun(task,hooks);}catch(error){if(entered&&ordinaryOperation(task?.operation))retainOrdinaryFailure(error);throw error;}finally{ordinaryRunDepth--;}};return execute();};
- if(waveletRetirementDiagnostics){retirementDiagnostics=createWaveletRetirementDiagnostics(budget);api.waveletRetirementDiagnostics=Object.freeze({begin:retirementDiagnostics.begin,snapshot:retirementDiagnostics.snapshot,end:retirementDiagnostics.end});}return api;
+ if(waveletRetirementDiagnostics){retirementDiagnostics=createWaveletRetirementDiagnostics(budget,{preview:previewSession});api.waveletRetirementDiagnostics=Object.freeze({begin:retirementDiagnostics.begin,snapshot:retirementDiagnostics.snapshot,end:retirementDiagnostics.end});}return api;
 }
 
 export {createTruforAnalyzer} from './trufor-analyzer.js';

@@ -24,6 +24,17 @@ export function projectCodeViewInto(samples, output, {model, floating, inputUnit
   }
   // An explicit clipped display of numeric codes. There is no declared
   // transfer, assumed ICC profile, gamut conversion or HDR tone mapping.
+  if (model === 'RGB' && stride === 3 && samples instanceof Float32Array) {
+    // All three components contribute, with no alpha to skip. Integer
+    // truncation after adding 1/2 is exact here: the product of a binary32
+    // and 255 needs at most 32 significant bits in the [0,255] interval.
+    for (let i = 0; i < samples.length; ++i) {
+      const value = samples[i];
+      if (!Number.isFinite(value)) throw new EngineError('COLOR_DOMAIN_UNSUPPORTED', 'Stored non-finite colour has no admitted numeric projection.');
+      output[i] = (255 * Math.max(0, Math.min(1, value)) + 0.5) | 0;
+    }
+    return output;
+  }
   if (model === 'GRAY') for (let i = 0, o = 0; i < samples.length; i += stride) {
     const value = Math.round(255 * nominal(samples[i], 1)); output[o++] = value; output[o++] = value; output[o++] = value;
   }

@@ -1,5 +1,5 @@
 import {isDetectorAlias,detectorTask} from './ai-detector-tools.js?v=0.33.2';
-import {equalizationState} from './equalization-menu.js?v=0.33.2';
+import {equalizationState,sherloqModes,defaultSherloqMode,defaultSherloqSize} from './equalization-menu.js?v=0.33.2';
 const invalid = (parameter,value) => Object.assign(new Error('Invalid SHERLOQ batch '+parameter+': '+String(value)),{code:'INVALID_INPUT',details:{parameter,value}});
 
 export const isBatchSherloq = recipe => recipe?.operation==='inspection.sherloq7c';
@@ -7,8 +7,8 @@ export const isBatchSherloq = recipe => recipe?.operation==='inspection.sherloq7
 // Batch preferences predate the Fast/Precision and output-size controls. Keep
 // their revelation settings, while migrating the hidden legacy precision.
 export function normalizeBatchSherloqParams(params={}){
- const computationMode=params.computationMode??'fast',maxSide=params.maxSide==null||Number.isNaN(params.maxSide)?512:params.maxSide;
- if(!['fast','precision'].includes(computationMode))throw invalid('computationMode',computationMode);
+ const computationMode=params.computationMode??defaultSherloqMode,maxSide=params.maxSide==null||Number.isNaN(params.maxSide)?defaultSherloqSize(computationMode):params.maxSide;
+ if(!sherloqModes.includes(computationMode))throw invalid('computationMode',computationMode);
  if(![256,512,1024,2048,'native'].includes(maxSide))throw invalid('maxSide',maxSide);
  return {...params,computationMode,maxSide,revelation:params.revelation??100,micro:params.micro??100,precision:'1e-2'};
 }

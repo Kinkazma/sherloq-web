@@ -1,3 +1,4 @@
+import {linkResultStores} from './result-residency.js';
 import {EngineError,requireValue,checkAbort} from './errors.js';
 import {allocateOwnedTypedArray} from './allocation.js';
 import {createReadCooperation} from './read-cooperation.js';
@@ -64,7 +65,7 @@ export function createRgb16Surface(store,{width:sw,height:sh,orientation=1,budge
   })());},
   dispose(){if(disposing)return disposing;disposed=true;const task=(async()=>{await Promise.allSettled([...pending]);if(ownsStore)await store.dispose();})();disposing=task;void task.catch(()=>{if(disposing===task)disposing=null;});return task;}
  };
- return surface;
+ return linkResultStores(surface,store);
 }
 
 /** Decode bands/rectangles are stored losslessly without a full-frame copy.

@@ -2,7 +2,7 @@
 // Every operation still passes the same metadata/resource ownership guards.
 // It owns one immutable 7C source; public outputs retain their own source/state.
 const fail=(code,message)=>Object.assign(new Error(message),{code});
-import {equalizationOperations} from './equalization-settings.js';
+import {equalizationOperations,defaultSherloqSize} from './equalization-settings.js';
 const eligibleOperations=new Set(Object.keys(equalizationOperations));
 const maxKeyCharacters=65536,maxMetadataBytes=1024*1024;
 function copyPlain(value,{skipPixels=false,maxBytes=maxMetadataBytes}={}){
@@ -97,7 +97,7 @@ export function createSherloqPresentationCache({budget}={}){
    const key=scientificKey(task,plan,image),hit=key!==null&&current?.key===key&&current.image===image&&current.core===core&&current.originalSurface===originalSurface&&current.nativeSurface===nativeSurface;
    if(!hit&&current){current.clearCoreRequested=true;await retire(current,{clearCore:true});}
    const entry=hit?current:{key,image,imageId:task.imageId,core,originalSurface,nativeSurface,input:null,answer:null,descriptor:null,metadataLease:null,metadataBytes:0,coreCleared:false};
-   const programIdentity=Object.freeze({sourceKey:key,maxSide:plan.state.sherloq7c.maxSide??512,precision:plan.state.sherloq7c.precision,computationMode:plan.state.sherloq7c.computationMode??'precision'});const token={entry,hit,committed:hit,finished:false,importing:null,finishing:null};active=token;
+   const programIdentity=Object.freeze({sourceKey:key,maxSide:plan.state.sherloq7c.maxSide??defaultSherloqSize(plan.state.sherloq7c.computationMode),precision:plan.state.sherloq7c.precision,computationMode:plan.state.sherloq7c.computationMode??'mini'});const token={entry,hit,committed:hit,finished:false,importing:null,finishing:null};active=token;
    return{
     hit,programIdentity,
     answer(){if(!hit||!entry.answer)throw fail('CACHE_MISS','No retained upstream presentation.');const answer=structuredClone(entry.answer),prepared=answer.metrics;answer.id=task.id;answer.metrics={upstreamPresentationReused:true,currentUpstreamMs:0,upstreamPreparedMetrics:prepared};return answer;},

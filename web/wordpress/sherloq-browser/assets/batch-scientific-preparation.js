@@ -53,15 +53,18 @@ export function createScientificPreparation({computeProfile='maximum',onProgress
  async function pages(model,signal,{batchLibraries,nextFrame}){
   const studies=model.studies.filter(s=>s.kind==='pdf');if(!studies.length)return;
   const {pdfjs}=await batchLibraries();
-  for(const study of studies){
+  for(const [documentIndex,study]of studies.entries()){
    signal?.throwIfAborted();const parser=pdfjs.getDocument({data:new Uint8Array(await study.blob.arrayBuffer()),isEvalSupported:false,useWasm:false,useSystemFonts:true,disableFontFace:true});
    try{
     const pdf=await parser.promise;study.pageText??=[];
     for(let number=1;number<=pdf.numPages;number++){
-     signal?.throwIfAborted();const page=await pdf.getPage(number);let record=study.pageText.find(p=>p.page===number),polygons=record?.polygons??pdfTextPolygons(await page.getTextContent());
+     signal?.throwIfAborted();
+     const entry={phase:'preparation-page',study,index:documentIndex,total:studies.length,page:number,pages:pdf.numPages};
+     onProgress(entry);
+     const page=await pdf.getPage(number);let record=study.pageText.find(p=>p.page===number),polygons=record?.polygons??pdfTextPolygons(await page.getTextContent());
      if(!polygons.length){
       const viewport=page.getViewport({scale:2}),canvas=new OffscreenCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height));
-      try{await page.render({canvasContext:canvas.getContext('2d'),viewport,background:'white'}).promise;const blob=await canvas.convertToBlob({type:'image/png'}),detected=await(await getClient()).prepare(blob,{textOnly:true,signal,onProgress:e=>onProgress({phase:'preparation-page',study,page:number,detail:e})});
+      try{await page.render({canvasContext:canvas.getContext('2d'),viewport,background:'white'}).promise;const blob=await canvas.convertToBlob({type:'image/png'}),detected=await(await getClient()).prepare(blob,{textOnly:true,signal,onProgress:e=>onProgress({...entry,detail:e})});
        if(detected.text.status!=='complete')throw Error('La détection du texte de la page '+number+' reste incomplète.');
        polygons=detected.text.polygons.map(poly=>poly.map(([x,y])=>viewport.convertToPdfPoint(x,y)));record={page:number,polygons,source:'PP-OCRv6-page-detector',coordinates:'pdf-points',model:detected.text.metadata.model};
       }finally{canvas.width=canvas.height=1;}

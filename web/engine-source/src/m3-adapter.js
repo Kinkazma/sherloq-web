@@ -24,7 +24,7 @@ export function createM3Adapter({budget,profile,version,publishResult,sparseWind
  const prefix='m3-models-'+(++adapterId)+'/';let resources={models:{}},retained=0;const engines=new Map();
  // Keep verified graphs under the adapter's existing reclaimable cache.
  // Fragment owners and their private tensors still expire with the image.
- if(profile.batchModelReuse)profile={...profile,batchGraphPrefix:prefix+'research/'};
+ if(profile?.batchModelReuse)profile={...profile,batchGraphPrefix:prefix+'research/'};
  // A failed ACK still owns its native surface/raw lease. Keep it reachable
  // until a later clearImages/dispose/reuse attempt acknowledges the same owner.
  const retainRetirement=(record,retire)=>{

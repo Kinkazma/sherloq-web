@@ -2,6 +2,7 @@
 from base64 import b64decode, b64encode
 from contextlib import contextmanager
 from contextvars import ContextVar
+from re import fullmatch
 
 from lab.codec import need
 from port.album import EXTENSIONS as IMAGES, MAX_BYTES
@@ -11,16 +12,37 @@ ROUTES = {"file-open": IMAGES, "file-batch": BATCH}
 ACTIVE = ContextVar("campaign_files", default=None)
 
 
+def _rectangles(rows, ext, targets):
+    """One explicit, half-open pixel rectangle per unique imported image."""
+    need(type(rows) is list and 0 < len(rows) <= 2000-len(targets) and
+         (ext == "pdf" or len(rows) == 1), "Invalid private rectangle list")
+    result = []
+    for row in rows:
+        need(type(row) is list and len(row) == 8, "Invalid private rectangle")
+        page, pixels, width, height, x0, y0, x1, y1 = row
+        need(all(type(v) is int and 0 <= v < 2**53
+                 for v in (page, width, height, x0, y0, x1, y1)) and
+             (page > 0 if ext == "pdf" else page == 0) and
+             x0 < x1 <= width and y0 < y1 <= height and
+             (x0, y0, x1, y1) != (0, 0, width, height), "Invalid private rectangle bounds")
+        need(type(pixels) is str and fullmatch("[a-f0-9]{64}", pixels) and pixels not in targets,
+             "Invalid or duplicate private pixel identity")
+        targets.add(pixels)
+        result.append(row.copy())
+    return result
+
+
 class Documents:
     def __init__(self, suite, rows):
         need(suite in ROUTES and type(rows) is list and 1 <= len(rows) <= 512,
              "Invalid original file selection")
         self.items, self.files = {}, {}
-        seen = set()
+        seen, targets = set(), set()
         total = 0
         for index, row in enumerate(rows, 1):
-            need(type(row) is list and len(row) == 3, "Invalid original file descriptor")
-            token, size, ext = row
+            need(type(row) is list and (len(row) == 3 or suite == "file-batch" and len(row) == 4),
+                 "Invalid original file descriptor")
+            token, size, ext = row[:3]
             need(type(ext) is str and ext in ROUTES[suite], "Unsupported original file route")
             need(type(token) is str and len(token) == 44, "Invalid original file digest")
             digest = b64decode(token, validate=True)
@@ -32,6 +54,8 @@ class Documents:
             key = f"document-{index:03d}"
             self.items[key] = dict(sha256=digest.hex(), size=size)
             self.files[key] = dict(self.items[key], ext=ext)
+            if len(row) == 4:
+                self.files[key]["zones"] = _rectangles(row[3], ext, targets)
         self.scenarios = (["private-batch"] if suite == "file-batch" else
                           ["private-" + key for key in self.items])
 

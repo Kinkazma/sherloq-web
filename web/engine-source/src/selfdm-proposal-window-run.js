@@ -1,3 +1,4 @@
+import {resolveNativeGpuBackend} from './gpu-native-boundary.js';
 import {requireValue,checkAbort,EngineError} from './errors.js';
 import {allocateOwnedTypedArray,registerArrayViews} from './allocation.js';
 import {retireCompositeOwners} from './composite-owner-release.js';
@@ -80,10 +81,11 @@ export function createSelfDMProposalWindowRun({original,window,models,backend='a
    if(plan.candidateDomain.countIncluded!==plan.contextDomain.countIncluded)throw new EngineError('NATIVE_PROPOSAL_DEEPMASK_CANDIDATE_SUPPORT_REQUIRED','Context-only DeepMask mask support must be qualified before this candidate restriction can enter the native Top500.',{details:{beforeRgbAndAnyEncoder:true}});
    for(const c of plan.contexts)for(let y=c.bounds[1];y<c.bounds[3];y++)if(!plan.candidateDomain.originalRowIntervals(y).some(([x0,x1])=>x0<=c.bounds[0]&&x1>=c.bounds[2]))throw new EngineError('NATIVE_PROPOSAL_DEEPMASK_CANDIDATE_SUPPORT_REQUIRED','Context-only DeepMask mask support must be qualified before this candidate restriction can enter the native Top500.',{details:{contextId:c.id,beforeRgbAndAnyEncoder:true}});
    view=await createSourceRegionView(original.surface,plan.contextDomain,{budget,signal:sourceLifetime.signal,maxReadPixels:Math.max(262144,width)});checkAbort(joined);
-   pool=nativePoolFactory({models,budget,profile,backend,workerFactory,runtimes});cv=cvFactory({budget,profile,lifetimeSignal:joined,resourceOperation:operation,cv:cvAsset,workerFactory});
+   const admittedBackend=await resolveNativeGpuBackend(backend,joined);
+   pool=nativePoolFactory({models,budget,profile,backend:admittedBackend,workerFactory,runtimes});cv=cvFactory({budget,profile,lifetimeSignal:joined,resourceOperation:operation,cv:cvAsset,workerFactory});
    // Constructor envelope only; every actual stage still receives the original
    // requested backend through the common native pool, including auto fallback.
-   const constructorBackend=backend==='auto'?(globalThis.navigator?.gpu?'webgpu':'cpu'):backend;
+   const constructorBackend=admittedBackend==='auto'?'webgpu':admittedBackend;
    const map=own(initialMapFactory({original,window,model:models.selfdm,modelUrl:models.selfdm.url,backend:constructorBackend,cloneWindowMode},{budget,profile,signal:joined,prepareContexts:async()=>({...plan,release(){}}),nativeStagesFactory:()=>pool.createInitialStages({onRun:graph})}));
    const initial=await map.execute();checkAbort(joined);requireValue(initial.status==='complete'&&initial.contexts.length===plan.contexts.length,'Complete native initial Map contexts required');
    const initialChart=array(Float32Array,area,'proposal-window-initial-chart');

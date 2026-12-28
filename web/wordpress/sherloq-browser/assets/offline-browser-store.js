@@ -1,5 +1,5 @@
 import {sha256,validateManifest,remoteBase,requiredDependencyChunks} from './dependency-core.js?v=0.33.2';
-import {createChunkLoader,libraryFile,libraryValue} from './dependency-store.js?v=0.33.2';
+import {createChunkLoader,libraryChunkWriter,libraryFile,libraryValue} from './dependency-store.js?v=0.33.2';
 import {indexResourceTar,archiveChunkReader,importLibraryFile} from './dependency-tar.js?v=0.33.2';
 import {validateFeatureCatalog,requiredFeatureChunks,normalizeFeatureState,selectActiveFiles} from './feature-catalog.js?v=0.33.2';
 import {validateOfflineShell} from './offline-kit-core.js?v=0.33.2';
@@ -51,7 +51,7 @@ export async function prepareOfflineBrowser(plan,{archive,storage=caches,fetcher
  const policyMember=index?.files.get('feature-policy.json'),catalogMember=index?.files.get('feature-catalog.json');if(policyMember||catalogMember){if(!plan.shell.catalog||!catalogMember||catalogMember.size>8_000_000||!policyMember||policyMember.size>65536)throw Error('Selective archive catalogue/policy metadata missing or incompatible');const catalogBytes=new Uint8Array(await index.blob.slice(catalogMember.offset,catalogMember.offset+catalogMember.size).arrayBuffer());if(await sha256(catalogBytes)!==plan.shell.catalog)throw Error('Selective archive catalogue integrity failure');plan={...plan,catalog:validateFeatureCatalog(JSON.parse(new TextDecoder().decode(catalogBytes)),plan.manifest),catalogBytes,featurePolicy:plan.policyEstablished?normalizeFeatureState(plan.featurePolicy):normalizeFeatureState(JSON.parse(await index.blob.slice(policyMember.offset,policyMember.offset+policyMember.size).text()))};}
  const cache=await saveOfflineShell(plan,{storage,fetcher,signal,progress,archiveIndex:index}),chunks=await storage.open(OFFLINE_CHUNKS);
  const network=plan.local?async()=>{throw Error('Offline resource missing. Select your archive.');}:fetcher;
- const load=createChunkLoader(plan.manifest,{base:plan.local?null:remoteBase(plan.manifest.remoteBase,{allowLocal:['127.0.0.1','localhost'].includes(plan.sourceBase.hostname)}),scope:plan.sourceBase,cacheStorage:storage,fetcher:network,archive:index&&archiveChunkReader(index,plan.manifest),...(folder?{folder}:{})});
+ const load=createChunkLoader(plan.manifest,{base:plan.local?null:remoteBase(plan.manifest.remoteBase,{allowLocal:['127.0.0.1','localhost'].includes(plan.sourceBase.hostname)}),scope:plan.sourceBase,cacheStorage:storage,cacheWrites:false,bulk:true,fetcher:network,archive:index&&archiveChunkReader(index,plan.manifest),...(folder?{folder}:{})});
  let completed=0,bytes=0;const required=plan.catalog?[...requiredFeatureChunks(plan.catalog,plan.manifest,plan.featurePolicy||{})]:requiredDependencyChunks(plan.manifest),total=required.length;
  for(const [hash,size]of required){
   signal?.throwIfAborted();let reusedCache=false;
@@ -64,12 +64,14 @@ export async function prepareOfflineBrowser(plan,{archive,storage=caches,fetcher
  // A public-only archive is complete without restricted models. When the user
  // explicitly supplies those ordinary files, preserve them for offline use as
  // well; an invalid supplied model never becomes a successful import.
- const importedLocalOnlyFiles=[],optional=Object.entries(plan.manifest.files).filter(([path,file])=>file.localOnly===true&&(!plan.catalog||selectActiveFiles(plan.catalog,plan.featurePolicy||{}).has(path))),directory=folder?await folder():await libraryValue('folder').catch(()=>null);
+ const selected=plan.catalog?selectActiveFiles(plan.catalog,plan.featurePolicy||{}):null;
+ const importedLocalOnlyFiles=[],optional=Object.entries(plan.manifest.files).filter(([path,file])=>file.localOnly===true&&(!selected||selected.has(path))),directory=folder?await folder():await libraryValue('folder').catch(()=>null);
+ const save=libraryChunkWriter(chunks,plan.sourceBase,plan.manifest,signal);
  for(const [path,file]of optional){
   signal?.throwIfAborted();const member=index?.files.get(path);let blob=member&&index.blob.slice(member.offset,member.offset+member.size);
   if(!blob&&directory)try{blob=await(await libraryFile(directory,path)).getFile();}catch(error){if(error.name!=='NotFoundError')throw error;}
   if(!blob)continue;
-  await importLibraryFile(blob,file,plan.manifest,(hash,data)=>chunks.put(offlineChunkURL(plan.sourceBase,hash),new Response(data)),signal);
+  await importLibraryFile(blob,file,plan.manifest,save,signal);
   importedLocalOnlyFiles.push(path);progress({phase:'local-models',completed:importedLocalOnlyFiles.length,total:optional.length});
  }
  signal?.throwIfAborted();if((await offlineMissing(plan,{storage})).length)throw Error('Offline resources were removed during installation');
@@ -83,7 +85,10 @@ export async function readOfflineInstallation(appBase,identity,{storage=caches}=
  const shell=validateOfflineShell(JSON.parse(new TextDecoder().decode(shellBytes)));
  const manifestBytes=new Uint8Array(await(await read('__manifest.json')).arrayBuffer());if(await sha256(manifestBytes)!==shell.manifest)throw Error('Offline manifest identity differs');
  const manifest=validateManifest(JSON.parse(new TextDecoder().decode(manifestBytes))),receiptResponse=await cache.match(new URL('__installation.json',appBase)),receipt=receiptResponse&&await receiptResponse.json();
- const catalogResponse=await cache.match(new URL('__features.json',appBase)),catalog=catalogResponse?validateFeatureCatalog(await catalogResponse.clone().json(),manifest):null,policyResponse=await cache.match(new URL('__feature-policy.json',appBase)),featurePolicy=policyResponse?await policyResponse.json():null;
- if(shell.catalog&&(!catalogResponse||await sha256(new Uint8Array(await catalogResponse.arrayBuffer()))!==shell.catalog))throw Error('Offline feature catalogue identity differs');
+ const catalogResponse=await cache.match(new URL('__features.json',appBase));
+ const catalogBytes=catalogResponse&&new Uint8Array(await catalogResponse.arrayBuffer());
+ if(shell.catalog&&(!catalogBytes||await sha256(catalogBytes)!==shell.catalog))throw Error('Offline feature catalogue identity differs');
+ const catalog=catalogBytes?validateFeatureCatalog(JSON.parse(new TextDecoder().decode(catalogBytes)),manifest):null;
+ const policyResponse=await cache.match(new URL('__feature-policy.json',appBase)),featurePolicy=policyResponse?await policyResponse.json():null;
  return {cache,shell,manifest,receipt,catalog,featurePolicy};
 }

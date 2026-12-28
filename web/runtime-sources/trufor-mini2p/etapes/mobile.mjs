@@ -48,11 +48,17 @@ export async function analyzeMobile(model,image,live,{budget,signal,onProgress,r
   try{
     const {queue,proof}=out;
     const {width,height}=image.surface.descriptor;
+    const count=Math.ceil(width/4)*Math.ceil(height/4);
+    if(proof.channel333Values!==count||proof.fields?.channel333?.count!==count||
+       out.activation?.width!==Math.ceil(width/4)||out.activation.height!==Math.ceil(height/4)||
+       out.activation.channels!==1||typeof out.activation.readInto!=='function')
+      throw Error('Incomplete streamed Mini2-P channel 333');
     if(!Number.isFinite(out.score)||proof.checkedPixels!==width*height||
        proof.blocks!==32||proof.sessions!==names.length||model.verifiedSha256!==sourceSha256||
        model.planSha256!==planSha256||!queue.submitted||queue.submitted!==queue.confirmed)
       throw Error('Incomplete streamed Mini2-P inference');
-    const loader={planSha256,graphSha256:sourceSha256,storage:proof.weightStorage,
+    const loader={channel333Values:proof.channel333Values,channel333Sha256:proof.fields.channel333.sha256,
+      planSha256,graphSha256:sourceSha256,storage:proof.weightStorage,
       blocks:proof.blocks,pairs:proof.pairs,checkedPixels:proof.checkedPixels,
       fragments:proof.sessions,peakSessions:proof.peakSessions,sessionRuns:queue.onnxCalls,
       submitted:queue.submitted,confirmed:queue.confirmed,recoveries:proof.recoveries??0,
@@ -65,7 +71,7 @@ export async function analyzeMobile(model,image,live,{budget,signal,onProgress,r
       tensorBridgeMs:0,graphAndReturnMs:performance.now()-begin,
       totalMs:performance.now()-start,outputResidualBitwiseEqual:true};
     const data={width,height,score:out.score,segmented:true,
-      map:out.map,confidence:out.confidence,noiseprint_pp:live.store,
+      map:out.map,confidence:out.confidence,noiseprint_pp:live.store,neuron333_activation:out.activation,
       metadata:{method:'trufor',rgbDivisor:256,imgsize:[height,width],coordinateSpace:'source-pixels',
         attention:'pooled-query-all-keys',threshold:null,executor:'mini2p-stream-fp32'}};
     return {data,execution,release:out.release};

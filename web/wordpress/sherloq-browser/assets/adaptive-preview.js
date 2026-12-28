@@ -32,12 +32,19 @@ export function createAdaptivePreview({targetMs=100,fallbackMs=200,maxSide=ADAPT
  if(!Number.isFinite(targetMs)||targetMs<=0||!Number.isFinite(fallbackMs)||fallbackMs<=0)throw TypeError('Invalid preview latency target.');fallbackMs=Math.max(targetMs,fallbackMs);if(calibrations===shared)load();
  const continuityCaps=new Map();
  function importFeedback(feedback){const row=clean(feedback?.calibration);if(feedback?.schema==='adaptive-preview-feedback/1'&&typeof feedback.key==='string'&&feedback.key.length<=192&&row&&!older(row,calibrations.get(feedback.key)))remember(calibrations,feedback.key,row,persist);}
- function plan({key,width,height,sourceIdentity,maxSide:bound=maxSide,maxPixels:pixels=maxPixels,minSide:minimum=minSide,sampling='integer',feedback,continuity,integerHalving=false}={}){
+ function plan({key,width,height,sourceIdentity,maxSide:bound=maxSide,maxPixels:pixels=maxPixels,minSide:minimum=minSide,sampling='integer',feedback,continuity,initialPixelMs,integerHalving=false}={}){
   if(typeof integerHalving!=='boolean')throw TypeError('Invalid integer preview reduction permission.');
   const halfStep=integerHalving&&sampling==='integer';if(halfStep&&typeof key==='string')key+='/half-step';
   importFeedback(feedback);
   if(typeof key!=='string'||!key||key.length>192||![width,height].every(v=>Number.isSafeInteger(v)&&v>0)||!['integer','power-of-two','proportional'].includes(sampling)||!Number.isFinite(bound)||bound<1||!Number.isFinite(pixels)||pixels<1||sourceIdentity!==undefined&&(typeof sourceIdentity!=='string'||sourceIdentity.length>4096))throw TypeError('Invalid adaptive preview bounds.');
-  const maximum=Math.max(1,Math.min(Math.max(width,height),Math.floor(bound),Math.floor(Math.sqrt(pixels*Math.max(width,height)/Math.min(width,height))))),lower=Math.min(maximum,Math.max(1,Math.floor(minimum))),prior=clean(calibrations.get(key)),initial=clamp(initialSide,lower,maximum),policy=stateFor(prior,{width,height,sampling,sourceIdentity,side:initial});let chosen=dimensions(width,height,clamp(policy.side,lower,maximum),sampling,pixels);
+  // A measured source solve can seed the first provisional grid. Never
+  // constrain the maximum or replace an existing same-source calibration.
+  let startSide=initialSide;
+  if(Number.isFinite(initialPixelMs)&&initialPixelMs>0){
+   const stride=Math.round(Math.sqrt(width*height*initialPixelMs/targetMs));
+   if(stride>1)startSide=Math.min(startSide,Math.ceil(Math.max(width,height)/stride));
+  }
+  const maximum=Math.max(1,Math.min(Math.max(width,height),Math.floor(bound),Math.floor(Math.sqrt(pixels*Math.max(width,height)/Math.min(width,height))))),lower=Math.min(maximum,Math.max(1,Math.floor(minimum))),prior=clean(calibrations.get(key)),initial=clamp(startSide,lower,maximum),policy=stateFor(prior,{width,height,sampling,sourceIdentity,side:initial});let chosen=dimensions(width,height,clamp(policy.side,lower,maximum),sampling,pixels);
   // A statistical prediction can increase quality after two fast completed
   // frames. Smaller grids require distinct completed-frame latency evidence.
   if(prior?.samples>0&&policy.recovery===2){const finer=predictedGrid(width,height,maximum,lower,sampling,pixels,prior,fallbackMs*.96);if(finer.step<chosen.step){chosen=finer;policy.recovery=policy.overloads=policy.gentleOverloads=0;}}

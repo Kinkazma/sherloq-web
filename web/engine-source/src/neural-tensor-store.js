@@ -1,3 +1,4 @@
+import {linkResultStores} from './result-residency.js';
 import {createSegmentedBytes} from './segmented-bytes.js';
 import {EngineError,requireValue,checkAbort,controlCheckpoint} from './errors.js';
 
@@ -29,7 +30,7 @@ export async function createNeuralTensor(channels,height,width,{budget,signal,co
  async function storageBoundary(signal){bounded.lastTask=performance.now();if(bounded.milliseconds>=8)await cooperate(signal);}
  function range(offset,count){if(disposed)throw new EngineError('DISPOSED','Neural tensor disposed.');requireValue(Number.isSafeInteger(offset)&&Number.isSafeInteger(count)&&offset>=0&&count>0&&offset<=spatial-count,'Invalid tensor spatial range.');}
  const bytes=data=>new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
- return {
+ return linkResultStores({
   channels,height,width,length,byteLength:length*4,get storage(){return store.storage;},dims:[1,channels,height,width],
   async readTokens(offset,count,{signal}={}){
    range(offset,count);checkAbort(signal);const release=budget.reserve(channels*count*4);
@@ -58,7 +59,7 @@ export async function createNeuralTensor(channels,height,width,{budget,signal,co
    try{Promise.resolve(store.dispose()).then(()=>{closed=true;acknowledge();},refuse);}catch(error){refuse(error);}
    void task.catch(()=>{if(disposing===task)disposing=null;});return task;
   }
- };
+ },store);
 }
 
 /** Native spatial convolution row plan. Internal boundaries retain all halo

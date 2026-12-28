@@ -3,7 +3,34 @@
 export const CHUNK_LIMIT=100_000_000; // 100 MB, below GitHub's 100 MiB Git-file limit.
 const digestPattern=/^[a-f0-9]{64}$/;
 export async function sha256(bytes){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');}
+// Only a fresh JSON tree may acquire an index. Ordinary objects (even
+// shallow-frozen ones) continue through full validation on every use.
+const dependencySnapshots=new WeakMap();
+export function parseDependencySnapshot(text){
+ const m=validateManifest(JSON.parse(text));
+ // Retain full validation for noncanonical JSON admitted by legacy coercions.
+ const files=Object.values(m.files);
+ if(files.some(f=>typeof f.sha256!=='string'||f.chunks.some(h=>typeof h!=='string'))||
+    m.localFiles?.some(p=>typeof p!=='string'))return m;
+ for(const f of files){Object.freeze(f.chunks);Object.freeze(f);}
+ Object.freeze(m.files);Object.freeze(m.chunks);Object.freeze(m.slots);
+ if(m.localFiles)Object.freeze(m.localFiles);
+ Object.freeze(m);
+ dependencySnapshots.set(m,null);
+ return m;
+}
+// Keep the mutable Map private. Its iterator yields fresh pairs of primitives.
+export function snapshotChunkIndex(m){
+ let view=dependencySnapshots.get(m);
+ if(view===null){
+  const index=new Map(requiredDependencyChunks(m));
+  view=Object.freeze({has:h=>index.has(h),get:h=>index.get(h),entries:()=>index.entries()});
+  dependencySnapshots.set(m,view);
+ }
+ return view;
+}
 export function validateManifest(m){
+ if(dependencySnapshots.has(m))return m;
  if(m?.schema!=='sherloq.dependencies/1'||!m.files||!m.chunks||!Array.isArray(m.slots))throw Error('Invalid dependency manifest');
  const pathOK=p=>typeof p==='string'&&p.length<500&&p.split('/').every(v=>v&&v!=='.'&&v!=='..')&&!/[\\?#%\x00-\x20]/.test(p);
  if(m.slots.some(s=>!pathOK(s)))throw Error('Invalid dependency slot');

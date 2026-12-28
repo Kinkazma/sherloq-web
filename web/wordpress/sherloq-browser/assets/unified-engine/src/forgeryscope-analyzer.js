@@ -124,6 +124,7 @@ export function createForgeryscopeAnalyzer({assets,alikedSegments,runtimes,prepa
       let released=false;return {width,height,metadata,provenance,metrics:{cache:{panelDetection:detected.cacheHit},memory:budget.snapshot(),preflightExecutions:0,detectorOnly:true},release(){if(released)return;released=true;resultLease();}};
     }catch(error){failure=error;await retireForgeryscopeOwners([()=>resultLease?.()],{primary:error});throw error;}finally{await retireForgeryscopeOwners([()=>window?.release(),()=>hashLease?.()],failure?{primary:failure}:{});}
   }
+  let retirementFailed=false;
   const api={
     async analyze(image,params={},options={}){
       if(disposed)throw new EngineError('DISPOSED','Forgeryscope analyzer disposed.');
@@ -149,6 +150,29 @@ export function createForgeryscopeAnalyzer({assets,alikedSegments,runtimes,prepa
       }catch(e){failure=e;await retireForgeryscopeOwners([()=>release?.()],{primary:e});throw e;}finally{try{await retireForgeryscopeOwners([()=>cacheLease?.(),()=>internal?.release()],failure?{primary:failure}:{});}finally{busy=false;activeAbort=null;analysisDone=null;userSignal?.removeEventListener('abort',abort);finish();}}
     },
     exportNpz(result){const bound=Object.values(result).reduce((n,v)=>n+(ArrayBuffer.isView(v)?v.byteLength:0),65536)+16*(sizeOf(result.metadata)+sizeOf(result.provenance)),release=budget.reserve(bound);try{return {...forgeryscopeNpz(result,bound),release};}catch(e){release();throw e;}},
+    // Called by the M2 host only after all published owners have retired.
+    // Preserve funded instances, never external extractors or reusable feeds.
+    async retireResultsForReuse(){
+      if(disposed||busy||retirementFailed||networks.disposed||preparation.disposed||
+         preparation.busy||preparation.pending||preparation.controller||
+         networks.alikedOwners.size||networks.failedAlikedOwners.size||
+         microGraphs.snapshot().pendingBytes||pool.disposed||pool.slots.some(s=>s.busy||s.retiring||s.retirementState||s.operation))
+        return {reusable:false,reason:'retained-work'};
+      if(sift&&!ownSift)return {reusable:false,reason:'unverified-owner'};
+      busy=true;let finish;analysisDone=new Promise(resolve=>finish=resolve);
+      try{
+        const pressure=pool.cpuOnly||pool.cpuGraphs?.size||budget.recovering||budget.total()>budget.limit||
+          ['array-buffer','wasm','gpu'].some(k=>budget.isBackingUnderPressure(k));
+        const stale=pool.slots.filter(s=>s.reusableBytes||Object.keys(s.reusableInputs??{}).length);
+        await retireForgeryscopeOwners([
+          ()=>sourceAnalyzer.clearCache(),()=>networks.clearDetectionCache(),
+          ...Array.from(keys,key=>()=>budget.remove(key)),()=>keys.clear(),()=>microGraphs.clear(),
+          ...pressure?[()=>pool.clearGracefully()]:stale.map(slot=>()=>pool.dropGracefully(slot))
+        ]);
+        return {reusable:!disposed&&!microGraphs.snapshot().residentBytes};
+      }catch(error){retirementFailed=true;throw error;}
+      finally{busy=false;analysisDone=null;finish();}
+    },
     async releaseIdleGpu(){
       if(busy||disposed||!['tablet','phone'].includes(profile.workingSet?.form))return;
       const idle=pool.slots.filter(s=>!s.busy&&s.provider==='webgpu');

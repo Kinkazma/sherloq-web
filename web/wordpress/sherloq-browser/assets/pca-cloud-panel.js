@@ -41,12 +41,12 @@ function pcaOpeningSplit({width,height,imageWidth,imageHeight,scale,measure}){
  return imageWidth>imageHeight?top:right;
 }
 
-export function createPcaCloudPanel({document,parent,controlsHost,data,display,getClient,createDisplaySurface,language=()=> 'fr',getNavigationMode=()=> 'auto',notify=()=>{},state={},forceCanvas=false,opening}){
+export function createPcaCloudPanel({document,parent,controlsHost,data,display,getClient,createDisplaySurface,language=()=> 'fr',getNavigationMode=()=> 'auto',notify=()=>{},state={},forceCanvas=false,opening,rasterCamera}){
  const scene=pcaCloudScene(data),node=(tag,text,props={})=>Object.assign(document.createElement(tag),{textContent:text??'',...props});
  state.alpha??=.55;state.colored??=true;state.axes??=true;state.maxPoints??=null;state.camera??=createPlotCamera();state.intro??=createPlotIntroState();
  state.chartPixels??={};state.autoChartPixels??={};
  const hasRaster=!!display&&!!createDisplaySurface,openingMatches=!!opening&&!!display&&opening.displayId===display.id;
- const activating=openingMatches&&opening.serial!==state.openingApplied;
+ const activating=!rasterCamera&&openingMatches&&opening.serial!==state.openingApplied;
  let manual=state.manualSplit=!!state.manualSplit&&!activating;
  let layout=manual&&state.placement==='stacked'?'stacked':'side',stacked=layout==='stacked';
  const initialPresentation=activating?opening.geometry:null;
@@ -129,7 +129,7 @@ export function createPcaCloudPanel({document,parent,controlsHost,data,display,g
  imageHost.addEventListener('keydown',e=>{if(e.key.startsWith('Arrow'))keepPlacement();});
 
  // Fill every layout-bearing caption before the first geometry measurement.
- try{translate();resize();raster=hasRaster?createPcaRasterView({document,parent:imageHost,display,createDisplaySurface,getNavigationMode,notify,initialPresentation}):null;
+ try{translate();resize();raster=hasRaster?createPcaRasterView({document,parent:imageHost,display,createDisplaySurface,getNavigationMode,notify,initialPresentation,rasterCamera}):null;
  if(!raster)imageHost.hidden=separator.hidden=true;
  view=createScatterView({document,parent:host,points:scene.points,columns:scene.columns,style:style(),language,getNavigationMode,forceCanvas,canvasMaxPoints:32768,cameraState:state.camera,introState:state.intro,onBackendChange:()=>{attachReset();if(view)translate();},guideSegments:guides,axisLabels:scene.axisLabels,ariaLabel:'Nuage PCA 3D interactif'});
  attachReset();resize();}catch(primary){throw constructionError(primary);}reset3D.onclick=e=>{e.stopPropagation();view.reinitialize();};

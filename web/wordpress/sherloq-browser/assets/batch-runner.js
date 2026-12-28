@@ -238,6 +238,28 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
  async function execute(image,recipe,artifacts,options,signal,dinoScopeError){
   check(signal);const wholeImage=isBatchWholeOriginal(recipe),path='resultats/'+image.id+'/'+safeName(recipe.id),run={toolId:recipe.id,title:recipe.fr,operation:recipe.operation,kind:recipe.kind,methodKey:recipeKey(recipe),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),params:structuredClone(recipe.params),signal:structuredClone(recipe.signal),...(recipe.view!==undefined?{view:structuredClone(recipe.view)}:{}),status:'running',files:[]};image.runs.push(run);event({phase:'tool',image,recipe,run});let owner,entries;
   let pendingJson=false;
+  // Raster ordinals survive archive renaming, imports and an optional JSON
+  // report being withdrawn. No surface or source path is retained.
+  const recordImage=(file,view)=>{
+   run.files.push(file);
+   (run.rasterViews??=[]).push(typeof view==='string'?{layer:view}:Number.isInteger(view)?{index:view}:null);
+  };
+  async function saveNpz(file,produce,type='application/zip'){
+   check(signal);
+   // Test stores and older hosts can still implement the Blob-only contract.
+   if(!artifacts.writeScientific){
+    const chunks=[];await produce({async write(bytes){check(signal);chunks.push(new Blob([bytes]));}});
+    return put(artifacts,file,new Blob(chunks,{type}));
+   }
+   const receipts=run.scientificExports??=[];
+   try{receipts.push(await artifacts.writeScientific(file,produce,{signal,type}));}
+   catch(error){if(error?.details?.scientificExport)receipts.push(error.details.scientificExport);throw error;}
+   return file;
+  }
+  async function saveToolNpz(file,display){
+   if(!owner.exportNpzTo||!artifacts.writeScientific)return put(artifacts,file,await owner.export('npz',display));
+   return saveNpz(file,sink=>owner.exportNpzTo(sink,display));
+  }
   async function restoreJson(){
    // A committed export remains valid even when releasing its loan fails.
    const file=path+'.json';
@@ -272,14 +294,17 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
     owner=await getAutomatic();if(owner.source?.id!==image.id||owner.source?.sha256!==image.sourceSha256||automaticSourceBlob!==image.blob){await owner.load({id:image.id,blob:image.blob});automaticSourceBlob=image.blob;}
     const params={...recipe.params};if(scope){params.scientificScope=structuredClone(scope);params.selection={regions:scope.regions.map(r=>structuredClone(r.polygon??rectanglePolygon(r))),envelope:null,disabled:[]};}else if(!options.panels||!['microscopy','gel'].includes(image.family))params.selection={regions:[[[0,0],[image.width-1,0],[image.width-1,image.height-1],[0,image.height-1]]],envelope:[[0,0],[image.width-1,0],[image.width-1,image.height-1],[0,image.height-1]],disabled:[]};run.effectiveParams=structuredClone(params);
     check(signal);const task={id:'batch-'+crypto.randomUUID(),imageId:image.id,operation:recipe.operation,params,backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),...(sourceRegionDomain?{sourceRegionDomain}:{} )};if(legacyInput){sourceRegionDomain=await admittedLegacyDomain(sourceRegionDomain,task,{capabilities:domainCapabilities,signal});if(!sourceRegionDomain){delete task.sourceRegionDomain;delete run.sourceRegionDomain;run.sourceRegionInputOrigin='legacy-preparation';}}current();output=await owner.run(task);current();
-    const chunks=[];await owner.exportTo({async write(bytes){chunks.push(new Blob([bytes]));}});run.files.push(await put(artifacts,path+'.npz',new Blob(chunks,{type:'application/zip'})));
-    const display=await owner.display('corroboration',{overlay:true});run.files.push(await put(artifacts,path+'.png',await displayBlob(owner,display,signal)));
+    run.files.push(await saveNpz(path+'.npz',sink=>owner.exportTo(sink)));
+    const display=await owner.display('corroboration',{overlay:true});recordImage(await put(artifacts,path+'.png',await displayBlob(owner,display,signal)),'corroboration');
     const states=Object.values(output.data?.state?.states??{}),unusable=s=>['failed','paused','cancelled','unavailable'].includes(s);
     if(states.some(unusable)){run.partial=true;run.noResult=states.every(unusable);}
    }else if(recipe.operation==='composite'){
-    if(legacyInput){sourceRegionDomain=await admittedLegacyDomain(sourceRegionDomain,{operation:'composite',params:recipe.params},{signal});if(!sourceRegionDomain){delete run.sourceRegionDomain;run.sourceRegionInputOrigin='legacy-preparation';}}composite??=await independentPhoneWorker(createCompositeClient,batchCompositeOptions(profile(),context.budget),resolveComputeProfile);current();const value=await composite.analyze(image.blob,recipe.params,{signal,expectedSourceSha256:image.sourceSha256,onProgress:e=>event({phase:'kernel',detail:e}),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),...(sourceRegionDomain?{sourceRegionDomain}:{} )});output={data:value.metadata,provenance:value.metadata.provenance,metrics:value.metadata.metrics};let exportFailure,exportFailed=false;
-    try{current();if(value.result.fields.map){const reader={async readWindow(display,rect){const frame=await composite.renderWindow(value.result.id,'map',rect);try{const data=new Uint8Array(frame.bytes);for(let at=0;at<data.length;at+=composite.ready.windowBytes)data.set(await composite.readExport(frame.id,at,Math.min(composite.ready.windowBytes,data.length-at)),at);return {width:frame.width,height:frame.height,data};}finally{await composite.releaseExport(frame.id);}}};run.files.push(await put(artifacts,path+'.png',await displayBlob(reader,value.result,signal)));}
-    const chunks=[];await composite.exportTo(value.result.id,new WritableStream({write(bytes){chunks.push(new Blob([bytes]));}}),{signal});run.files.push(await put(artifacts,path+'.npz',new Blob(chunks)));}catch(error){exportFailed=true;exportFailure=error;throw error;}finally{await retireEvidence([{release:()=>composite.release(value.result.id)}],exportFailure,exportFailed);}
+    if(legacyInput){sourceRegionDomain=await admittedLegacyDomain(sourceRegionDomain,{operation:'composite',params:recipe.params},{signal});if(!sourceRegionDomain){delete run.sourceRegionDomain;run.sourceRegionInputOrigin='legacy-preparation';}}composite??=await independentPhoneWorker(createCompositeClient,{...batchCompositeOptions(profile(),context.budget),batchModelReuse:true},resolveComputeProfile);current();const value=await composite.analyze(image.blob,recipe.params,{signal,expectedSourceSha256:image.sourceSha256,onProgress:e=>event({phase:'kernel',detail:e}),backend:recipe.backend??defaultBackend(recipe.operation,recipe.params),...(sourceRegionDomain?{sourceRegionDomain}:{} )});output={data:value.metadata,provenance:value.metadata.provenance,metrics:value.metadata.metrics};let exportFailure,exportFailed=false;
+    try{current();if(value.result.fields.map){const reader={async readWindow(display,rect){const frame=await composite.renderWindow(value.result.id,'map',rect);try{const data=new Uint8Array(frame.bytes);for(let at=0;at<data.length;at+=composite.ready.windowBytes)data.set(await composite.readExport(frame.id,at,Math.min(composite.ready.windowBytes,data.length-at)),at);return {width:frame.width,height:frame.height,data};}finally{await composite.releaseExport(frame.id);}}};recordImage(await put(artifacts,path+'.png',await displayBlob(reader,value.result,signal)),'map');}
+    run.files.push(await saveNpz(path+'.npz',async sink=>{
+     const receipt=await composite.exportTo(value.result.id,new WritableStream({write:bytes=>sink.write(bytes)}),{signal});
+     return {expectedBytes:receipt.bytes};
+    },''));}catch(error){exportFailed=true;exportFailure=error;throw error;}finally{await retireEvidence([{release:()=>composite.release(value.result.id)}],exportFailure,exportFailed);}
    }else{
     owner=await getTool(recipe.operation);check(signal);await ensureToolSource(owner,image,signal);let regions=[];
     if(recipe.params.algorithm==='EfficientLoFTR'){
@@ -303,17 +328,17 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
      pendingJson=true;check(signal);
     }else run.files.push(await put(artifacts,path+'.json',await owner.export('json')));
     const neural=neuralDisplays(output,'fr'),overlay=neural?.find(v=>v.display.cloneView==='overlay');
-    if(overlay){run.files.push(await put(artifacts,path+'.png',await displayBlob(owner,overlay.display,signal)));const mask=output.maskSurfaces?.mask;if(mask)run.files.push(await put(artifacts,path+'-mask.png',await owner.export('png',mask)));}
-    else if(output.surface){run.files.push(await put(artifacts,path+'.png',await owner.export('png',output.surface)));}
+    if(overlay){recordImage(await put(artifacts,path+'.png',await displayBlob(owner,overlay.display,signal)),'overlay');const mask=output.maskSurfaces?.mask;if(mask)recordImage(await put(artifacts,path+'-mask.png',await owner.export('png',mask)),'mask');}
+    else if(output.surface){recordImage(await put(artifacts,path+'.png',await owner.export('png',output.surface)),output.surface.view);}
     if(output.m2Result){
      // DinoLizer exposes a JSON result and its overlay, not an M2 NPZ stream.
      // Keep the full JSON written above. An absent overlay is an export failure.
      const dino=isBatchDino(recipe);
-     if(!dino)run.files.push(await put(artifacts,path+'.npz',await owner.export('npz')));
+     if(!dino)run.files.push(await saveToolNpz(path+'.npz'));
      const display=dino?output.views?.find(v=>v.view==='overlay'):output.views?.[0];
      if(dino&&(!display||output.m2Result.method!==recipe.operation.slice(3)||
        display.m2Result!==output.m2Result.id))throw Error('Superposition DinoLizer indisponible.');
-     if(display&&!overlay)run.files.push(await put(artifacts,path+'.png',await displayBlob(owner,display,signal)));
+     if(display&&!overlay)recordImage(await put(artifacts,path+'.png',await displayBlob(owner,display,signal)),display.view);
     }
     else if(recipe.operation==='ai.clones.segmentation'&&Array.isArray(output.windowResults)){
      // The container has no surface. Export each original native field with
@@ -323,14 +348,14 @@ export function createBatchRunner({computeProfile='maximum',onProgress=()=>{},to
       check(signal);
       const n=run.scientificWindows.length,file=path+(n?'-window-'+(n+1):'')+'.npz';
       try{
-       run.files.push(await put(artifacts,file,await owner.export('npz',display)));
+       run.files.push(await saveToolNpz(file,display));
        run.scientificWindows.push({file,...structuredClone(display.cloneWindowPlacement)});
       }catch(error){check(signal);run.exportWarning=error.message;run.exportError=serializeEngineError(error,'BATCH_EXPORT_ERROR');}
      }
     }
     else if(singleBatchNpz(recipe)){
      check(signal);
-     try{run.files.push(await put(artifacts,path+'.npz',await owner.export('npz',output.operation==='tampering.copyMove.sparse'?undefined:output.surface)));}catch(error){run.exportWarning=error.message;run.exportError=serializeEngineError(error,'BATCH_EXPORT_ERROR');}
+     try{run.files.push(await saveToolNpz(path+'.npz',output.operation==='tampering.copyMove.sparse'?undefined:output.surface));}catch(error){run.exportWarning=error.message;run.exportError=serializeEngineError(error,'BATCH_EXPORT_ERROR');}
     }
    }
    if(recipe.operation==='ai.clones.segmentation'&&output.status==='partial')run.partial=true;

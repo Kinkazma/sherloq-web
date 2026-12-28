@@ -1,3 +1,4 @@
+import {linkResultStores} from './result-residency.js';
 import {createRitaAnalyzer} from './rita-analyzer.js';
 import {compileOriginalSourceRegions} from './source-region-geometry.js';
 import {createSourceRegionView} from './source-region-view.js';
@@ -30,6 +31,7 @@ export function createRitaStrictAnalyzer({budget,analyzer,analyzerFactory=create
     if(completion)return completion;closing=true;completion=(async()=>{await Promise.allSettled([...reads]);released=true;if(!unpinned){unpinned=true;entry.refs--;lease();}await retire(entry);})().finally(()=>{completion=null;});return completion;
    }};
    for(const key of ['map','official_mask','labels','logits'])result.data[key]=ritaStrictField(entry.parts,key,entry.plan.pixels,{alive,withRead});
+   linkResultStores(result.data,entry.parts.flatMap(p=>Object.values(p.value.data).filter(field=>typeof field?.readInto==="function")));
    bindRitaStrictResult(result,{domain:entry.domain,parts:entry.parts,image,withRead,closed:()=>closing||entry.closed,async readArray(key,offset,count,hooks){const field=ritaStrictField(entry.parts,key,entry.plan.pixels,{alive:()=>requireValue(!entry.closed,'Native RITA context owner is retired.')});return field.readInto(new Float32Array(count),offset,hooks);}});entry.refs++;return result;
   }catch(error){lease();throw error;}
  }
@@ -62,7 +64,15 @@ export function createRitaStrictAnalyzer({budget,analyzer,analyzerFactory=create
     if(failed){if(cleanupFailed)await retireActions([()=>Promise.reject(cleanup)],primary);}else if(lateAbort){if(cleanupFailed)await retireActions([()=>Promise.reject(cleanup)],lateAbort);throw lateAbort;}else if(cleanupFailed)throw cleanup;
    }
   },
-  async clearCache(){const old=cached;cached=null;await retireActions([()=>old&&unpin(old),()=>native.clearCache(),...Array.from(owners,e=>()=>!e.refs&&retire(e)),...Array.from(pendingViews,v=>()=>retireView(v))]);},
+  async releaseResultCache(){
+   const old=cached;cached=null;
+   if(old)await unpin(old);
+   // Retry interrupted retirements without ever decrementing a loan twice.
+   for(const entry of owners)if(!entry.refs)await retire(entry);
+   // The final fragment may also be the native analyzer's cache entry.
+   await native.releaseResultCache?.();
+  },
+  async clearCache({reuse=false}={}){const old=cached;cached=null;await retireActions([()=>old&&unpin(old),()=>reuse&&native.retireResultsForReuse?native.retireResultsForReuse():native.clearCache(),...Array.from(owners,e=>()=>!e.refs&&retire(e)),...Array.from(pendingViews,v=>()=>retireView(v))]);},
   async dispose(){disposed=true;const pending=active;pending?.controller.abort();await pending?.done;await retireActions([()=>this.clearCache(),()=>native.dispose()]);},
   memory(){return budget.snapshot();}
  };

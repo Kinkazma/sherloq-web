@@ -88,6 +88,22 @@ export function createRemoteSurface(display,cache,request,changed,onError=()=>{}
  const surface={width,height,byteLength:0,display,sourceFormat:display.sourceFormat??null,
   fork(onChange=changed){const child=createRemoteSurface(display,cache,request,onChange,onError);child.parameterPreviewCurrent=surface.parameterPreviewCurrent;children.add(child);if(suspended)suspendedChildren.set(child,child.suspendDisplayReads());const close=child.close;child.close=()=>{children.delete(child);suspendedChildren.get(child)?.discard();suspendedChildren.delete(child);close();};return child;},
   // Invalidate only display work. Existing pixels and native export routes survive.
+  // Retry an interrupted read on a new visit, without looping on a
+  // permanent failure during automatic redraws of the same view.
+  get displayFailed(){return !!failed&&!!wanted&&failed===identity(wanted);},
+  retryFailedDisplay(){
+   if(closed||suspended||!failed)return false;
+   failed=null;
+   return true;
+  },
+  discardDisplayCache(){
+   if(closed||suspended)return false;
+   // Do not touch forks displayed in another window or suspended preview
+   // tickets. Late tiles must not refill the hidden viewport.
+   readEpoch++;wanted=null;frame=null;failed=null;clearLoupe();
+   cache.release(prefix+'frame');
+   return true;
+  },
   suspendDisplayReads(){
    suspended=true;const epoch=++readEpoch;clearLoupe(false);for(const ticket of suspendedChildren.values())ticket.discard();suspendedChildren.clear();for(const child of children)suspendedChildren.set(child,child.suspendDisplayReads());let active=true;
    return{resume(){if(!active)return;active=false;if(closed||epoch!==readEpoch)return;suspended=false;for(const ticket of suspendedChildren.values())ticket.resume();suspendedChildren.clear();changed();pump();},discard(){if(!active)return;active=false;if(epoch!==readEpoch)return;for(const ticket of suspendedChildren.values())ticket.discard();suspendedChildren.clear();}};

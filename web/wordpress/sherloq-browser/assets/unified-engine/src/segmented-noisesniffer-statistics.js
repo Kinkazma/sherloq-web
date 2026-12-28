@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {resolveNativeGpuBackend} from './gpu-native-boundary.js';
 import {retireCompositeOwners} from './composite-owner-release.js';
 import {noisesnifferOwnerRetirement} from './noisesniffer-owner-retirement.js';
 import {EngineError,requireValue,controlCheckpoint,checkAbort} from './errors.js';
@@ -13,20 +14,22 @@ export async function segmentedNoisesnifferStatistics(image,w,{budget,signal,onP
  const {width,height}=image.surface.descriptor,cols=width-w+1,rows=height-w+1;
  requireValue([3,5,7,8].includes(w)&&cols>0&&rows>0&&Number.isSafeInteger(cols*rows)&&cols*rows<=0xffffffff,'Invalid Noisesniffer dimensions.');
  requireValue(Number.isSafeInteger(blockPixels)&&blockPixels>0&&blockPixels<=32768,'Invalid Noisesniffer strip size.');
+ const canPair=w!==8&&(backend==='webgpu'||backend==='auto'&&width*height>=262144);
+ const selected=canPair&&(await resolveNativeGpuBackend('auto',signal))==='cpu'?'cpu':backend;
  const room=budget.limit-budget.retained-budget.active,heap=Math.max(12*1024**2,noisesnifferStreamHeapBytes()),perPixel=96+8*w*w;
  const stripRows=Math.min(rows,Math.max(1,Math.floor(Math.min(blockPixels,(room-heap-8*1024**2)/perPixel)/width))),pixels=cols*stripRows,haloBytes=width*((w-1)*6+4),workspace=heap+haloBytes+pixels*perPixel;
  const fftWorkspace=w===8?heap+256*256*112:0;
  if(workspace>room||fftWorkspace>room)throw new EngineError('MEMORY_LIMIT','One complete Noisesniffer strip and its DCT footprint must fit.');
  const allowance=budget.reserve(Math.max(workspace,fftWorkspace,reserveAfter)),owned=[];
  const options={budget,signal,chunkBytes:Math.max(8192,blockPixels*8),temporarySession:image.session,getTemporarySession:image.ensureTemporarySession,storage:storage==='auto'&&(image.session||image.ensureTemporarySession)&&37*cols*rows>room-Math.max(workspace,fftWorkspace,reserveAfter)?'temporary':storage};
- let failed=false,primary;let pool,math,valid,means,variance,validCount=0;const gpu=noisesnifferGpuBaseService(budget,{backend}),dct=noisesnifferGpuDctService(budget,{backend,expectedPixels:width*height}),gpuBases=new Map(),gpuDcts=new Map();
+ let failed=false,primary;let pool,math,valid,means,variance,validCount=0;const gpu=noisesnifferGpuBaseService(budget,{backend:selected}),dct=noisesnifferGpuDctService(budget,{backend:selected,expectedPixels:width*height}),gpuBases=new Map(),gpuDcts=new Map();
  const progress=(phase,completed,total)=>onProgress?.({phase,completed,total});
  try{
   valid=await createSegmentedBytes(cols*rows,options);owned.push(valid);means=await createFloatPlane(cols*3,rows,options);owned.push(means);variance=await createFloatPlane(cols,rows*3,{...options,ArrayType:Float32Array});owned.push(variance);
   math=await noisesnifferStreamMath();const extrema=[255,255,255,0,0,0];
   for(let y=0;y<height;y+=stripRows){await controlCheckpoint(signal);const part=await image.surface.readWindow({x:0,y,width,height:Math.min(stripRows,height-y)},{signal});try{for(let i=0;i<part.pixels.data.length;i++){const c=i%3,v=part.pixels.data[i];extrema[c]=Math.min(extrema[c],v);extrema[c+3]=Math.max(extrema[c+3],v);}}finally{part.release();}progress('noisesniffer-extrema',Math.min(height,y+stripRows),height);}
   const inflight=new Map();let gpuPairedStrips=0,highestStrip=-1;
-  const optionalGpu=backend!=='cpu'&&w!==8&&!!globalThis.navigator?.gpu;
+  const optionalGpu=canPair&&selected!=='cpu';
   let pairOpen=optionalGpu&&w===3&&blockPixels===32768&&width<=blockPixels&&
    (backend==='webgpu'||width*height>=262144&&pixels>=4096);
   const publishPair=(index,owner,map)=>{

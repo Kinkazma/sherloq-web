@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {nativeGpuAdmission,resolveNativeGpuBackend} from './gpu-native-boundary.js';
 import {retireCompositeOwners} from './composite-owner-release.js';
 import {createNeuralTensor} from './neural-tensor-store.js';
 import {requireValue,checkAbort} from './errors.js';
@@ -20,7 +21,7 @@ function noiseGrid(width,height,free,lanes,gpu){
  return {workers,step};
 }
 function gpuNoise(pool,backend,quality){
- return (backend==='webgpu'||backend==='auto'&&!!globalThis.navigator?.gpu)&&
+ return (backend==='webgpu'||backend==='auto'&&nativeGpuAdmission().adapter===true)&&
    !pool.cpuOnly&&!pool.cpuGraphs?.has(String(quality));
 }
 // Dans un contexte isolé, une seule session ORT WebAssembly demande déjà
@@ -96,6 +97,7 @@ function wholeNoiseWasm(pool,quality,w,h,step,free){
 }
 export async function noiseprintSurface(gray,quality,{budget,pool,getTemporarySession,signal,onProgress,backend='auto',storage='auto'}={}){
  const {width,height}=gray;requireValue(Number.isInteger(quality)&&quality>=51&&quality<=101,'Noiseprint quality must be 51–101.');
+ backend=await resolveNativeGpuBackend(backend,signal);
  const noise=await createNeuralTensor(1,height,width,{budget,signal,storage:storage==='auto'?(width*height*4>budget.limit/12?'temporary':'memory'):storage,getTemporarySession}),executions=executionSummary();let completed=0,subdivisions=0;
  const gpu=gpuNoise(pool,backend,quality);
  const free=budget.limit-budget.total();

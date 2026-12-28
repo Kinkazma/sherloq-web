@@ -1,3 +1,4 @@
+import {nativeNeuralProvider} from './gpu-native-boundary.js';
 import {extractAlikedFine} from './aliked-fine.js';
 import {alikedNativeParameters} from './aliked-native-parameters.js';
 import {neuralWindowDomainIdentity} from './neural-window-domain-identity.js';
@@ -54,7 +55,7 @@ export class LearnedFeatureEngine{
    for(const [name,identity] of Object.entries(identities))await verifyM3Bytes(supplied[name].data,identity,signal);checkAbort(signal);if(this.disposed)throw new EngineError('CANCELLED','Learned engine disposed.');
    if(aliked)prepared=await prepareAlikedRows(researchRows(image),{budget:this.budget,signal,inputSide,onOwner:owner=>this.preparers.add(owner),onProgress:e=>onProgress?.({...e,fraction:e.fraction*.08})});
    if(aliked&&inputSide===2048){const fine=await extractAlikedFine(image,prepared,{budget:this.budget,profile:this.profile,modelKind:kind,models:supplied,limit,regions,excluded,signal,onProgress,inputSide,detectionThreshold,onOwner:owner=>this.preparers.add(owner)});let published=false;try{checkAbort(signal);returned=true;published=true;return fine;}finally{if(!published)fine.release();}}
-   let provider=backend==='cpu'?'wasm':backend==='webgpu'||typeof navigator.gpu!=='undefined'?'webgpu':'wasm';
+   let provider=await nativeNeuralProvider(backend,signal);
    const [aw,ah]=aliked?alikedShape(image.width,image.height,inputSide):[image.width,image.height],an=aw*ah,prepareHeapBytes=aliked?Math.ceil((an*36+32*MiB)/65536)*65536:0;requireValue(!aliked||(aw>=1&&ah>=1&&prepareHeapBytes<=2048*MiB),'Image exceeds the ALIKED preparation capacity.');
    const roundHeap=b=>Math.ceil(b/(64*MiB))*64*MiB,maskHeapBytes=Math.max(32*MiB,Math.ceil((n*2+32*MiB)/65536)*65536);let maximumHeapBytes=Math.min(2048*MiB,roundHeap(128*MiB+(aliked?an*(provider==='webgpu'?128:1536):n*512)));let executions=0,retries=0;const failures=[];
    for(;;){

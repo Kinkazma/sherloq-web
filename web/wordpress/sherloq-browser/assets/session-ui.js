@@ -17,9 +17,9 @@ function feedbackElement(document){
  let element=document.getElementById('session-export-feedback');if(element)return element;
  element=document.createElement('aside');element.id='session-export-feedback';element.className='dependency-retry';element.setAttribute('role','alert');element.hidden=true;document.body.append(element);return element;
 }
-export async function runSessionExport(task,{document=globalThis.document,button,feedback,emit=diagnostic,operation='session-log',log=sessionLog}={}){
+export async function runSessionExport(task,{document=globalThis.document,button,feedback,emit=diagnostic,operation='session-log',log=sessionLog,onPhase}={}){
  let phase='read-session-log';const label=button?.textContent,wasDisabled=button?.disabled,fr=document?.documentElement?.lang==='fr';
- const progress=value=>{phase=value;};if(button){button.disabled=true;button.textContent=fr?'Préparation du journal…':'Preparing session log…';}if(feedback)feedback.hidden=true;
+ const progress=value=>{phase=value;onPhase?.(value);};if(button){button.disabled=true;button.textContent=fr?'Préparation du journal…':'Preparing session log…';}if(feedback)feedback.hidden=true;
  emit({level:'info',kind:'session.export.start',operation,phase,session:log?.id,eventCount:log?.length});
  try{const value=await task(progress);if(feedback)feedback.hidden=true;else{const previous=document?.getElementById('session-export-feedback');if(previous)previous.hidden=true;}emit({level:'info',kind:'session.export.dispatched',operation,phase,session:log?.id,eventCount:log?.length,...value});return {ok:true,...value};}
  catch(error){
@@ -31,7 +31,7 @@ export async function runSessionExport(task,{document=globalThis.document,button
   return {ok:false,error,phase};
  }finally{if(button){button.disabled=wasDisabled;button.textContent=label;}}
 }
-export async function downloadSession({log=sessionLog,document=globalThis.document,urlAPI=URL,schedule=setTimeout,button,feedback,emit=diagnostic,sinkFactory=createExportSink,report,name,download,downloadManager,operation='session-log'}={}){
+export async function downloadSession({log=sessionLog,document=globalThis.document,urlAPI=URL,schedule=setTimeout,button,feedback,emit=diagnostic,sinkFactory=createExportSink,report,name,download,downloadManager,operation='session-log',onPhase}={}){
  let legacyCleanup;
  const outcome=await runSessionExport(async progress=>{
   let output,blob,info,pendingSink;
@@ -54,7 +54,7 @@ export async function downloadSession({log=sessionLog,document=globalThis.docume
    // the URL and the backing file; it must never race a separate cleanup timer.
    if(!ownedDownload(receipt)&&!ownershipTransferred){legacyCleanup=cleanup;if(dispatched)schedule(()=>void cleanup().catch(()=>{}),60000);else try{await cleanup();}catch(secondary){if(failed)throw withDownloadCleanupFailure(primary,secondary,{downloadCleanupPending:true});throw secondary;}}
   }
- },{document,button,feedback,emit,log,operation});
+ },{document,button,feedback,emit,log,operation,onPhase});
  // Legacy callbacks do not own the file. Keep an explicit retry handle in their
  // returned outcome, outside journal serialization, including a delayed refusal.
  if(legacyCleanup)Object.defineProperty(outcome,'releaseTemporaryFile',{value:legacyCleanup});
@@ -68,5 +68,8 @@ export function mountSessionControls(document=globalThis.document,{download,log=
  const banner=document.createElement('aside');banner.id='dependency-retry';banner.className='dependency-retry';banner.hidden=true;document.body.append(banner);
  const update=()=>{save.textContent=fr()?'Exporter le journal complet de la session…':'Export complete session log…';banner.replaceChildren();const waiting=log.waiting;banner.hidden=!waiting.length;if(!waiting.length)return;const text=document.createElement('span');text.textContent=fr()?'Téléchargement interrompu. L’image et le calcul sont conservés.':'Download interrupted. The image and calculation are preserved.';banner.append(text);
  for(const entry of waiting){const b=document.createElement('button');b.className='primary';b.textContent=(fr()?'Réessayer : ':'Retry: ')+entry.key.split('/').at(-1);b.onclick=()=>runtimeContext.resume(entry.key);banner.append(b);}const exportButton=document.createElement('button');exportButton.textContent=fr()?'Exporter le journal':'Export log';exportButton.onclick=()=>void downloadSession({document,button:exportButton,download:state.download,log});banner.append(exportButton);};
- log.subscribe(e=>{if(['dependency.wait','dependency.ready','dependency.retry','dependency.cancelled','dependency.resumed','dependency.owner-retired'].includes(e.kind))update();});const Observer=document.defaultView?.MutationObserver??globalThis.MutationObserver;if(Observer)new Observer(update).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});update();
+ log.subscribe(e=>{
+  // A ready receipt can only remove an outstanding wait.
+  if(e.kind==='dependency.ready'&&banner.hidden)return;
+  if(['dependency.wait','dependency.ready','dependency.retry','dependency.cancelled','dependency.resumed','dependency.owner-retired'].includes(e.kind))update();});const Observer=document.defaultView?.MutationObserver??globalThis.MutationObserver;if(Observer)new Observer(update).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});update();
 }

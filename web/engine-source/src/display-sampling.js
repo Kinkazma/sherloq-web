@@ -21,6 +21,12 @@ export async function samplePixels(pixels,tile,{budget=unbudgeted,signal,alive=(
  }catch(e){owned.release();throw e;}
 }
 
+// A computed view (e.g. ZERO) emits whole pixels. A byte-backed store
+// accepts arbitrary reads; keep its original page boundaries for disk I/O.
+export function readBlockBytes(store,limit,pixelBytes){
+ return store.storage==='computed'?limit-limit%pixelBytes:limit;
+}
+
 // Read only source scanlines that contribute a sampled texel, including EXIF
 // rotations. One reusable row; no full-resolution intermediate view.
 export async function sampleStoredPixels(store,{width:sw,height:sh,format,orientation=1},tile,{budget,signal,alive=()=>{}}={}){
@@ -28,7 +34,24 @@ export async function sampleStoredPixels(store,{width:sw,height:sh,format,orient
  const source=(x,y)=>{switch(orientation){case 2:return[sw-1-x,y];case 3:return[sw-1-x,sh-1-y];case 4:return[x,sh-1-y];case 5:return[y,x];case 6:return[y,sh-1-x];case 7:return[sw-1-y,sh-1-x];case 8:return[sw-1-y,x];default:return[x,y];}};
  const a=source(g.x,g.y),b=source(g.x+(g.width-1)*g.step,g.y+(g.height-1)*g.step),left=Math.min(a[0],b[0]),span=Math.abs(a[0]-b[0])+1;
  const output=allocateOwnedTypedArray(Type,g.width*g.height*channels,{budget,label:'display-frame'});let scratch,sourceBytes=0;
- try{scratch=allocateOwnedTypedArray(Type,span*channels,{budget,label:'display-row'});const bytes=new Uint8Array(scratch.data.buffer),rows=transposed?g.width:g.height,cols=transposed?g.height:g.width;
+ try{
+  // Restored full-width tiles are contiguous. Read straight into the funded
+  // output, not once per scanline via another typed array. Cropped tiles
+  // still skip off-screen bytes. Rotation and downsampling use the path below.
+  if(orientation===1&&g.step===1){
+   const pixelBytes=channels*Type.BYTES_PER_ELEMENT,rowBytes=g.width*pixelBytes;
+   const dest=new Uint8Array(output.data.buffer,output.data.byteOffset,output.data.byteLength);
+   const whole=g.width===sw,block=whole?readBlockBytes(store,1024**2,pixelBytes):rowBytes;
+   for(let at=0;at<dest.length;at+=block){
+    await cooperate();alive();checkAbort(signal);
+    const start=whole?g.y*sw*pixelBytes+at:((g.y+at/rowBytes)*sw+g.x)*pixelBytes;
+    const read=store.readInto(dest.subarray(at,at+block),start,{signal});
+    if(read?.then)await read;
+   }
+   alive();checkAbort(signal);
+   return {pixels:{width:g.width,height:g.height,format,data:output.data},release:output.release,metrics:{sourceBytes:dest.byteLength}};
+  }
+  scratch=allocateOwnedTypedArray(Type,span*channels,{budget,label:'display-row'});const bytes=new Uint8Array(scratch.data.buffer),rows=transposed?g.width:g.height,cols=transposed?g.height:g.width;
   for(let row=0;row<rows;row++){
    await cooperate();alive();const first=source(g.x+(transposed?row*g.step:0),g.y+(transposed?0:row*g.step));
    const read=store.readInto(bytes,(first[1]*sw+left)*channels*Type.BYTES_PER_ELEMENT);if(read?.then)await read;sourceBytes+=bytes.length;

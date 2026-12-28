@@ -1,4 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
+import {linkResultStores} from './result-residency.js';
 import {retainAutomaticElaValue} from './automatic-ela-owner.js';
 import {noisesnifferOwnerRetirement as ownerRetirement} from './noisesniffer-owner-retirement.js';
 import {EngineError,requireValue,checkAbort,normalizeResourceError,serializeEngineError,resourceAllocationKind,isResumableResourceError,isRecoverableTransportError,isRecoverableNetworkError,isFixedAdmissionError,resourceRecoveryBytes} from './errors.js';
@@ -57,7 +58,13 @@ export function createAutomaticAnalysisSession({plan,providers,budget,maxConcurr
       checkAbort(joined);
     }
     output=await provider.run(structuredClone(job),{plan:structuredClone(plan),budget,signal:joined,concurrency,attempt:attempts[job.id],checkpointKey:checkpointKeys[job.id],onProgress:progress=>{if(joined.aborted)return;if(progress.phase==='resource-draining'){pendingErrors[job.id]={error:progress.error,activeFields:progress.activeFields,completedFields:progress.completedFields};notify(onState,snapshot());}progressFor(job,progress,producer);notify(onProgress,{...progress,group:job.id,attempt:progress.attempt??attempts[job.id],groupAttempt:attempts[job.id]});checkAbort(joined);}});
-    checkAbort(joined);markColdStoredResults(output.value);const owned=shared(output);raw.set(job.id,owned);output=null;delete pendingErrors[job.id];states[job.id]='done';recoveryFor(job.id).success();
+    checkAbort(joined);
+    // Keep only the stores already identified by the automatic provider as
+    // finished output. No second walk over its graph or the original image.
+    const banks=[];
+    markColdStoredResults(output.value,bank=>banks.push(bank));
+    linkResultStores(output.value,banks,output.value?.preview?.surface);
+    const owned=shared(output);raw.set(job.id,owned);output=null;delete pendingErrors[job.id];states[job.id]='done';recoveryFor(job.id).success();
    } catch(caught) {
     delete pendingErrors[job.id];const error=normalizeResourceError(caught);
     if(joined.aborted||error?.code==='CANCELLED')states[job.id]='cancelled';
@@ -141,6 +148,7 @@ export function createAutomaticAnalysisSession({plan,providers,budget,maxConcurr
  }
  return {
   snapshot,acquireResults,prepareD2Preview,
+  linkRendering(surface){open();return linkResultStores(surface,[...raw.values()].map(owner=>owner.value));},
   previewD2FilterIdentity(){open();return committedFilters?filterIdentity(committedFilters):undefined;},
   prepare(input,hooks){return enqueuePreparation(input,hooks);},
   withSnapshot(input,visitor,hooks){requireValue(typeof visitor==='function','Scientific snapshot consumer required.');return enqueuePreparation(input,hooks,visitor);},

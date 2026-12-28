@@ -1,7 +1,12 @@
+import {phonePanelEnvelope} from './unified-engine/src/phone-page.js';
+import {retainedElaConsumer,phoneConsumerPlan} from './ela-consumer.js';
 import {elabitrateParams,elabitrateNormalize,elabitrateLookup} from './unified-engine/src/elabitrate.js';
 
 // Keep one global RGB code support per exact result, independent of the viewport.
 // Only min/max affect the LUT. Stop early once every possible code occurs.
+import {createElaResultBacking} from './ela-result-backing.js';
+const idleFrames=createElaResultBacking(),cachedElaReaders=new WeakSet();
+const planeReaders=new Set(['view-energy','energy-histogram','commit-energy-ela','preview-energy-parameters','prepare-visible-preview']);
 let radicalCache;
 async function radicalLookup(display){
  const {id,revision,kind,width,height}=display,opts=elabitrateParams(display.radicalisation);
@@ -14,11 +19,11 @@ async function radicalLookup(display){
     const v=bytes[i];if(!support[v]){support[v]=1;missing--;}
    }
   }
-  if(kind==='result'){
+  if(kind==='result'&&!idleFrames.rgb(lastPixels)){
    if(!lastPixels||displayRevision!==revision)throw Error('Stale ELA');
    collect(lastPixels.data);
   }else{
-   if(kind!=='native-result')throw Error('Invalid ELA display');
+   if(kind!=='native-result'&&kind!=='result')throw Error('Invalid ELA display');
    const rows=Math.max(1,Math.floor(262144/width));
    for(let y=0;y<height&&missing;y+=rows){
     collect((await windowPixels(display,{x:0,y,width,height:Math.min(rows,height-y)})).data);
@@ -44,7 +49,7 @@ async function radicalPixels(d,pixels){
  return {...pixels,data:await elabitrateLookup(pixels.data,lut,{signal:controller.signal})};
 }
 async function radicalExport(d){
- if(d.kind==='result')return radicalPixels(d,lastPixels);
+ if(d.kind==='result'&&!idleFrames.rgb(lastPixels))return radicalPixels(d,lastPixels);
  const {width,height}=d;
  if(width*height*3>consumerBudget)throw new EngineError('RESULT_MEMORY_BUDGET','Export exceeds the RGB budget.');
  const data=new Uint8Array(width*height*3),rows=Math.max(1,Math.floor(262144/width));
@@ -82,9 +87,9 @@ import {estimateElaClassicAuto,calibrateElaClassicDisplay} from './ela-auto-esti
 import {createContextEnergyHistogram as createEnergyHistogram} from './energy-context-histogram.js?v=0.33.2';
 import {createAdaptivePreview,ADAPTIVE_PREVIEW_MAX_SIDE,ADAPTIVE_PREVIEW_MAX_PIXELS} from './adaptive-preview.js?v=0.33.2';
 let contextEnergyView,energyContextKey=null,classicProportionalIdentity=null;
-let parentBudgetGrant=null;
+let parentBudgetGrant=null,financedEla=false;
 let engine,lastEnergy=null,lastClassic=null,lastPixels=null,energyMaxima={},energySignedRanges={},parameterDraft=false,parameterDraftKind=null,parameterPreview=null,controller,displayRevision=0,queue=Promise.resolve(),consumerBudget=0,failed=false;
-const PROVISIONAL_ACTIONS=new Set(['preview-classic','preview-energy-parameters','view-energy','prepare-visible-preview','energy-histogram']);
+const PROVISIONAL_ACTIONS=new Set(['preview-classic','preview-energy-parameters','view-energy','prepare-visible-preview','energy-histogram','cool-results']);
 let activeCommand=null;const cancelledPreviewCommands=new Set();
 let selectedElaAutoCache=null;
 let automaticSource=null,automaticEstimate=null,automaticNativeContextOwner=null;
@@ -106,6 +111,8 @@ async function windowPixels(display,rect){
   if(lastPixels.preview)throw Object.assign(Error('An approximate energy preview cannot provide native pixels; wait for the exact view.'),{code:'PREVIEW_NOT_EXPORTABLE'});
   const {x,y,width,height}=rect;
   if(![x,y,width,height].every(Number.isSafeInteger)||x<0||y<0||width<=0||height<=0||x+width>lastPixels.width||y+height>lastPixels.height)throw Error('Invalid result window');
+  const saved=idleFrames.rgb(lastPixels);
+  if(saved)return (await engine.readPixels({surfaceId:saved.id,revision:saved.revision,rect},{signal:controller.signal})).pixels;
   assertEnergyFrameBudget(energyFrameBudget({width,height,previousBytes:lastPixels.data.byteLength}),consumerBudget);
   const data=new Uint8Array(width*height*3);for(let row=0;row<height;row++)data.set(lastPixels.data.subarray(((y+row)*lastPixels.width+x)*3,((y+row)*lastPixels.width+x+width)*3),row*width*3);
   return {width,height,format:'rgb8',data};
@@ -115,6 +122,8 @@ async function windowPixels(display,rect){
 async function displayTile(display,tile){
  if(display.kind==='result'){
   if(!lastPixels||display.revision!==displayRevision)throw Error('Stale result surface');
+  const saved=idleFrames.rgb(lastPixels);
+  if(saved)return (await engine.readDisplay({surfaceId:saved.id,revision:saved.revision,tile},{signal:controller.signal})).pixels;
   if(lastPixels.preview){
    const {x,y,w,h,step=1}=tile,lw=lastPixels.logicalWidth,lh=lastPixels.logicalHeight,ow=Math.ceil(w/step),oh=Math.ceil(h/step);
    if(![x,y,w,h,step].every(Number.isSafeInteger)||x<0||y<0||w<=0||h<=0||step<=0||x>lw-w||y>lh-h||ow*oh>8*1024**2)throw Error('Invalid preview display window');
@@ -329,55 +338,172 @@ async function previewSynthesis(payload){
   return{display:resultDisplay(pixels),pixels:snapshot,...(domain?{sourceRegionDomain:domain.descriptor}:{}),presentation:{view:'classic-preview',preview:true,nativeResolution:pixels.width===descriptor.width&&pixels.height===descriptor.height,method:'synthesis-native-pixel-samples',params:{...p},sourceSha256:descriptors.get(payload.imageId).sha256},metrics};
  }catch(error){failed=true;primary=error;throw error;}finally{if(view)try{await retireSynthesisOutput(view,lastClassic?.surface?{surface:lastClassic.surface}:null);}catch(error){if(failed){if(primary&&typeof primary==='object'&&Object.isExtensible(primary))primary.synthesisRetirementError=error;}else throw error;}}
 }
-let phoneUI=0;
-async function handle({id,action,payload,options}){
+// This command shares the serial queue with renders and exports, including
+// their chunk acknowledgements. Never retire an adopted scientific owner.
+async function coolElaResult({imageId,sourceSha256,resultId,targetBytes,parkPresentation}={},signal,loan){
+ const owner=lastEnergy??lastClassic,source=descriptors.get(imageId);
+ if(!owner||!source||owner.id!==resultId||owner.imageId!==imageId||source.sha256!==sourceSha256)
+  return {parked:false,releasedBytes:0,reason:'result-changed'};
+ if(parameterDraft||lastPixels?.preview||acks.size||energyExportOwners.size||normalNativeRetirements.size)
+  return {parked:false,releasedBytes:0,reason:'result-busy'};
+ if(targetBytes!==undefined&&(!Number.isSafeInteger(targetBytes)||targetBytes<0))
+  throw new EngineError('INVALID_INPUT','Invalid result cooling target.');
+ if(targetBytes===0&&!cachedElaReaders.has(owner))
+  return {parked:loan,creditOnly:true,releasedBytes:0,cacheReleasedBytes:0,writtenBytes:0,moved:0};
+ const handles=new Map();
+ for(const surface of [owner.surface,...(owner.auxiliarySurfaces??[]),...Object.values(owner.planeSurfaces??{}),...Object.values(owner.maskSurfaces??{})]){
+  if(surface?.id&&surface.id!==source.surface?.id&&!resultSourceOwners.includes(surface.id))
+   handles.set(surface.id,{id:surface.id,revision:surface.revision});
+ }
+ if(targetBytes===0){
+  const report=await engine.coolResults({handles:[...handles.values()],targetBytes},{signal});
+  idleFrames.releasePages(report,lastEnergy,lastPixels);
+  return {...report,parked:loan,creditOnly:true,cacheReleasedBytes:0};
+ }
+ // Keep exact pixels, the selected context, the synthesis key, the original
+ // loan and the published surfaces. Their IDs and revisions must not change.
+ await disposeParameterPreview();
+ await disposeEnergyHistogram();
+ await disposeNormalNativePreview();
+ await contextEnergyView?.dispose();contextEnergyView=null;
+ await selectedElaAutoCache?.dispose();selectedElaAutoCache=null;
+ await automaticNativeContextOwner?.dispose();automaticNativeContextOwner=null;
+ const cache=await engine.coolElaCaches({imageId},{signal});
+ const report=await engine.coolResults({handles:[...handles.values()],targetBytes},{signal});
+ if(parkPresentation===true&&!adoptedNormalNativeOwners.has(lastEnergy)){
+  ({energy:lastEnergy,pixels:lastPixels}=await idleFrames.park({
+   engine,imageId,sourceSha256,signal,targetBytes,classic:lastClassic,energy:lastEnergy,pixels:lastPixels,
+   source,comparisonIds:resultSourceOwners,radical:radicalCache,extras:[energyMaxima,energySignedRanges,automaticEstimate]
+  },report));
+  if(signal.aborted)throw cancelled();
+ }
+ idleFrames.releasePages(report,lastEnergy,lastPixels);
+ if(report.hasReadCache)cachedElaReaders.add(lastEnergy??lastClassic);
+ return {...report,parked:true,cacheReleasedBytes:cache.releasedBytes+(report.cacheReleasedBytes??0)};
+}
+function setElaAllowance(bytes){
+ if(!Number.isSafeInteger(bytes)||bytes<1||bytes>parentBudgetGrant.engineBytes)
+  throw new EngineError('INVALID_INPUT','Invalid ELA workspace limit.');
+ const ack=engine.updateResourceHints({pageLedger:'grant',bytes});
+ if(!Number.isSafeInteger(ack?.budgetBytes)||ack.budgetBytes<0||ack.budgetBytes>bytes)
+  throw new EngineError('WORKER_MESSAGE_FAILED','Unconfirmed ELA workspace limit.');
+ return ack;
+}
+function parkElaAllowance(current){
+ const {ownedBytes}=engine.updateResourceHints({pageLedger:'snapshot'});
+ if(!Number.isSafeInteger(ownedBytes)||ownedBytes<0||ownedBytes>=current)return;
+ // The UI and consumer are reserved separately by the parent. Respect the
+ // engine's learned working set, including any still-live heap capacity.
+ const engineBytes=Math.max(1,ownedBytes),ack=setElaAllowance(engineBytes);
+ if(!Number.isSafeInteger(ack.ownedBytes)||ack.ownedBytes<0||ack.ownedBytes>engineBytes)return;
+ const {id,epoch}=parentBudgetGrant;
+ return {id,epoch,engineBytes};
+}
+let phoneUI=0,phonePending=0,sleepingConsumer=null;
+const queuedExports=new Set();
+function parkPhoneConsumer(payload,report,credit,alone){
+ if(!alone||phonePending!==1||!phoneUI||parentBudgetGrant||payload?.parkConsumer!==true||
+    payload.targetBytes===0||!report?.parked||report.busy||report.unavailable||report.failures?.length||
+    report.storageBlocked||controller.signal.aborted||queuedExports.size||acks.size||
+    parameterDraft||parameterPreview||histogramOwner||normalNativePreview||energyExportOwners.size||
+    normalNativeRetirements.size||adoptedNormalNativeOwners.has(lastEnergy))return;
+ // This optimization is optional. No unknown buffer or missing ceiling
+ // receipt can make the worker report the smaller allowance.
+ try{
+  const retained=retainedElaConsumer({backing:idleFrames,classic:lastClassic,energy:lastEnergy,pixels:lastPixels,
+   source:descriptors.get(payload.imageId),comparisonIds:resultSourceOwners,
+   radical:radicalCache,extras:[energyMaxima,energySignedRanges,automaticEstimate]});
+  return phoneConsumerPlan(engine,credit,phoneUI,consumerBudget,retained);
+ }catch{return;}
+}
+const sameGrant=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+function sendExportChunk(id,sequence,chunk){
+ // A read may finish just after an explicit cancellation. Never ask a
+ // detached client for another ACK, even when the reader returned bytes.
+ if(controller.signal.aborted)throw cancelled();
+ return new Promise((resolve,reject)=>{
+  acks.set(id,{sequence,resolve,reject});
+  self.postMessage({id,chunk,sequence},[chunk.buffer]);
+ });
+}
+async function handle({id,action,payload,options},retiredExport,alone){
  const credit=options?.phoneCredit;
- const settle=(data,transfer)=>{
+ const settle=(data,transfer,plan)=>{
    if(credit!=null){
-    let held=engine?credit:0;
-    try{
-      const used=engine?.updateResourceHints({pageLedger:'snapshot'})?.ownedBytes;
-      if(Number.isSafeInteger(used))held=used+phoneUI;
-    }catch{}
-    data.phoneOwned=held;
+    const idle=plan??sleepingConsumer;
+    if(idle){
+     data.phoneOwned=idle.held;
+     data.phoneConsumerMinimum=Math.max(idle.held,idle.receipt.minimumBytes);
+    }else{
+     let held=engine?credit:0;
+     try{
+       const used=engine?.updateResourceHints({pageLedger:'snapshot'})?.ownedBytes;
+       if(Number.isSafeInteger(used)&&used>=0)held=used+phoneUI;
+     }catch{}
+     data.phoneOwned=held;
+    }
    }
    self.postMessage(data,transfer);
+   if(plan)sleepingConsumer=plan;
  };
- if(failed)return;
  try{
-  if(cancelledPreviewCommands.delete(id)&&PROVISIONAL_ACTIONS.has(action))throw cancelled();
+  if(failed)return;
+  if(retiredExport||cancelledPreviewCommands.delete(id)&&PROVISIONAL_ACTIONS.has(action))throw cancelled();
   if(action==='dispose'){
-   if(parentBudgetGrant&&JSON.stringify(options?.parentBudgetGrant)!==JSON.stringify(parentBudgetGrant))throw new EngineError('INVALID_INPUT','ELA retirement belongs to another financed worker epoch.');
+   if(engine&&!sameGrant(options?.parentBudgetGrant,parentBudgetGrant))throw new EngineError('INVALID_INPUT','ELA retirement belongs to another financed worker epoch.');
    await retireSynthesisEnergyOwners();await disposeNormalNativePreview();if(lastEnergy&&adoptedNormalNativeOwners.has(lastEnergy))await releaseEnergySurfaces();await retireEnergyExports();
    await contextEnergyView?.dispose();contextEnergyView=null;
    await selectedElaAutoCache?.dispose();selectedElaAutoCache=null;
    await automaticNativeContextOwner?.dispose();automaticNativeContextOwner=null;
+   await idleFrames.prune(null,null);
    await engine?.dispose();engine=null;lastEnergy=lastClassic=lastPixels=null;automaticSource=automaticEstimate=null;descriptors.clear();resultSourceOwners.length=0;parentBudgetGrant=null;
-   phoneUI=0;settle({id,result:{disposed:true}});return;
+   phoneUI=0;sleepingConsumer=null;financedEla=false;settle({id,result:{disposed:true}});return;
   }
   const offeredGrant=options?.parentBudgetGrant?validateElaParentGrant(options.parentBudgetGrant):null;
+  if(credit!=null&&offeredGrant)throw new EngineError('INVALID_INPUT','A parent-financed ELA worker cannot use a second phone allowance.');
+  if(!engine&&action==='cool-results'){settle({id,result:{parked:false,releasedBytes:0,reason:'worker-retired'}});return;}
   if(engine&&JSON.stringify(offeredGrant)!==JSON.stringify(parentBudgetGrant))throw new EngineError('INVALID_INPUT','ELA request belongs to another financed worker epoch.');
+  if((credit!=null||engine&&phoneUI)&&(!Number.isSafeInteger(credit)||credit<0))
+   throw new EngineError('MEMORY_LIMIT','Missing ELA phone allowance.');
+  if(sleepingConsumer&&credit<sleepingConsumer.receipt.minimumBytes)
+   throw new EngineError('MEMORY_LIMIT','Insufficient page credit to resume ELA.');
   if(!engine){
    const profile=resolveComputeProfile(options?.computeProfile||'aggressive',options?.resourceHints);
-   consumerBudget=offeredGrant?offeredGrant.consumerBytes:Math.min(Math.max(0,options?.uiRGBBudgetBytes||0),Math.floor(profile.memoryBudgetBytes/3));
+   financedEla=!!offeredGrant&&['phone','tablet'].includes(profile.workingSet?.form);
+   const envelope=phonePanelEnvelope(options,profile.memoryBudgetBytes);
+   consumerBudget=offeredGrant?offeredGrant.consumerBytes:envelope.consumerBytes;
    const budget=offeredGrant?offeredGrant.engineBytes:profile.memoryBudgetBytes-Math.max(0,options?.uiReserveBytes||0)-consumerBudget;
    if(offeredGrant&&(offeredGrant.consumerBytes!==options.uiRGBBudgetBytes||offeredGrant.uiReserveBytes!==options.uiReserveBytes))throw new EngineError('INVALID_INPUT','ELA UI reservations differ from the financed envelope.');
    if(credit!=null){
-    phoneUI=consumerBudget+Math.max(0,options?.uiReserveBytes||0);
-    if(credit-phoneUI<32*1024**2)throw new EngineError('MEMORY_LIMIT','Insufficient page credit for ELA');
+    phoneUI=envelope.uiBytes;
+    if(credit<envelope.minimumBytes)throw new EngineError('MEMORY_LIMIT','Insufficient page credit for ELA');
    }
    if(budget<32*1024**2)throw Object.assign(Error('UI reservations leave insufficient engine memory'),{code:'UI_MEMORY_BUDGET'});
    const moduleURL=engineLibraryURL(new URL('./unified-engine/src/',import.meta.url)).href;let createEngine;
    try{({createEngine}=await import(moduleURL));}
    catch(cause){throw new EngineError('WORKER_LOAD_FAILED',cause?.message||'Browser engine module could not be loaded.',{cause,details:{phase:'module-load',moduleURL}});}
    if(failed)return;
-   try{engine=createEngine({...options,memoryBudgetBytes:budget,onTemporarySession:session=>self.postMessage({temporarySession:session})});}
+   try{engine=createEngine({...options,financedEla,memoryBudgetBytes:budget,onTemporarySession:session=>self.postMessage({temporarySession:session})});}
    catch(cause){const error=normalizeResourceError(cause),failure=error?.code?error:new EngineError('WORKER_INITIALIZATION_FAILED',cause?.message||'Browser engine could not be initialized.',{cause});failure.details={...failure.details,phase:'engine-create',moduleURL};throw failure;}
   }
   if(!parentBudgetGrant&&offeredGrant)parentBudgetGrant=structuredClone(offeredGrant);
-  if(credit!=null)engine.updateResourceHints({pageLedger:'grant',bytes:Math.max(0,credit-phoneUI)});
+  if(financedEla&&options?.elaEngineBytes!==undefined)setElaAllowance(options.elaEngineBytes);
+  if(credit!=null){
+   const bytes=Math.max(0,credit-phoneUI);
+   // A missing wake acknowledgement may mean that the grant was applied.
+   // Keep the entire offer reserved until a later command confirms it.
+   if(sleepingConsumer)sleepingConsumer.held=Math.max(sleepingConsumer.held,credit);
+   const ack=engine.updateResourceHints({pageLedger:'grant',bytes});
+   if(sleepingConsumer){
+    if(![ack?.ownedBytes,ack?.budgetBytes].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=bytes))
+     throw new EngineError('WORKER_MESSAGE_FAILED','Unconfirmed ELA phone allowance.');
+    sleepingConsumer=null;
+   }
+  }
   if(action==='capabilities'){settle({id,result:{...await engine.capabilities(),...(parentBudgetGrant?{parentBudgetGrant}:{})}});return;}
   controller=new AbortController();activeCommand={id,action};let result,nextSuccessfulEnergyCohort;
+  if(planeReaders.has(action)&&idleFrames.energyCold(lastEnergy)&&lastEnergy.id===payload?.resultId)
+   lastEnergy=await idleFrames.wake(lastEnergy,controller.signal);
   if(action==='load'){
    radicalCache=null;
    if(parentBudgetGrant&&payload.id!==parentBudgetGrant.imageId)throw new EngineError('INVALID_INPUT','ELA load belongs to another financed Original.');
@@ -403,10 +529,13 @@ async function handle({id,action,payload,options}){
    if(payload.display.kind==='result'&&(!lastPixels||payload.display.revision!==displayRevision))throw Object.assign(Error('Stale result surface'),{code:'INVALID_INPUT'});
    if(payload.display.kind==='result'&&lastPixels.preview)throw Object.assign(Error('An approximate energy preview cannot be exported; wait for the exact view.'),{code:'PREVIEW_NOT_EXPORTABLE'});
    const is7c=!payload.display.radicalisation&&payload.sherloq7c===true&&payload.display.kind==='native-result'&&payload.options?.format==='png'&&payload.options?.bitDepth===16,streamInfo=is7c?engine.sherloqPngStreamInfo?.({surfaceId:payload.display.id,revision:payload.display.revision}):null;
-   if(streamInfo){const{createSHA256}=await import('./unified-engine/vendor/hash-wasm/hashes.js');const hash=await createSHA256();let byteLength=0,sequence=0;await engine.pipeSherloqPng({surfaceId:payload.display.id,revision:payload.display.revision},new WritableStream({async write(chunk){if(controller.signal.aborted)throw cancelled();const bytes=chunk.slice();hash.update(bytes);byteLength+=bytes.byteLength;const part=++sequence;await new Promise((resolve,reject)=>{acks.set(id,{sequence:part,resolve,reject});self.postMessage({id,chunk:bytes,sequence:part},[bytes.buffer]);});}}),{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})});result={descriptor:{...streamInfo,byteLength,sha256:hash.digest('hex')}};}else{
+   if(streamInfo){const{createSHA256}=await import('./unified-engine/vendor/hash-wasm/hashes.js');const hash=await createSHA256();let byteLength=0,sequence=0;await engine.pipeSherloqPng({surfaceId:payload.display.id,revision:payload.display.revision},new WritableStream({async write(chunk){if(controller.signal.aborted)throw cancelled();const bytes=chunk.slice();hash.update(bytes);byteLength+=bytes.byteLength;const part=++sequence;await sendExportChunk(id,part,bytes);}}),{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})});result={descriptor:{...streamInfo,byteLength,sha256:hash.digest('hex')}};}else{
    let descriptor,failure;
-   try{descriptor=(payload.display.radicalisation||payload.display.kind==='result')?await engine.exportPixelBuffer({pixels:payload.display.radicalisation?await radicalExport(payload.display):lastPixels,...payload.options,storage:is7c?'memory':'temporary'},{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})}):await engine.exportSurface({surfaceId:payload.display.id,revision:payload.display.revision,...payload.options,storage:is7c?'memory':'temporary'},{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})});
-    for(let offset=0;offset<descriptor.byteLength;offset+=1024**2){const {bytes}=await engine.readExport({exportId:descriptor.id,revision:descriptor.revision,offset,length:Math.min(1024**2,descriptor.byteLength-offset)},{signal:controller.signal});const sequence=offset/1024**2+1;await new Promise((resolve,reject)=>{acks.set(id,{sequence,resolve,reject});self.postMessage({id,chunk:bytes,sequence},[bytes.buffer]);});}
+   const rasterStorage=is7c?'memory':payload.groupMemory&&['png','webp','avif','heic','tiff'].includes(payload.options?.format)?'auto':'temporary';
+   const saved=payload.display.kind==='result'?idleFrames.rgb(lastPixels):null;
+   const raster=saved??payload.display;
+   try{descriptor=(payload.display.radicalisation||payload.display.kind==='result'&&!saved)?await engine.exportPixelBuffer({pixels:payload.display.radicalisation?await radicalExport(payload.display):lastPixels,...payload.options,storage:rasterStorage},{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})}):await engine.exportSurface({surfaceId:raster.id,revision:raster.revision,...payload.options,storage:rasterStorage},{signal:controller.signal,onProgress:progress=>self.postMessage({id,progress})});
+    for(let offset=0;offset<descriptor.byteLength;offset+=1024**2){const {bytes}=await engine.readExport({exportId:descriptor.id,revision:descriptor.revision,offset,length:Math.min(1024**2,descriptor.byteLength-offset)},{signal:controller.signal});const sequence=offset/1024**2+1;await sendExportChunk(id,sequence,bytes);}
     result={descriptor};
    }catch(error){failure=error;throw error;}
    finally{if(descriptor)try{await engine.releaseExport(descriptor.id);}catch(cleanup){if(!failure)throw cleanup;failure.details={...failure.details,cleanup:serializeEngineError(cleanup)};}}
@@ -417,10 +546,10 @@ else if(action==='export-energy'){
    if(parameterDraft)throw new EngineError('PREVIEW_NOT_EXPORTABLE','Changed analysis parameters are provisional; finish the exact calculation before exporting raw energy.');
    let part=0,bytes=0;
    const selected=energyContextOptions(payload);await retireEnergyExports();let nativeExport,exportOwner,exportFailed=false;try{if(payload.format==='npz'&&(isEnergyContextCollection(lastEnergy)||lastEnergy.layout==='surface')){exportOwner={descriptor:null};energyExportOwners.add(exportOwner);exportOwner.ready=Promise.resolve().then(()=>engine.exportSurface({surfaceId:lastEnergy.surface.id,revision:lastEnergy.surface.revision,format:'npz',storage:'temporary'},{signal:controller.signal})).then(value=>(nativeExport=exportOwner.descriptor=value),error=>{energyExportOwners.delete(exportOwner);throw error;});nativeExport=await exportOwner.ready;}
-   const chunks=nativeExport?(async function*(){for(let offset=0;offset<nativeExport.byteLength;offset+=1024**2){const {bytes}=await engine.readExport({exportId:nativeExport.id,revision:nativeExport.revision,offset,length:Math.min(1024**2,nativeExport.byteLength-offset)},{signal:controller.signal});yield bytes;}})():energyExportChunks(lastEnergy,payload.format,{engine,signal:controller.signal});
+   const chunks=nativeExport?(async function*(){for(let offset=0;offset<nativeExport.byteLength;offset+=1024**2){const {bytes}=await engine.readExport({exportId:nativeExport.id,revision:nativeExport.revision,offset,length:Math.min(1024**2,nativeExport.byteLength-offset)},{signal:controller.signal});yield bytes;}})():energyExportChunks(lastEnergy,payload.format,{engine,saved:idleFrames.exportFields(lastEnergy,controller.signal),signal:controller.signal});
    for await(const chunk of chunks){
     if(controller.signal.aborted)throw cancelled();const data=chunk.slice(),sequence=++part;
-    await new Promise((resolve,reject)=>{acks.set(id,{sequence,resolve,reject});self.postMessage({id,chunk:data,sequence},[data.buffer]);});bytes+=chunk.length;
+    await sendExportChunk(id,sequence,data);bytes+=chunk.length;
    }
    result={streamed:true,bytesWritten:bytes,mime:payload.format==='npz'?'application/zip':'application/json',...selected};}catch(error){exportFailed=true;throw error;}finally{if(exportOwner)try{await closeEnergyExport(exportOwner);}catch(error){if(!exportFailed)throw error;}}
   }else if(action==='view-energy'){
@@ -464,6 +593,11 @@ else if(action==='export-energy'){
     previewBounds(payload.preview);visibleEnergySourceKey=payload.sourceKey;
     result=await energyParameterPreview().warmInputs(lastEnergy,{...energyContextOptions(payload),params:lastEnergy.provenance.params,presentation:payload.presentation,backend:payload.backend??'auto',preview:{...payload.preview,maxWorkingBytes:previewWorkingBytes(),maxPixels:Math.min(ADAPTIVE_PREVIEW_MAX_PIXELS,Math.floor(Math.max(0,consumerBudget-(lastPixels?.data?.byteLength??0))/6))},signal:controller.signal});
    }else result=await engine.prepareElaClassicPreview({...payload,...(domain?{sourceRegionDomain:domain.descriptor}:{})},{signal:controller.signal});result={...result,preparedModules,metrics:{...result.metrics,modulePreparationMilliseconds}};
+  }else if(action==='cool-results'){
+   const loan=financedEla&&options?.elaEngineBytes!==undefined;
+   result=await coolElaResult(payload,controller.signal,loan);
+   if(result.parked&&loan)
+    result.elaAllowance=parkElaAllowance(options.elaEngineBytes);
   }else if(action==='park-visible-preview'){
    if(payload.mode==='biomes'){if(payload.sourceKey===visibleEnergySourceKey)await disposeParameterPreview();result={parked:true};}
    else result=await engine.parkElaClassicPreview(payload,{signal:controller.signal});
@@ -513,7 +647,10 @@ else if(action==='export-energy'){
    retainResultSource(output);
    // Successful publication transfers comparison ownership to the bounded
    // source registry. A failed unpublished Classic owner keeps its own alias.
-   if(nextClassic)delete nextClassic.comparisonSurface;
+   if(nextClassic){
+    if(phoneUI&&nextClassic.sourceRegionDomain)nextClassic.sourceRegionSourceSurface=output.sourceRegionSourceSurface;
+    delete nextClassic.comparisonSurface;
+   }
    lastClassic=nextClassic;published=true;
    if(output.metrics?.promotedPreview)output.metrics.totalMs=previewNow()-normalCommitStarted;
    parameterDraft=false;parameterDraftKind=null;
@@ -522,10 +659,17 @@ else if(action==='export-energy'){
    }catch(error){normalFailed=true;normalPrimary=error;throw error;}
    finally{if(normalAdoption)try{await retireNormalNative(normalAdoption);}catch(cleanup){if(!normalFailed)throw cleanup;if(normalPrimary&&typeof normalPrimary==='object'&&Object.isExtensible(normalPrimary))normalPrimary.nativeCandidateCleanup=serializeEngineError(cleanup);}}
   }else throw Error('Unknown worker action');
-  settle({id,result},result?.pixels?.data?[result.pixels.data.buffer]:[]);
+  const plan=action==='cool-results'&&credit!=null?parkPhoneConsumer(payload,result,credit,alone):null;
+  if(plan)result.phoneConsumer=plan.receipt;
+  settle({id,result},result?.pixels?.data?[result.pixels.data.buffer]:[],plan);
   if(action==='run')successfulSynthesisEnergyCohort=nextSuccessfulEnergyCohort??null;
  }catch(error){if(!failed){const normalized=error?.name==='AbortError'||activeCommand?.id===id&&controller?.signal.aborted?new EngineError('CANCELLED','The provisional calculation was cancelled.',{cause:error}):normalizeResourceError(error),failure=normalized?.code!==undefined&&typeof normalized.code!=='string'?new EngineError('INTERNAL',normalized?.message??'Worker calculation failed.',{cause:normalized}):normalized;settle({id,error:serializeEngineError(failure)});}}
- finally{acks.delete(id);cancelledPreviewCommands.delete(id);if(activeCommand?.id===id)activeCommand=null;}
+ finally{
+  const cleanup=idleFrames.prune(lastEnergy,lastPixels);
+  if(cleanup)try{await cleanup;}catch{/* Keep the owner for retry before final disposal. */}
+  if(credit!=null)phonePending--;
+  acks.delete(id);cancelledPreviewCommands.delete(id);if(activeCommand?.id===id)activeCommand=null;
+ }
 }
 installWorkerMessageProtocol(self,data=>{
  if(typeof data.action!=='string'||data.action!=='cancel'&&(!Number.isSafeInteger(data.id)||data.id<=0))throw workerMessageFailure('ela-endpoint','message','invalid-command');
@@ -534,7 +678,20 @@ installWorkerMessageProtocol(self,data=>{
  if(data.action==='cancel-preview'){if(activeCommand?.id===data.id&&PROVISIONAL_ACTIONS.has(activeCommand.action))controller?.abort();else{cancelledPreviewCommands.add(data.id);while(cancelledPreviewCommands.size>128)cancelledPreviewCommands.delete(cancelledPreviewCommands.values().next().value);}return;}
  // Source retirement is observed immediately, ahead of the serial queue. A
  // value's cancel-preview only aborts its command and leaves idle inputs alive.
- if(data.action==='dispose'||data.action==='load'||data.action==='park-visible-preview'&&data.payload?.mode==='biomes'&&data.payload?.sourceKey===visibleEnergySourceKey)parameterPreview?.cancelSource?.();
+ const grant=data.options?.parentBudgetGrant;
+ const disposing=data.action==='dispose'&&(!engine||sameGrant(grant,parentBudgetGrant));
+ // A single cancel targets only the active reader. A queued export could
+ // otherwise start before dispose and wait forever for its former client.
+ // Mark only matching, not-yet-started requests. The active transfer retains
+ // its normal final acknowledgement unless explicitly cancelled.
+ if(disposing)for(const ticket of queuedExports)if(sameGrant(ticket.grant,grant))ticket.retired=true;
+ const ticket=data.action==='export-raster'||data.action==='export-energy'?{grant,retired:false}:null;
+ if(ticket)queuedExports.add(ticket);
+ if(disposing||data.action==='load'||data.action==='park-visible-preview'&&data.payload?.mode==='biomes'&&data.payload?.sourceKey===visibleEnergySourceKey)parameterPreview?.cancelSource?.();
  // Pixel-window requests and calculations must not race the engine's BUSY guard.
- queue=queue.then(()=>handle(data));return queue;
+ const phone=data.options?.phoneCredit!=null,alone=phone&&++phonePending===1;
+ queue=queue.then(()=>{
+  if(ticket)queuedExports.delete(ticket);
+  return handle(data,ticket?.retired,alone);
+ });return queue;
 },{label:'ela-endpoint',onFailure:error=>{if(failed)return;failed=true;controller?.abort();for(const ack of acks.values())ack.reject(error);acks.clear();self.postMessage({fatal:serializeEngineError(error)});}});

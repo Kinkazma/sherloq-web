@@ -13,7 +13,7 @@ import {decodeTiffBlocks,tiffStreamPlan} from './tiff-stream.js';
 import {selectTiffOriginalBacking,createTiffImportRetirement} from './tiff-original-memory.js';
 import {decodePngRows,pngStreamPlan} from './png-stream.js';
 import {EngineError,checkAbort} from './errors.js';
-import {createBlobSource} from './blob-source.js';import {createTemporarySession} from './temporary-storage.js';import {createSegmentedBytes} from './segmented-bytes.js';import {createRgbSurface} from './rgb-surface.js';import {inspectJpegBlob,decodeJpegRows,JPEG_ID,jpegCodec} from './jpeg.js';
+import {createBlobSource} from './blob-source.js';import {createTemporarySession} from './temporary-storage.js';import {allowIdleStorage,createSegmentedBytes} from './segmented-bytes.js';import {createRgbSurface} from './rgb-surface.js';import {inspectJpegBlob,decodeJpegRows,JPEG_ID,jpegCodec} from './jpeg.js';
 export function contiguousSurface(pixels,budget){const store={byteLength:pixels.data.byteLength,storage:'memory',readInto(target,offset){target.set(pixels.data.subarray(offset,offset+target.length));return target;}};const surface=createRgbSurface(store,{width:pixels.width,height:pixels.height,budget,ownsStore:false});let closed=false;const dispose=surface.dispose;surface.dispose=()=>{closed=true;return dispose();};const alive=()=>{if(closed)throw new EngineError('DISPOSED','Pixel surface disposed.');};surface.readSampledWindow=(tile,options={})=>{alive();return samplePixels(pixels,tile,{budget,...options,alive});};return surface;}
 // A RAM Original may later need segmented working/output storage. Its lazy
 // session belongs to that Original, never to a disposable result or crop view.
@@ -41,21 +41,25 @@ export async function loadSegmentedJpeg(blob,{budget,signal,onProgress,temporary
   return sessionPending;
  }
  try{
-  const sha256=await source.sha256({signal,onProgress:fraction=>onProgress?.({phase:'original-sha256',fraction})});checkAbort(signal);
-  const header=await inspectJpegBlob(source,{signal,allowCmyk:true});
+  const sha256=await source.sha256({signal,cacheForDecode:true,onProgress:fraction=>onProgress?.({phase:'original-sha256',fraction})});checkAbort(signal);
+  const header=await inspectJpegBlob(source,{signal,allowCmyk:true,groupJpegHeaders:true,budget});
   if(header.channels===4){source.dispose();return await loadExtendedImage(blob,{name:blob.name,layout:'segmented',budget,signal,onProgress,temporarySessionId,onTemporarySession});}
   const n=header.sourceWidth*header.sourceHeight,
    coefficientBytes=header.progressive?Math.ceil(header.sourceWidth/8)*Math.ceil(header.sourceHeight/8)*64*6:0,
    paged=header.progressive||blob.size+32*1024**2>512*1024**2,
-   decodeAllowance=paged?67*1024**2:Math.max(blob.size+coefficientBytes+32*1024**2,jpegCodec.memoryBytes())+9*1024**2,
-   fits=n*3+decodeAllowance<=budget.limit-budget.retained-budget.active;
+   readBytes=paged?Math.min(65536,blob.size):0,
+   // A paged read may need to verify its entire block after eviction.
+   decodeAllowance=paged?Math.max(67*1024**2,66*1024**2+source.readWorkingBytes(readBytes)):Math.max(blob.size+coefficientBytes+32*1024**2,jpegCodec.memoryBytes())+9*1024**2,
+   available=budget.limit-budget.retained-budget.active-n*3,
+   fits=available>=decodeAllowance||(paged&&available>=67*1024**2&&
+    available>=66*1024**2+readBytes+blob.size&&source.hasCachedRanges());
   if(!fits)await ensureTemporarySession({signal});
   store=await createSegmentedBytes(n*3,{budget,storage:fits?'memory':'temporary',temporarySession:session,signal});
   const started=performance.now(),decode=paged?await decodePagedJpegRows(source,header,store,{budget,signal,getTemporarySession:()=>ensureTemporarySession({signal}),onProgress}):await decodeJpegRows(source,header,store,{directRaster:true,budget,signal,onProgress:f=>onProgress?.({phase:'decode',fraction:f})}),decodeMs=performance.now()-started;
   checkAbort(signal);
   surface=createRgbSurface(store,{width:header.sourceWidth,height:header.sourceHeight,orientation:header.orientation,budget});
   const oriented=await prepareOrientedSourceCache(surface,{budget,temporarySession:session,signal,onProgress});surface=oriented.surface;
-  const provenance={decoder:JPEG_ID,format:'jpeg',sourceFormat:'jpeg',chroma:header.chroma,...(paged?{coefficientStorage:'global-virtual-arrays',coefficientCacheBytes:8*1024**2}:{}),layout:'segmented-scanlines',orientation:header.orientation,orientationApplied:true,sourceSize:[header.sourceWidth,header.sourceHeight],icc:header.icc?'present, not applied (native policy)':'absent',depth:8,alpha:'absent',interpolation:'none'};
+  const provenance={decoder:JPEG_ID,format:'jpeg',sourceFormat:'jpeg',chroma:header.chroma,...(paged?{coefficientStorage:'global-virtual-arrays',coefficientCacheBytes:decode.coefficientCacheBytes}:{}),layout:'segmented-scanlines',orientation:header.orientation,orientationApplied:true,sourceSize:[header.sourceWidth,header.sourceHeight],icc:header.icc?'present, not applied (native policy)':'absent',depth:8,alpha:'absent',interpolation:'none'};
   return {kind:'image',segmented:true,ownsTemporarySession:!providedSession,source,store,surface,get session(){return session;},ensureTemporarySession,sha256,provenance,retainedBytes:0,metrics:{decodeMs,...decode,...oriented.metrics,storage:store.storage,temporaryBackend:session?.backend??null,temporaryFallback:session?.fallback??null,temporaryBytes:session?store.byteLength+(oriented.metrics.orientationCacheBytes??0):0,originalBlobBytes:blob.size,originalBlobResidency:'browser-managed; not measured as zero RAM'}};
  }catch(error){try{try{await surface?.dispose();if(!surface)await store?.dispose();}finally{if(!providedSession)await session?.dispose();}}catch(cleanup){error.temporaryCleanupError={code:cleanup.code??'STORAGE_IO',message:cleanup.message};}finally{source.dispose();}throw error;}
 }
@@ -86,7 +90,7 @@ export async function loadSegmentedPng(blob,{header,animationDetected=false,budg
   checkAbort(taskSignal);if(session)return session;if(!sessionPending)sessionPending=(async()=>{const value=await createTemporarySession({budget,signal:taskSignal,id:temporarySessionId});session=value;onTemporarySession?.({id:value.id,backend:value.backend});return value;})().finally(()=>{sessionPending=null;});return sessionPending;
  }
  try{
-  const sha256=await source.sha256({signal,onProgress:fraction=>onProgress?.({phase:'original-sha256',fraction})});checkAbort(signal);
+  const sha256=await source.sha256({signal,cacheForDecode:true,onProgress:fraction=>onProgress?.({phase:'original-sha256',fraction})});checkAbort(signal);
   const inspected=await inspectPngSource(source,{signal,account:n=>budget.reserve(n)});header=inspected.header;if(inspected.metrics.animationDetected)throw new EngineError('UNSUPPORTED_FORMAT','Animated PNG needs a separately qualified segmented frame policy.');
   if(needsPngColorDisplay8(header))colorDisplay=await createPngColorDisplay8(header,{budget,signal,backend:colorBackend});
   const n=header.sourceWidth*header.sourceHeight,plan=pngStreamPlan(header.sourceWidth,header.sourceHeight),fits=n*3+plan.workingBytes+2*1024**2<=budget.limit-budget.retained-budget.active;
@@ -110,7 +114,7 @@ export async function loadSegmentedTiff(blob,{header,budget,signal,onProgress,te
   checkAbort(taskSignal);if(session)return session;if(!sessionPending)sessionPending=(async()=>{const value=await createTemporarySession({budget,signal:taskSignal,id:temporarySessionId});session=value;onTemporarySession?.({id:value.id,backend:value.backend});return value;})().finally(()=>{sessionPending=null;});return sessionPending;
  }
  try{
-  const sha256=await source.sha256({signal,onProgress:fraction=>onProgress?.({phase:'original-sha256',fraction})});checkAbort(signal);
+  const sha256=await source.sha256({signal,cacheForDecode:true,onProgress:fraction=>onProgress?.({phase:'original-sha256',fraction})});checkAbort(signal);
   ({header}=await inspectTiffSource(source,{signal,account:n=>budget.reserve(n)}));
   const n=header.sourceWidth*header.sourceHeight,plan=tiffStreamPlan(header),admission=selectTiffOriginalBacking(plan,{budget,outputBytes:n*3}),fits=admission.storage==='memory';
   if(!fits)await ensureTemporarySession({signal});store=await createSegmentedBytes(n*3,{budget,storage:fits?'memory':'temporary',temporarySession:session,getTemporarySession:ensureTemporarySession,signal});
@@ -131,11 +135,18 @@ export function requireSegmentedOperation(operation){if(operation!=='inspection.
 
 /** Reuse the common native PNG/JPEG source paths, selected by original bytes. */
 export async function loadM2SegmentedOriginal(blob,options){
+ const image=await loadPrivateOriginal(blob,options);
+ // This RGB copy belongs to a single analysis host. The workspace's
+ // Original and any external reader stay independent and keep their layout.
+ if(image.ownsTemporarySession!==false)allowIdleStorage(image.store,image.ensureTemporarySession);
+ return image;
+}
+async function loadPrivateOriginal(blob,options){
  const signature=new Uint8Array(await blob.slice(0,8).arrayBuffer());
  if(signature[0]===255&&signature[1]===216)return loadSegmentedJpeg(blob,options);
  const isTiff=signature[0]===73&&signature[1]===73||signature[0]===77&&signature[1]===77;
  if(isCameraRaw(options.name??blob.name)||!isTiff&&signature[0]!==137)return loadExtendedImage(blob,options);
  if(isTiff){const source=createBlobSource(blob,{budget:options.budget});try{const {header}=await inspectTiffSource(source,{signal:options.signal,account:n=>options.budget.reserve(n)});return await loadSegmentedTiff(blob,{...options,header});}finally{source.dispose();}}
  const source=createBlobSource(blob,{budget:options.budget});const release=options.budget.reserve(4*1024**2);
- try{const {header,metrics}=await inspectPngSource(source,{signal:options.signal,account:n=>options.budget.reserve(n)});return await loadSegmentedPng(blob,{...options,header,animationDetected:metrics.animationDetected});}finally{release();source.dispose();}
+ try{const {header,metrics}=await inspectPngSource(source,{signal:options.signal,account:n=>options.budget.reserve(n),groupPngHeaders:true,budget:options.budget});return await loadSegmentedPng(blob,{...options,header,animationDetected:metrics.animationDetected});}finally{release();source.dispose();}
 }

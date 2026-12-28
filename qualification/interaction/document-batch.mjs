@@ -19,7 +19,10 @@ export async function mountDocumentBatch(fields){
   const {observeRoute}=await import('./browser/backend.mjs');
   const {mountBatchUI}=await import(root+'batch-ui.js?v=0.35');
   const {createBatchRunner}=await import(root+'batch-runner.js?v=0.35');
-  const {canReviewTextAmbiguity}=await import(root+'batch-scientific-preparation.js?v=0.33.2');
+  const {canReviewTextAmbiguity,scopeFingerprint,SCIENTIFIC_SCOPE_POLICY}=await import(root+'batch-scientific-preparation.js?v=0.33.2');
+  const {rectanglePolygon,rectangleComplement,scientificScopeEnvelope}=await import(root+'batch-scope-geometry.js?v=0.33.2');
+  const {assertBatchScientificScope}=await import(root+'batch-catalog.js?v=0.35');
+  const imposed=new WeakMap();
   let ui,active,start;
   const times=new WeakMap(),retries=new WeakSet();
   function runnerFactory(options){
@@ -48,6 +51,72 @@ export async function mountDocumentBatch(fields){
     if(warnings.some(w=>w.code==='NO_IDENTIFIED_ACQUISITION'))return 'no-acquisition';
     if(warnings.some(w=>w.code==='TEXT_DETECTION_INCOMPLETE'))return 'text-incomplete';
     return 'review';
+  }
+  // Cloning tools receive polygon arrays in source-pixel coordinates. Compare
+  // those arrays independently of detector metadata or the preparation ID.
+  const geometry=(image,regions,excluded)=>Array.isArray(regions)&&Array.isArray(excluded)?
+    digest([image.width,image.height,regions,excluded]):null;
+  async function applyZones(files){
+    // The host has already awaited import. A read-only thumbnail may start
+    // between that check and this call, so guard processing and the actual
+    // selection, without treating display work as a new import.
+    if(ui.running)throw Error('Batch still preparing');
+    const before=await inventory(files);
+    const summary={requested:0,applied:0,automatic:before.selected,unmatched:[]};
+    const byPixels=new Map();
+    for(const [k,row] of before.records.entries()){
+      if(!row.pixels||byPixels.has(row.pixels))throw Error('Ambiguous pixel identity');
+      byPixels.set(row.pixels,k);
+    }
+    const prepared=[];
+    for(const [d,file] of files.entries())for(const [i,z] of (file.zones??[]).entries()){
+      const [page,pixels,width,height,x0,y0,x1,y1]=z;
+      const document=d+1,index=i+1,k=byPixels.get(pixels),row=before.records[k];
+      const refuse=reason=>summary.unmatched.push({document,index,reason});
+      summary.requested++;
+      if(!row||!row.places.some(([id,p])=>id===document&&p===page)){
+        refuse('not-found');continue;
+      }
+      const image=ui.model.images[k],old=image.preparation,sourceSha256=image.sourceSha256;
+      if(row.width!==width||row.height!==height){refuse('dimensions');continue;}
+      if(!old||image.hash!==pixels||!hash(sourceSha256)||sourceSha256!==old.sourceSha256||
+         (file.ext!=='pdf'&&file.sha256!==sourceSha256)||old.width!==width||old.height!==height||
+         !hash(old.fingerprint)||old.fingerprint!==await scopeFingerprint(old)){
+        refuse('source');continue;
+      }
+      // A test selection must never broaden an existing Original ceiling or
+      // override an editorial decision. This route imports unmodified files.
+      if(imposed.has(image)||old.manual||old.text?.review||old.sourceRegionDomain||old.sourceRegionCeiling||
+         image.sourceRegionCeiling||image.originalSourceRegions||old.originalSourceRegions){
+        refuse('protected-scope');continue;
+      }
+      const r={x0,y0,x1,y1},region={...r,polygon:rectanglePolygon(r),type:'unknown',label:'Qualification rectangle'};
+      const regions=[region],excluded=rectangleComplement(regions,width,height);
+      const envelope=scientificScopeEnvelope({regions,excluded,width,height,sourceSha256});
+      if(!excluded.length||!envelope||envelope.countIncluded!==(x1-x0)*(y1-y0)){
+        refuse('invalid-geometry');continue;
+      }
+      // Only the requested rectangle and its complement define this test.
+      // No OCR proposal is silently treated as a human decision.
+      const scope={...SCIENTIFIC_SCOPE_POLICY,version:'batch-qualification-rectangle-1',
+        width,height,sourceSha256,status:'ready',family:'unknown',regions,searchRegions:[{...region}],
+        excluded,envelope,models:{},warnings:[],text:{status:'complete',source:'qualification',
+          detections:[],polygons:[],policy:'only-explicit-rectangle'},
+        coverage:{acquisitions:'qualification',exhaustive:false},
+        provenance:{actor:'qualification',previousFingerprint:old.fingerprint}};
+      scope.fingerprint=await scopeFingerprint(scope);
+      assertBatchScientificScope({...image,preparation:scope});
+      prepared.push({image,scope,zone:{actor:'qualification',document,index,
+        previousState:row.state,previousScope:row.scope}});
+    }
+    if(ui.running||JSON.stringify(before)!==JSON.stringify(await inventory(files))||ui.running)
+      throw Error('Selection changed during annotation');
+    for(const {image,scope,zone} of prepared){
+      image.preparation=scope;image.family=scope.family;image.selected=true;
+      imposed.set(image,zone);summary.applied++;
+    }
+    if(prepared.length)ui.refreshExperimentalTools();
+    return summary;
   }
   async function inventory(files){
     const {images,studies,errors}=ui.model;
@@ -90,16 +159,21 @@ export async function mountDocumentBatch(fields){
       if(image.encoding==='pdf-decoded-png')decodedPdf++;
       // The digest covers the proposed zones, detections and original review
       // state. Do not copy polygons, OCR text, image bytes or display names.
+      const polygons=(scope?.searchRegions??scope?.regions)?.map(r=>r.polygon??rectanglePolygon(r));
+      if(image.selected&&(assertBatchScientificScope(image).fingerprint!==await scopeFingerprint(scope)||
+         image.sourceSha256!==scope.sourceSha256))throw Error('Preparation identity changed');
       records.push({state,selected:image.selected,encoding:image.encoding,
         places:[...places.values()],width:image.width,height:image.height,
-        pixels:hash(image.hash),scope:await digest(scope??null)});
+        pixels:hash(image.hash),scope:await digest(scope??null),
+        preparation:hash(scope?.fingerprint),geometry:await geometry(image,polygons,scope?.excluded),
+        ...(imposed.has(image)&&{zone:imposed.get(image)})});
     }
     return {items,records,images:images.length,selected,review,excluded,decodedPdf,embeddedJpeg,
       busy:ui.running,errors:errors.length,...(refused.length&&{refused})};
   }
-  function outputs(){
+  async function outputs(){
     const {images}=ui.model;
-    const observed=images.flatMap((image,i)=>image.runs.map(run=>{
+    const observed=images.flatMap((image,i)=>image.runs.map(async run=>{
       const route=observeRoute(run,image),signals=route.signals;
       // Sparse SIFT/ORB expose the completed pipeline's declared backend in
       // both metrics and provenance. Retain the source of the label. This
@@ -126,10 +200,12 @@ export async function mountDocumentBatch(fields){
       if(retries.has(run))fallbacks.push({owner:'runner',field:'cpu-retry',to:'cpu'});
       return {image:i+1,tool:run.toolId,status:run.status,actual,source,signals,
         fallback:fallbacks.length>0,...(fallbacks.length&&{fallbacks}),flagged:run.positive===true,
+        preparation:hash(run.preparation?.fingerprint),
+        geometry:await geometry(image,run.effectiveParams?.regions,run.effectiveParams?.excluded),
         ms:times.get(run)??null,
         ...(error&&{error:/^[A-Z0-9_]{1,72}$/.test(error)?error:'other'})};
     }));
-    return observed;
+    return Promise.all(observed);
   }
   // The result tab repeats import errors under each study. A tool error
   // with the same text must still count, even on a different study.
@@ -147,7 +223,7 @@ export async function mountDocumentBatch(fields){
     }
     return count;
   }
-  globalThis.labDocuments={inventory,outputs,repeatedImportErrors,busy:()=>ui.busy,
+  globalThis.labDocuments={inventory,applyZones,outputs,repeatedImportErrors,busy:()=>ui.busy,
     ordinal:id=>ui.model.images.findIndex(i=>i.id===id)+1};
 }
 

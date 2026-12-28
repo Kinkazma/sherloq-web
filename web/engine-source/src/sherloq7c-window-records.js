@@ -58,7 +58,9 @@ export function sherloq7cWindowRecords(result,budget,{threshold=255,invert=false
  }
  function surface(key,format){
   const id=crypto.randomUUID(),reads=readTickets(),scalar=format==='float64',native=format==='rgb16',channels=scalar?1:3,Type=scalar?Float64Array:native?Uint16Array:Uint8Array;
-  const semantics=scalar?'Sherloq7C normalized scalar intensity before RGB quantization and optional presentation threshold/inversion.':native?(threshold<255||invert?'Native RGB16 after presentation threshold/inversion; the certificate describes the preceding scalar stage.':'Sherloq native unsigned RGB16 output; display RGB8 is separate.'):'Sherloq RGB8 presentation derived from the frozen native RGB16 output.';
+  const semantics=result.metrics?.effectiveComputationMode==='mini'
+   ?(scalar?'Sherloq-Mini approximate intensity before quantization and optional finish.':'Sherloq-Mini '+format+' output including optional presentation finish.')
+   :scalar?'Sherloq7C normalized scalar intensity before RGB quantization and optional presentation threshold/inversion.':native?(threshold<255||invert?'Native RGB16 after presentation threshold/inversion; the certificate describes the preceding scalar stage.':'Sherloq native unsigned RGB16 output; display RGB8 is separate.'):'Sherloq RGB8 presentation derived from the frozen native RGB16 output.';
   const view={descriptor:Object.freeze({id,revision:1,width,height,sourceWidth:width,sourceHeight:height,orientation:1,format,coordinates:'selected-output-resolution',storage:'memory',semantics,...(proxy?{proxy}:{}),...(native?{bitDepth:16,channelOrder:'RGB'}:{})}),
    async readWindow({x=0,y=0,width:w=width,height:h=height}={}, {signal}={}){
     checkAbort(signal);const ticket=reads.begin();
@@ -80,7 +82,7 @@ export function sherloq7cWindowRecords(result,budget,{threshold=255,invert=false
      const g=displayGeometry({width,height},tile);
      if(!scalar&&!native&&typeof result.readSampledWindow==='function'){
       const part=await result.readSampledWindow(tile,{signal}),release=reads.lease(work,()=>part.release());transferred=true;
-      try{checkAbort(signal);finish(part.pixels.data,threshold,invert);return{...part,release};}
+      try{checkAbort(signal);finish(part.pixels.data,threshold,invert);return{...part,pixels:{...part.pixels},release};}
       catch(error){try{await release();}catch(cleanupError){throw withCleanup(error,cleanupError);}throw error;}
      }
      if(g.step===1){const part=await view.readWindow({x:g.x,y:g.y,width:g.w,height:g.h},{signal});return{...part,metrics:{sourceBytes:part.pixels.data.byteLength}};}

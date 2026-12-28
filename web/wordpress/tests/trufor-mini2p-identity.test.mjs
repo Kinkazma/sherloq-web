@@ -13,6 +13,7 @@ const model = JSON.parse(read(mini + 'model.json'));
 const product = JSON.parse(read('trufor-product/integration.json')).models[operation];
 const base = 'https://mini2p.invalid/assets/';
 const doubles = {
+  'runtime-context.js': 'export {};',
   'tool-client.js': `export const createToolClient = ({runFixture,m2Factory,mobile}) => ({
     async run(task) {
       if(mobile)await m2Factory({method:'trufor', computeProfile:'phone'});
@@ -29,7 +30,7 @@ const doubles = {
   'unified-engine/src/trufor-analyzer.js': 'export const createTruforAnalyzer = () => ({dispose(){}});',
   'unified-engine/src/trufor-source-region-router.js':
     'export const createTruforSourceRegionRouter = options => options.nativeFactory(options);',
-  'unified-engine/src/errors.js': 'export function checkAbort(){} export class EngineError extends Error {}',
+  'unified-engine/src/errors.js': 'export function checkAbort(){} export function controlCheckpoint(){} export function requireValue(ok){if(!ok)throw Error("Invalid input");} export function createCooperator(){return async()=>{};} export class EngineError extends Error {}',
   'unified-engine/src/neural-graph-pool.js': 'export class NeuralGraphPool {clear(){} dispose(){}}',
   'unified-engine/src/temporary-storage.js': 'export function createTemporarySession(){throw Error("unexpected spill");}',
   'unified-engine/src/neural-tensor-store.js':
@@ -42,6 +43,7 @@ const doubles = {
     export const prepareRgb = () => ({dispose(){}});
     export const prepareNoise = data => ({data, dispose(){}});
     export const runOnceWithNoise = (_session, _rgb, noise) => ({
+      neuron333_activation: new Float32Array(8 * 9),
       score: [0.25], map: noise.data, confidence: noise.data, noiseprint_pp: noise.data
     });`,
 };
@@ -82,6 +84,7 @@ test('Mini 2P requires both product identity and GPU work for each execution rou
   })};
   const result = await analyser.analyze({surface}, {}, {backend: 'webgpu'});
   t.after(() => result.release());
+  assert.deepEqual(result.data.metadata.neuron333.grid, [9, 8]);
   const {provenance, metrics} = result;
   const task = {operation, params: {}, backend: 'webgpu'};
   const valid = {status: 'ok', provenance, metrics: {...metrics, qualificationGpu: {actualGpuWork: true}}};

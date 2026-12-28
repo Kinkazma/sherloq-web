@@ -1,34 +1,41 @@
-import {postPhonePanel,settlePhonePanel,terminatePanel} from './unified-engine/src/phone-page.js';
+import {createOpeningProgress} from './opening-progress.js';
+import {histogramReport} from './export-recipe.js';
+import {timingOperation} from './progress-costs.js';
+import {createProgressDisplay} from './analysis-progress.js';
+import {rememberProcessing,rememberDisplay,analysisExport,processingReportName,writeProcessed} from './export-processing.js';
+import {createMobileElaOwner} from './ela-residency.js';
+import {createPanelResidency} from './panel-residency.js?v=0.38.0';
+import {postPhonePanel,postPhonePreview,settlePhonePanel,terminatePanel} from './unified-engine/src/phone-page.js';
 import {elabitrateParams,elabitrateNormalize} from './unified-engine/src/elabitrate.js';
-import {positionViewportPopup as positionRadicalPopup} from './viewport-popup.js?v=0.37.2';
+import {positionViewportPopup as positionRadicalPopup} from './viewport-popup.js?v=0.33.2';
 import {resolveComputeProfile as resolveWorkerProfile} from './unified-engine/src/profiles.js';
-import {nativePreviewAnswerOwned,acceptNativePreviewForUI,showNativePreviewForUI,retireNativePreviewClient,createElaSourceLoans,comparisonPresentationGeometry,sourceRegionPresentationGeometry,elaParentBudgetPlan,elaParentBudgetCovers,createElaParentBudgetOwner,disposeElaWorker,createFirstSourceFrameGate,createVisiblePreviewPreparation,visiblePreviewRPC,createElaSynthesisState,mountElaSynthesisControls,validElaSynthesisSession,createDepthBitIntent,createRetainedDisplayReadOwner,createAutomaticElaContextControl,createCompositeRegionalPresentation,createCompositeResultRetirement,canPersistSettingsDraft,nativeSupportNotice,isCloneWindowOperation,automaticSourceContext,captureAutomaticSourceContext,automaticSourceContextMatches,prepareParameterScientificTask,jpegDctAutomaticPreflight,jpegDctFormatNotice,checkOriginalJpeg,hasProgressCounts,progressText,renderProgress,nativeContextEvaluationNotice,sourceRegionApplicability,createOcrTextLayer,bindInteractiveControl,createAutomaticD2PreviewSession,createParameterPreviewSession,createPreviewContinuity,createGenericHeldPreviewOwner,createLocalHeldPreviewOwners,analysisReportFilename,analysisImageFilename,createPointerLoupe,mapLoupePresentation,localizeStatus,errorText,createToolWorkspace,createIndividualRegionController,createAutomaticProgress,automaticSelection,automaticReport,automaticAnalysisIncomplete,automaticNativeGroupNotice,createEnergyUI,createEnergyHistogramUI,createRawDevelopmentHistogramSource,createLocalChannelHistogram,createHistogramChannelImage,createHistogramImageRenderer,createNativeColorClient,createHistogramImageExportSurface,histogramImageExportSize,bindElaPreviewGesture,createWindowLayout,exportRGBPNG} from './opening-panel-a579a2155dd816345b77.mjs';
+import {nativePreviewAnswerOwned,acceptNativePreviewForUI,showNativePreviewForUI,retireNativePreviewClient,createElaSourceLoans,comparisonPresentationGeometry,sourceRegionPresentationGeometry,elaParentBudgetPlan,elaParentBudgetCovers,createElaParentBudgetOwner,disposeElaWorker,createFirstSourceFrameGate,createVisiblePreviewPreparation,visiblePreviewRPC,createElaSynthesisState,mountElaSynthesisControls,validElaSynthesisSession,createDepthBitIntent,createRetainedDisplayReadOwner,createAutomaticElaContextControl,createCompositeRegionalPresentation,createCompositeResultRetirement,canPersistSettingsDraft,nativeSupportNotice,isCloneWindowOperation,automaticSourceContext,captureAutomaticSourceContext,automaticSourceContextMatches,prepareParameterScientificTask,jpegDctAutomaticPreflight,jpegDctFormatNotice,checkOriginalJpeg,hasProgressCounts,progressText,renderProgress,nativeContextEvaluationNotice,sourceRegionApplicability,createOcrTextLayer,bindInteractiveControl,createAutomaticD2PreviewSession,createParameterPreviewSession,createPreviewContinuity,createGenericHeldPreviewOwner,createLocalHeldPreviewOwners,analysisReportFilename,analysisImageFilename,createPointerLoupe,mapLoupePresentation,localizeStatus,errorText,createToolWorkspace,createIndividualRegionController,createAutomaticProgress,automaticSelection,automaticReport,automaticAnalysisIncomplete,automaticNativeGroupNotice,createEnergyUI,createEnergyHistogramUI,createRawDevelopmentHistogramSource,createLocalChannelHistogram,createHistogramChannelImage,createHistogramImageRenderer,createNativeColorClient,createHistogramImageExportSurface,histogramImageExportSize,bindElaPreviewGesture,createWindowLayout,exportRGBPNG} from './opening-panel-8f7cb99f15d947b0c6df.mjs';
 import {native16CapabilityParametersAdmitted} from './unified-engine/src/native16-parameter-contract.js';
 import {sourceDefaultWorkingDepth} from './unified-engine/src/source-precision.js';
 import {operationWorkingDepth,MANUAL_WORKING_DEPTH_OPERATION} from './unified-engine/src/processing-depth-policy.js';
 import {sourceRegionDomainShape} from './unified-engine/src/source-region-capabilities.js';
 
-import {createSourceOpeningPreviewRelay} from './opening-source-preview.js?v=0.37.2';
-import {currentToolId} from './tool-id-migrations.js?v=0.37.2';
+import {createSourceOpeningPreviewRelay} from './opening-source-preview.js?v=0.38.0';
+import {currentToolId} from './tool-id-migrations.js?v=0.33.2';
 
-import {isDetectorAlias,detectorTask,colorDetectorToolbarWarning} from './ai-detector-tools.js?v=0.37.2';
+import {isDetectorAlias,detectorTask,colorDetectorToolbarWarning} from './ai-detector-tools.js?v=0.38.0';
 
-import {fillRecompressionChoices,recompressionChoice,recompressionFromChoice,recompressionUsesQuality,elaRecompressionSettings,recompressionQualityControl,elaSourceCompressionSupported,recompressionMenuValue} from './recompression-controls.js?v=0.37.2';
-
-
-
-
-import {mountEqualizationMenu,mountSherloqSelectMenus,equalizationState,equalizationMethods} from './equalization-menu.js?v=0.37.2';
-import {requestedBackend} from './backend-mode-preferences.js?v=0.37.2';
-import {stagedCoreOperation} from './core-result-contract.js?v=0.37.2';
-
-import {getAdaptivePreferenceStore,importAdaptiveSettings} from './adaptive-preferences.js?v=0.37.2';
+import {fillRecompressionChoices,recompressionChoice,recompressionFromChoice,recompressionUsesQuality,elaRecompressionSettings,recompressionQualityControl,elaSourceCompressionSupported,recompressionMenuValue} from './recompression-controls.js?v=0.33.2';
 
 
 
 
+import {mountEqualizationMenu,mountSherloqSelectMenus,equalizationState,equalizationMethods} from './equalization-menu.js?v=0.33.2';
+import {requestedBackend} from './backend-mode-preferences.js?v=0.38.0';
+import {stagedCoreOperation} from './core-result-contract.js?v=0.38.0';
 
-import {nativeParameterContexts} from './native-context-constraints.js?v=0.37.2';
+import {getAdaptivePreferenceStore,importAdaptiveSettings} from './adaptive-preferences.js?v=0.38.0';
+
+
+
+
+
+import {nativeParameterContexts} from './native-context-constraints.js?v=0.33.2';
 import {certifyEfficientLoFtrRoleGeometry} from './unified-engine/src/efficient-loftr-role-geometry.js';
 
 
@@ -37,52 +44,50 @@ import {certifyEfficientLoFtrRoleGeometry} from './unified-engine/src/efficient-
 
 
 
-import {scientificScopeRgbExclusions} from './scientific-scope-rgb-selection.js?v=0.37.2';
-import {watchCanvas2D} from './canvas-context-recovery.js?v=0.37.2';
+import {scientificScopeRgbExclusions} from './scientific-scope-rgb-selection.js?v=0.33.2';
+import {watchCanvas2D} from './canvas-context-recovery.js?v=0.33.2';
 
 
-import {ocrPresentationSnapshot} from './ocr-presentation.js?v=0.37.2';
+import {ocrPresentationSnapshot} from './ocr-presentation.js?v=0.33.2';
 
 
-import {installHoverSliders} from './hover-sliders.js?v=0.37.2';
-import {createAdaptivePreview,reportAdaptivePreviewPresented,reportAdaptivePreviewComputed,ADAPTIVE_PREVIEW_MAX_SIDE,ADAPTIVE_PREVIEW_MAX_PIXELS} from './adaptive-preview.js?v=0.37.2';
-import {parameterPreviewPolicy} from './parameter-preview-policy.js?v=0.37.2';
+import {installHoverSliders} from './hover-sliders.js?v=0.38.0';
+import {createAdaptivePreview,reportAdaptivePreviewPresented,reportAdaptivePreviewComputed,ADAPTIVE_PREVIEW_MAX_SIDE,ADAPTIVE_PREVIEW_MAX_PIXELS} from './adaptive-preview.js?v=0.38.0';
+import {parameterPreviewPolicy} from './parameter-preview-policy.js?v=0.38.0';
 
 
-import {isFrequencyPreviewToken} from './frequency-preview-sizing.js?v=0.37.2';
+import {isFrequencyPreviewToken} from './frequency-preview-sizing.js?v=0.38.0';
 
 
-import {retainedNativeBasisStatus} from './parameter-preview-policy.js?v=0.37.2';
-import {localFeaturePolicy} from './feature-policy.js?v=0.37.2';
-import {preferenceAccess,capturePreferenceBackup,downloadPreferenceBackup} from './preferences-recovery.js?v=0.37.2';
-import {downloadSession} from './session-ui.js?v=0.37.2';
-import {createDownloadShelf} from './download-shelf.js?v=0.37.2';
+import {retainedNativeBasisStatus} from './parameter-preview-policy.js?v=0.38.0';
+import {localFeaturePolicy} from './feature-policy.js?v=0.38.0';
+import {preferenceAccess,capturePreferenceBackup,downloadPreferenceBackup} from './preferences-recovery.js?v=0.38.0';
+import {downloadSession} from './session-ui.js?v=0.38.0';
+import {createDownloadShelf} from './download-shelf.js?v=0.38.0';
 
-import {diagnostic} from './runtime-context.js?v=0.37.2';
-import {rasterOptions,exportPresentationRaster} from './raster-export-client.js?v=0.37.2';
-import {exportDefaults,linkedExportSize} from './media-settings.js?v=0.37.2';
-import {hasLoupeEffects,validateLoupeEffects} from './loupe-effects-settings.js?v=0.37.2';
+import {diagnostic} from './runtime-context.js?v=0.38.0';
+import {rasterOptions,exportPresentationRaster} from './raster-export-client.js?v=0.33.2';
+import {exportDefaults,linkedExportSize} from './media-settings.js?v=0.38.0';
+import {hasLoupeEffects,validateLoupeEffects} from './loupe-effects-settings.js?v=0.38.0';
 
-import {bindSliderReset} from './slider-reset.js?v=0.37.2';
-import {loupeDefaults,loupeKey,validateLoupeSettings,imageAccept,loupeScale,loupeMinimumZoom} from './media-settings.js?v=0.37.2';
-import {isExtensionTool,isExperimentalTool,extensionProgressText} from './extension-tools.js?v=0.37.2';
-import {toolCatalog,toolTitle} from './tool-catalog.js?v=0.37.2';
-import {createTruForWorkspaceClient} from './trufor-webgpu.js?v=0.37.2';
-import {openSharedPanel,supportsParameterPreviewPreparation} from './tool-client.js?v=0.37.2';
-import {createErrorJournal,errorEvidence,showErrorJournal} from './error-journal.js?v=0.37.2';
+import {bindSliderReset} from './slider-reset.js?v=0.33.2';
+import {loupeDefaults,loupeKey,validateLoupeSettings,imageAccept,loupeScale,loupeMinimumZoom} from './media-settings.js?v=0.38.0';
+import {isExtensionTool,isExperimentalTool,extensionProgressText} from './extension-tools.js?v=0.38.0';
+import {toolCatalog,toolTitle} from './tool-catalog.js?v=0.38.0';
+import {createTruForWorkspaceClient} from './trufor-webgpu.js?v=0.34';
+import {supportsParameterPreviewPreparation} from './tool-parameter-preview.js?v=0.33.2';
+import {createErrorJournal,errorEvidence,showErrorJournal} from './error-journal.js?v=0.33.2';
 
-import {detectIndividualSubimages,individualSubimageProvenance} from './individual-subimages.js?v=0.37.2';
-import {isForgeryscope,neuralDrawingScope} from './neural-clone-ui.js?v=0.37.2';
+import {detectIndividualSubimages,individualSubimageProvenance} from './individual-subimages.js?v=0.33.2';
+import {isForgeryscope,neuralDrawingScope} from './neural-clone-ui.js?v=0.38.0';
 
 
-import {createAutomaticClient} from './automatic-client.js?v=0.37.2';
 
-import {createCompositeClient} from './composite-client.js?v=0.37.2';
-import {resolveComputeProfile} from './resource-policy.js?v=0.37.2';
-import {createRemoteSurface,createPreviewSurface,previewSurfaceIsCurrent,displayViewport} from './remote-surface.js?v=0.37.2';
-import {createExportSink} from './export-sink.js?v=0.37.2';
-import {createExportSinkScope,exportSinkScopeFor} from './export-sink-owner.js?v=0.37.2';
-import {withDownloadCleanupFailure} from './download-manager.js?v=0.37.2';
+import {resolveComputeProfile} from './resource-policy.js?v=0.38.0';
+import {createRemoteSurface,createPreviewSurface,previewSurfaceIsCurrent,displayViewport} from './remote-surface.js?v=0.38.0';
+import {createExportSink} from './export-sink.js?v=0.38.0';
+import {createExportSinkScope,exportSinkScopeFor} from './export-sink-owner.js?v=0.38.0';
+import {withDownloadCleanupFailure} from './download-manager.js?v=0.38.0';
 import {removeTerminatedTemporarySession} from './unified-engine/src/temporary-storage.js';
 import {EngineError,serializeEngineError,deserializeEngineError} from './unified-engine/src/errors.js';
 import {installWorkerMessageProtocol,workerMessageFailure} from './unified-engine/src/worker-message-protocol.js';
@@ -94,16 +99,16 @@ import {installWorkerMessageProtocol,workerMessageFailure} from './unified-engin
 
 
 
-import { bindViewerNavigation, doubleClickCamera,viewerCameraIsFitted } from './viewer-input.js?v=0.37.2';
-import { strings } from './i18n.js?v=0.37.2';
-import { toolGroups } from './tool-tree.js?v=0.37.2';
-import { defaults, validParams, validEnergySettings, validElaMode, validCompositeSettings, validAutomaticSettings, validateSettings, recoverSettings, settingsFilename } from './settings.js?v=0.37.2';
+import { bindViewerNavigation, doubleClickCamera,viewerCameraIsFitted } from './viewer-input.js?v=0.33.2';
+import { strings } from './i18n.js?v=0.38.0';
+import { toolGroups } from './tool-tree.js?v=0.38.0';
+import { defaults, validParams, validEnergySettings, validElaMode, validCompositeSettings, validAutomaticSettings, validateSettings, recoverSettings, settingsFilename } from './settings.js?v=0.38.0';
 
-import { TileCache } from './tiled-surface.js?v=0.37.2';
+import { TileCache } from './tiled-surface.js?v=0.38.0';
 
-import {originalBatchScientificScope} from './original-source-regions-batch.js?v=0.37.2';
-import {createOriginalSourceRegionsState} from './original-source-regions.js?v=0.37.2';
-import {compileOriginalSourceRegions,validateOriginalSourceRegions} from './original-source-regions.js?v=0.37.2';
+import {originalBatchScientificScope} from './original-source-regions-batch.js?v=0.33.2';
+import {createOriginalSourceRegionsState} from './original-source-regions.js?v=0.33.2';
+import {compileOriginalSourceRegions,validateOriginalSourceRegions} from './original-source-regions.js?v=0.33.2';
 export function mountAnalysisPanel(document=globalThis.document,host={}) {
  let elaEqualizationMenu,synthesisControls;const synthesisState=createElaSynthesisState();
  const exportOwners=createExportSinkScope(),elaSourceLoans=createElaSourceLoans();let retiringExportWorker,exportWorkerRetirement,panelDisposal,elaBudgetOwner,elaBudgetTransition;const retiredPanelClients=new Map();
@@ -119,6 +124,36 @@ export function mountAnalysisPanel(document=globalThis.document,host={}) {
  async function drainRetiredPanelClients(kind){for(const [key,entry]of retiredPanelClients)if(kind===undefined||kind===key)await retirePanelClient(key,entry.client);}
 
 const $=id=>document.getElementById(id);
+const progressDisplay=createProgressDisplay({
+ bar:$('progress'),publish:value=>host.analysisProgress?.(value),visible:()=>host.visible?.()!==false
+});
+let autoEstimate=null;
+function consumeCalibration(){
+ const same=autoEstimate?.settings&&autoEstimate.settings===activeElaAutomatic();
+ const start=same?autoEstimate.until:0;
+ autoEstimate=null;
+ return start;
+}
+function startProgress(rev,operation,cold,variant='',units=1,route='',from=0,to=1){
+ operation=timingOperation(operation,activeAnalysis);
+ // Only fixed algorithm choices separate histories, never free text or image IDs.
+ const sherloq=operation==='ela.classic'&&!energyMode&&!synthesisState.enabled&&params.equalization?.method==='sherloq7c'
+  ?params.equalization.sherloq7c:individualUI&&individualMode()&&operation===activeAnalysis?individualUI.sherloqSettings:undefined;
+ if(operation?.startsWith('tampering.copyMove.'))variant+='|'+($('tool-param-algorithm')?.value??'')+'|'+($('tool-param-profile')?.value??'');
+ return progressDisplay.begin({operation,cold,variant,sherloq,units,from,to,width:source?.width,height:source?.height,
+  backend:route+'|'+$('compute-profile')?.value},()=>!destroyed&&rev===revision);
+}
+const pendingElaFrames=new WeakMap();
+function awaitResultFrame(meter){
+ if(resultMeta?.status==='error'||destroyed){meter.stop();return;}
+ if(resultMeta?.status&&resultMeta.status!=='ok')meter.exclude();
+ // No canvas handoff is pending for a report or an intentionally hidden layer.
+ const frame=result&&$('layer').value!=='source'&&!comparingOriginal?result:null;
+ meter.ready(frame,presentedSurface);
+ if(frame&&frame!==presentedSurface&&resultMeta?.operation==='ela.classic'&&
+    meter===progressDisplay.current)pendingElaFrames.set(frame,meter);
+}
+
 let experimentalToolsEnabled=host.getExperimentalTools?.()===true;
 const experimentalRecompressionEnabled=()=>experimentalToolsEnabled;
 function normalElaParams(){return saveRadical(synthesisState.normalParams(params));}
@@ -126,6 +161,18 @@ function effectiveElaParams(){const value={...params};if(value.equalization)valu
 const selectMenus=host.managed?null:mountSherloqSelectMenus(document);
 const hoverSliders=host.managed?null:installHoverSliders({root:document,enabled:true,language:()=>lang});
 let histogramImage=null,histogramImageInput=null,histogramImageRenderer=null,histogramImageExtent=null;const histogramImageRetiring=new Set();
+let chartMeter=null;
+function syncChannelHistogram(enabled){
+ if(!localChannelHistogram)return;
+ if(!enabled){
+  chartMeter?.stop();chartMeter=null;
+ }else if(source&&!destroyed&&!exportController&&!progressDisplay.current&&
+    !localChannelHistogram.canExport&&!localChannelHistogram.canExportRetained){
+  chartMeter=startProgress(revision,'inspection.histogram',!localChannelHistogram.handlesAnalysis);
+  chartMeter.compute();
+ }
+ localChannelHistogram.sync(enabled);
+}
 let localChannelHistogram=null,rawDevelopmentHistogram=null;const rawDevelopmentHistogramOwners=new Set();
 let nativeSourceSurface=null,nativeSourceClient=null,sourcePrecisionCapabilities=null,workingDepth=8,workingDepthExplicit=false,pendingWorkingDepth=null,workingDepthControl=null,workingDepthTransition=false;
 const depthBitIntent=createDepthBitIntent();
@@ -171,7 +218,7 @@ async function changeWorkingDepth(next){
   // final result and presentation rather than manufacturing another run.
   if(before===currentOperationWorkingDepth())return;
   stop({keepIndividual:true});invalidate({preserve:true});syncWorkingDepthControl();
-  localChannelHistogram?.sync(activeAnalysis==='inspection.histogram');individualUI?.refreshSourceConstraints?.();
+  syncChannelHistogram(activeAnalysis==='inspection.histogram');individualUI?.refreshSourceConstraints?.();
   changed=true;
  }catch(error){diagnostic({level:'warning',kind:'depth-change.failed',code:error.code,message:error.message});status(t('error')+' · '+errorText(error,lang));}
  finally{workingDepthTransition=false;controls();}
@@ -306,7 +353,7 @@ function zeroViewCurrent(ticket=zeroViewPresentation){return !!ticket&&ticket===
 function zeroViewTaskBusy(){return !!zeroViewPresentation&&(!zeroViewPresentation.surface||zeroViewPresentation.reads>0||!host.visible||host.visible());}
 function beginZeroViewPresentation(view){const ticket={revision,imageId,hash,owner:sourceRegionTaskIdentity(),view,surface:null,outputId:null,reads:0};zeroViewPresentation=ticket;$('progress').removeAttribute('value');status(autoText('Mise à jour de la vue ZERO…','Updating ZERO view…'));controls();return ticket;}
 function clearZeroViewPresentation({restore=false}={}){if(!zeroViewPresentation)return false;zeroViewPresentation=null;if(restore){retireResult();presentedSurface=null;resultMeta=null;$('layer').value=previousPresentation?'result':'source';$('export-png').disabled=true;$('export-report').disabled=true;}return true;}
-function finishZeroViewPresentation(surface){const ticket=zeroViewPresentation;if(!zeroViewCurrent(ticket)||ticket.surface!==surface)return;zeroViewPresentation=null;$('progress').value=1;status(ticket.wholeFallback?t('done')+' · '+autoText('Analyse effectuée sur l’image originale entière ; vos zones sont conservées.','Analysis used the complete original image; your regions are kept.'):t('done'));controls();$('export-png').disabled=!result||!!result.previewOnly||parameterProvisional();$('export-report').disabled=!resultMeta||parameterProvisional();}
+function finishZeroViewPresentation(surface){const ticket=zeroViewPresentation;if(!zeroViewCurrent(ticket)||ticket.surface!==surface)return;zeroViewPresentation=null;if(!progressDisplay.current&&$('progress').value!==1)$('progress').value=1;status(ticket.wholeFallback?t('done')+' · '+autoText('Analyse effectuée sur l’image originale entière ; vos zones sont conservées.','Analysis used the complete original image; your regions are kept.'):t('done'));controls();$('export-png').disabled=!result||!!result.previewOnly||parameterProvisional();$('export-report').disabled=!resultMeta||parameterProvisional();}
 function zeroViewRendering(){return previousPresentation?autoText('Rendu de la vue ZERO… — vue précédente conservée','Rendering ZERO view… — previous view retained'):autoText('Rendu de la vue ZERO…','Rendering ZERO view…');}
 const wholeSourceFallbackTasks=new WeakMap();
 let ocrTextLayer=null,inheritedSourceRegions=null,inheritedSourceRegionsCaptured=false,pendingSourceRegions=undefined,sourceRegionsStale=false,sourceRegionsLocalOverride=false,pendingSourceRegionsLocalOverride=null,inheritedScopeFingerprint=null;
@@ -344,6 +391,9 @@ async function acknowledgeSourceRegionTask(task,owner=sourceRegionTaskIdentity()
 function markSourceRegionsStale(){/* Already-open tools retain their captured Original selection. */}
 let individualUI=null,individualClient=null,individualOpening=null,individualOpeningEpoch=-1,individualCleanup=Promise.resolve(),individualEpoch=0,individualDisposing=false,individualCancelled=false,pendingMagnifier=false,individualComputing=null;
 let sherloqGeneration=0,sherloqPending=null,sherloqCurrent=null,sherloqPumping=null;const sherloqSchedule={requested:0,admitted:0,cancelled:0,published:0,discarded:0,maxActive:0,maxPending:0,events:[]};
+function miniEqualization(eq){return eq?.method==='sherloq7c'&&eq.sherloq7c?.computationMode==='mini';}
+function miniElaPreview(){return activeAnalysis==='ela.classic'&&!energyMode&&!synthesisState.enabled&&miniEqualization(params.equalization);}
+function miniToolPreview(event){return event.field!=='equalization'&&event.policy?.kind==='pixel-proxy'&&miniEqualization(event.params?.equalization);}
 function sherloqDynamic(){return activeAnalysis==='inspection.sherloq7c'||(individualMode()?individualUI?.sherloqDynamic===true:!energyMode&&!synthesisState.enabled&&params.equalization?.method==='sherloq7c');}
 function sherloqEvent(kind,token,extra={}){const event={kind,generation:token?.generation,operation:activeAnalysis,at:performance.now(),requestedSnapshot:token?.requestedSnapshot,...extra};sherloqSchedule.events.push(event);if(sherloqSchedule.events.length>512)sherloqSchedule.events.shift();diagnostic({level:'info',...event,kind:'sherloq.latest.'+kind});}
 function sherloqRequestState(){
@@ -384,7 +434,17 @@ function waitSherloqPaint(token){
 }
 function requestSherloq(options={}){
  if(destroyed||!fileInput)return Promise.resolve();const state=sherloqRequestState();if(options.elaRevelationPreview)state.signature+='/proxy';
- if(sherloqPending?.signature===state.signature&&sherloqPending.file===fileInput||!sherloqPending&&sherloqCurrent?.signature===state.signature&&!sherloqCurrent.cancelled&&sherloqCurrent.file===fileInput)return sherloqPumping??Promise.resolve();
+ if(sherloqPending?.signature===state.signature&&sherloqPending.file===fileInput)return sherloqPumping??Promise.resolve();
+ if(!sherloqPending&&sherloqCurrent?.signature===state.signature&&!sherloqCurrent.cancelled&&sherloqCurrent.file===fileInput){
+  if(!miniElaPreview()||!elaParameterDraft||!elaPreviewCommit)return sherloqPumping??Promise.resolve();
+  // A second gesture can return to the exact settings already in flight.
+  // Only release its committed draft while that same job can still deliver.
+  // A retired result awaiting paint needs a fresh submission instead.
+  if(busy&&!result&&!resultMeta&&(!sherloqCurrent.taskId||sourceRegionTaskIsCurrent(sherloqCurrent.owner))){
+   elaParameterDraft=false;elaPreviewCommit=false;elaParameterKind=null;controls();
+   return sherloqPumping??Promise.resolve();
+  }
+ }
  const generation=++sherloqGeneration,compatible=sherloqCurrent&&!sherloqCurrent.cancelled&&sherloqCurrent.continuity&&state.continuity&&sherloqCurrent.family===state.family&&sourceRegionTaskIsCurrent(sherloqCurrent.owner);
  if(sherloqCurrent&&!sherloqCurrent.cancelled&&!compatible){cancelSherloqPresentation(sherloqCurrent);sherloqSchedule.cancelled++;revision++;individualCancelled=true;individualClient?.cancel();if(worker)worker.postMessage({action:'cancel'});sherloqEvent('cancel',sherloqCurrent,{replacement:generation});}
  const token={generation,...state,options,file:fileInput,owner:sourceRegionTaskIdentity(),requestedAt:performance.now()};sherloqPending=token;sherloqSchedule.requested++;sherloqSchedule.maxPending=Math.max(sherloqSchedule.maxPending,1);sherloqEvent('requested',token);
@@ -398,7 +458,14 @@ let automaticSubmittedContext=null;
 function automaticCurrentSourceContext(){if(!automaticMode()||!fileInput||!source)return null;return automaticSourceContext({operation:activeAnalysis,cloneWindowMode:currentCloneWindowMode(),imageId,sourceSha256:hash,revision,width:source.width,height:source.height,ceilingFingerprint:sourceRegionsSnapshot()?.fingerprint??null,scopeFingerprint:regionController?.active()?regionController.scope?.fingerprint??null:null,selection:automaticSelection(source.width,source.height,regions.filter(r=>r.kind!=='exclusion'),$('automatic-scope').value)});}
 let automaticElaContextControl;
 let automaticClient=null,automaticCleanup=Promise.resolve(),automaticProgress=null,automaticSnapshot=null,automaticStarted=0,automaticClock=null,automaticDisplayRevision=0;
-function stopAutomatic(){revokeAutomaticOpacityPreview();automaticSubmittedContext=null;automaticD2Gesture?.reset('cancel');automaticD2Preview?.reset('cancel');automaticGesture?.reset('cancel');automaticPauseRequested=false;automaticProgress=automaticSnapshot=null;automaticStarted=0;automaticPresentationDraft=false;automaticGestureVersion++;automaticEpoch++;clearInterval(automaticClock);automaticClock=null;const client=automaticClient;if(client){automaticDisposing=true;automaticCleanup=retirePanelClient('automatic',client);void automaticCleanup.catch(error=>console.warn('Automatic cleanup:',error));}automaticClient=null;}
+function stopAutomatic(keepClient=false){
+ const reuse=keepClient&&!busy&&!destroyed&&!automaticOpening&&!automaticDisposing&&!exportController&&
+  !exportOwners.pending&&automaticClient?.canReuseForSource?.($('compute-profile').value);
+ revokeAutomaticOpacityPreview();automaticSubmittedContext=null;automaticD2Gesture?.reset('cancel');automaticD2Preview?.reset('cancel');automaticGesture?.reset('cancel');automaticPauseRequested=false;automaticProgress=automaticSnapshot=null;automaticStarted=0;automaticPresentationDraft=false;automaticGestureVersion++;
+ clearInterval(automaticClock);automaticClock=null;
+ if(reuse)return;
+ automaticEpoch++;
+ const client=automaticClient;if(client){automaticDisposing=true;automaticCleanup=retirePanelClient('automatic',client);void automaticCleanup.catch(error=>console.warn('Automatic cleanup:',error));}automaticClient=null;}
 
 function scheduleCompositeRetirement(){compositeCleanup=compositeRetirement.drain();void compositeCleanup.catch(error=>console.warn('Composite cleanup:',error));return compositeCleanup;}
 function releaseCompositeResult(){if(compositeResult&&compositeClient){compositeRetirement.retainResult(compositeClient,compositeResult,compositeSourcePresentation);compositeResult=null;compositeSourcePresentation=null;scheduleCompositeRetirement();}}
@@ -475,7 +542,15 @@ function individualComparisonRectangles(){
  return choices.map(r=>{const geometry=r.originalGeometry,id=r.id??geometry?.id??geometry?.zoneId;return{...r,...(typeof id==='string'&&id?{id}:{}),...(inherited&&!geometry?{originalGeometry:{x0:r.x0,y0:r.y0,x1:r.x1,y1:r.y1,polygon:r.polygon}}:{})};});
 }
 function comparisonRunNotice(){return individualMode()?individualUI?.comparisonRunNotice?.(individualComparisonRectangles())??'':'';}
-function queueAnalysis({completedNativePreview=false,restoreDepthResult=false,delayMs=250}={}){
+// Start the initial calculation as soon as the first frame allows it.
+// An intervening parameter edit keeps the ordinary settling delay.
+let initialAnalysisPending=false;
+function settleOpeningChoice(){
+ // A tool that waits for explicit settings or regions starts an independent
+ // command when the user eventually presses Calculate.
+ if(!initialAnalysisPending&&autoRunTimer==null&&!progressDisplay.current&&!busy)host.openingManual?.();
+}
+function queueAnalysis({completedNativePreview=false,restoreDepthResult=false,delayMs=250,initialInput=false}={}){
  if(localChannelHistogram?.handlesAnalysis){localChannelHistogram.refresh();return;}
  clearTimeout(autoRunTimer);autoRunTimer=null;
  if(!fileInput||host.sourceOnly||host.tutorial||$('app').classList.contains('original-mode')||parameterSession?.pending&&!parameterCommitting)return;
@@ -487,7 +562,7 @@ function queueAnalysis({completedNativePreview=false,restoreDepthResult=false,de
    if(answer?.depthRestorationMiss&&sourceRegionTaskIsCurrent(owner))queueAnalysis();
   }).catch(error=>{if(!sourceRegionTaskIsCurrent(owner))return;diagnostic({level:'warning',kind:'depth-restoration.failed',code:error.code,message:error.message});status(t('error')+' · '+errorText(error,lang));});return;
  }
- if(firstSourceFrame.requestAnalysis(source))return;
+ if(firstSourceFrame.requestAnalysis(source)){initialAnalysisPending=initialInput;return;}
  if(localMagnifier()&&!nativeMagnifierCoreEnabled()){pendingMagnifier=false;refreshLocalMagnifier();return;}
  if(localMagnifier()&&nativeMagnifierCoreEnabled()){pointerLoupe?.set(effectiveLoupe());individualUI?.setOriginal(true);$('layer').value='source';}
  if(busy||energyViewBusy||elaPreviewBusy){if(activeAnalysis==='inspection.magnifier')pendingMagnifier=true;return;}
@@ -511,9 +586,9 @@ function queueAnalysis({completedNativePreview=false,restoreDepthResult=false,de
   const current=()=>!destroyed&&queuedTool===activeAnalysis&&queuedOperation===(individualMode()?individualUI?.operation():activeAnalysis)&&file===fileInput&&sourceIdentity===source&&sourceRevision===revision&&contextKey===plotSourceConstraintsKey()&&!parameterSession?.pending&&!busy&&!energyViewBusy&&!elaPreviewBusy&&!drawing;
   if(!file||!current())return;
   if(queuedOperation==='jpeg.multiple'){
-   let eligibility;try{eligibility=await jpegDctAutomaticPreflight({operation:queuedOperation,file,isRestricted:sourceDomainRestricted,isCurrent:current});}catch{if(current())status(autoText('Impossible de vérifier le fichier JPEG original pour le calcul automatique.','The original JPEG file could not be checked for automatic calculation.'));return;}
+   let eligibility;try{eligibility=await jpegDctAutomaticPreflight({operation:queuedOperation,file,isRestricted:sourceDomainRestricted,isCurrent:current});}catch{if(current())host.openingCancelled?.();if(current())status(autoText('Impossible de vérifier le fichier JPEG original pour le calcul automatique.','The original JPEG file could not be checked for automatic calculation.'));return;}
    if(!current()||eligibility.obsolete)return;
-   if(!eligibility.allowed){status(eligibility.reason==='whole-original-required'?autoText('Cliquez sur Calculer pour analyser les blocs DCT entièrement admis dans les zones sélectionnées du JPEG original.','Click Calculate to analyse fully admitted DCT blocks in the selected regions of the original JPEG.'):autoText('Les coefficients DCT nécessitent un JPEG original. Choisissez la courbe de recompression pour cette image.','DCT coefficients require an original JPEG. Choose the recompression curve for this image.'));return;}
+   if(!eligibility.allowed){host.openingCancelled?.();status(eligibility.reason==='whole-original-required'?autoText('Cliquez sur Calculer pour analyser les blocs DCT entièrement admis dans les zones sélectionnées du JPEG original.','Click Calculate to analyse fully admitted DCT blocks in the selected regions of the original JPEG.'):autoText('Les coefficients DCT nécessitent un JPEG original. Choisissez la courbe de recompression pour cette image.','DCT coefficients require an original JPEG. Choose the recompression curve for this image.'));return;}
   }
   if(current())void run({restoreDepthResult});
  },completedNativePreview?0:delayMs);
@@ -531,9 +606,19 @@ let individualPresentationSizing=null;
 function currentIndividualSizing(){return individualPresentationSizing?.sourceSha256===hash&&individualPresentationSizing.operation===activeAnalysis?individualPresentationSizing:null;}
 const retainedDisplayReads=createRetainedDisplayReadOwner({capture:()=>({surface:result,revision,current:captureIndividualHeldPreviewOwner()}),isCurrent:owner=>!destroyed&&result===owner.surface&&revision===owner.revision&&owner.current()});
 const sourceRegionPresentationSpaces=new WeakMap();
+let panelResidency;
 let destroyed=false;let regionController=null,regionParent=null,pendingScientificRegions=null;
-const firstSourceFrame=createFirstSourceFrameGate({isCurrent:owner=>!destroyed&&source===owner.source&&fileInput===owner.file&&imageId===owner.imageId&&hash===owner.hash,onReady:owner=>{controls();if(owner.analysisRequested)queueAnalysis();},onPresented:owner=>host.onSourcePresented?.({imageId:owner.imageId,sourceSha256:owner.hash})});
-function sourceFrameVisibilityChanged(){localChannelHistogram?.sync(activeAnalysis==='inspection.histogram'&&!document.hidden&&(!host.visible||host.visible()));if(host.visible&&!host.visible())firstSourceFrame.background(source);visiblePreviewPreparation?.update();}
+const firstSourceFrame=createFirstSourceFrameGate({isCurrent:owner=>!destroyed&&source===owner.source&&fileInput===owner.file&&imageId===owner.imageId&&hash===owner.hash,onReady:owner=>{
+ const immediate=initialAnalysisPending;
+ initialAnalysisPending=false;
+ controls();
+ if(owner.analysisRequested)queueAnalysis(immediate?{delayMs:0}:undefined);
+ if(immediate)settleOpeningChoice();
+},onPresented:owner=>{
+ sourceMeter?.painted();sourceMeter=null;
+ host.onSourcePresented?.({imageId:owner.imageId,sourceSha256:owner.hash});
+}});
+function sourceFrameVisibilityChanged(){progressDisplay.refresh();if(host.visible?.())panelResidency?.visible();else panelResidency?.hidden();syncChannelHistogram(activeAnalysis==='inspection.histogram'&&!document.hidden&&(!host.visible||host.visible()));if(host.visible&&!host.visible())firstSourceFrame.background(source);visiblePreviewPreparation?.update();}
 let preparedMagnifierPaintTicket=null;const acknowledgedToolFrames=new WeakSet();
 function reportPreparedMagnifierPainted(surface){
  const input=source,id=imageId,sha=hash,operation=activeAnalysis,owner=presentedFrameOwners.get(surface),current=()=>source===input&&imageId===id&&hash===sha&&activeAnalysis===operation&&surface===result&&surface===presentedSurface&&!surface?.previewOnly&&!surface?.openingPresentation&&owner?.()===true,releaseFirst=()=>operation==='inspection.magnifier'&&(resultMeta?.ui?.presentation==='shared prepared loupe image'||nativeMagnifierPublished())&&firstSourceFrame.pending(input);
@@ -630,7 +715,7 @@ function radicalDraft(pixels,hist){
 function radicalBase(){
  if(!result?.display||result.previewOnly||resultMeta?.operation!=='ela.classic')return null;
  const {radicalisation,...base}=result.display;
- return {base,token:result.sherloqToken,current:captureElaHeldOwner()};
+ return {base,token:result.sherloqToken,current:captureElaHeldOwner(),meter:pendingElaFrames.get(result)};
 }
 function showRadical(ticket){
  if(!ticket?.current())return;
@@ -638,7 +723,9 @@ function showRadical(ticket){
  if(ticket.token)next.sherloqToken=ticket.token;
  retireResult();result=next;radicalReport();
  $('provenance').textContent=JSON.stringify(resultMeta,null,2);
- draw();controls();host.changed?.();
+ draw();
+ if(ticket.meter&&ticket.meter===progressDisplay.current&&result===next)awaitResultFrame(ticket.meter);
+ controls();host.changed?.();
 }
 function forgetBits(){if(bitDrag?.frame)cancelAnimationFrame(bitDrag.frame);bitDrag=null;}
 function finishBits(){
@@ -840,22 +927,22 @@ function comparisonReference(frame){
  return sherloq&&reference&&reference!==frame&&(reference.width!==frame.width||reference.height!==frame.height)?reference:null;
 }
 function cameraFrame(){const frame=selectedSurface()??source;return comparisonReference(frame)??frame;}
-function invalidate({preserve=true}={}){forgetBits();energyHistogramUI?.update(null);clearZeroViewPresentation();parameterSession?.reset('source-change',{restoreResult:false});automaticD2Gesture?.reset('source-change');automaticD2Preview?.reset('source-change');energyHistogramVersion++;energyHistogramQueued=null;energyHistogramKey='';retireResult(preserve);releaseCompositeResult();$('composite-npz').disabled=true;clearTimeout(autoRunTimer);autoRunTimer=null;revision++;energyViewRevision++;energyUI?.cancelInteraction?.();for(const gesture of classicGestures)gesture.reset();elaPreviewVersion++;elaPreviewEpoch++;elaPreviewBusy=false;elaPreviewQueued=null;elaPreviewCommit=false;elaParameterDraft=false;elaParameterKind=null;energyPreviewed=false;energyViewPreview=null;energyUI?.resetBounds?.();$('energy-npz').disabled=true;$('energy-json').disabled=true;exportController?.abort();resultMeta=null;$('layer').value=previousPresentation?'result':'source';$('export-png').disabled=true;$('export-report').disabled=true;$('provenance').textContent='';draw();}
+function invalidate({preserve=true}={}){progressDisplay.stop();forgetBits();energyHistogramUI?.update(null);clearZeroViewPresentation();parameterSession?.reset('source-change',{restoreResult:false});automaticD2Gesture?.reset('source-change');automaticD2Preview?.reset('source-change');energyHistogramVersion++;energyHistogramQueued=null;energyHistogramKey='';retireResult(preserve);releaseCompositeResult();$('composite-npz').disabled=true;clearTimeout(autoRunTimer);autoRunTimer=null;revision++;energyViewRevision++;energyUI?.cancelInteraction?.();for(const gesture of classicGestures)gesture.reset();elaPreviewVersion++;elaPreviewEpoch++;elaPreviewBusy=false;elaPreviewQueued=null;elaPreviewCommit=false;elaParameterDraft=false;elaParameterKind=null;energyPreviewed=false;energyViewPreview=null;energyUI?.resetBounds?.();$('energy-npz').disabled=true;$('energy-json').disabled=true;exportController?.abort();resultMeta=null;$('layer').value=previousPresentation?'result':'source';$('export-png').disabled=true;$('export-report').disabled=true;$('provenance').textContent='';draw();}
 function loupeInputSurface(){return loupeComparisonFrame&&loupeComparisonCurrent?.()&&previewSurfaceIsCurrent(loupeComparisonFrame)?loupeComparisonFrame:presentedSurface;}
 function loupeInputCamera(){return loupeComparisonCamera&&loupeInputSurface()===loupeComparisonFrame?loupeComparisonCamera:{scale:zoom,x:offset.x,y:offset.y};}
 function setCompareOriginal(value){if(comparingOriginal===value)return;if(value&&pointerLoupe?.enabled&&presentedSurface){loupeComparisonFrame=presentedSurface;loupeComparisonCurrent=presentedFrameOwners.get(presentedSurface)??presentedFrameSourceCurrent();loupeComparisonCamera={scale:zoom,x:offset.x,y:offset.y};}comparingOriginal=value;individualUI?.setOriginal(value||drawing||localMagnifier()||$('app').classList.contains('original-mode'));draw();}
 const displayedZoom=()=>Math.round((pointerLoupe?.enabled?loupeScale(loupeSettings,zoom,localMagnifier()):zoom)*100);
 
-function controls(){syncRadicalisation(); localChannelHistogram?.sync(activeAnalysis==='inspection.histogram'&&(!host.visible||host.visible()));syncWorkingDepthControl();visiblePreviewPreparation?.update();if(!firstSourceFrame.pending(source)&&nativeControlOperation()&&source&&nativeControlConstraints?.key!==nativeControlConstraintsKey()&&nativeControlConstraintsErrorKey!==nativeControlConstraintsKey()&&(!nativeControlConstraintsPending||nativeControlConstraintsPending.key!==nativeControlConstraintsKey()))void refreshNativeControlConstraints();const nativeConstraintsBusy=nativeControlOperation()&&!!nativeControlConstraintsPending;if(!firstSourceFrame.pending(source)&&activeAnalysis==='colors.plots'&&source&&plotSourceConstraints?.key!==plotSourceConstraintsKey()&&plotSourceConstraintsErrorKey!==plotSourceConstraintsKey()&&!plotSourceConstraintsPending)void refreshPlotSourceConstraints();syncOcrTextLayer();host.changed?.();individualUI?.lock(workingDepthTransition||busy||energyViewBusy||!!exportController||!!zeroViewPresentation||nativeConstraintsBusy||activeAnalysis==='colors.plots'&&!!plotSourceConstraintsPending,!!fileInput,{dynamic:sherloqDynamic()});for(const b of $('tool-tree').querySelectorAll('button'))b.disabled=busy&&!['original',activeAnalysis].includes(b.dataset.toolId);automaticControls();const locked=workingDepthTransition||busy||energyViewBusy||!!exportController||!!zeroViewPresentation;const previewLock=elaProvisional()||parameterProvisional();energyHistogramUI?.lock(locked||previewLock||!!energyHistogramJob||!hasRetainedEnergy());if(previewLock)for(const id of ['export-png','export-report','energy-npz','energy-json'])$(id).disabled=true;for(const key of ['histogramLow','histogramHigh','shadow','highlight'])for(const suffix of ['','-number'])$('energy-'+key+suffix).disabled=busy||!!exportController;for(const key of ['quality','block','minimum','profile','view','opacity'])$('energy-'+key).disabled=busy||!!exportController;regionController?.refresh();if(regionParent)for(const c of regionParent.querySelectorAll('button,input'))c.disabled=locked||!fileInput||c.dataset.detectionUnavailable==='true';if(regionParent)regionParent.hidden=!(regionController?.active()&&fileInput);if(regionController?.active()&&fileInput){$('inspector').hidden=!!host.regionParent;$('zones').closest('section').hidden=true;}for(const id of ['composite-quality','composite-stage','composite-view'])$(id).disabled=locked;$('composite-run').disabled=!fileInput||locked;$('composite-cancel').disabled=!locked;$('composite-npz').disabled=!compositeResult||locked; $('run').disabled=!fileInput||locked; $('cancel').disabled=!(locked||previewLock); $('file').disabled=locked;$('open-file').disabled=locked;$('empty-open').disabled=locked; for(const k of Object.keys(defaults)){ $(k).disabled=locked;if($('energy-ela-'+k))$('energy-ela-'+k).disabled=locked;} $('energy-run').disabled=!fileInput||locked;$('energy-cancel').disabled=!(locked||previewLock);$('ela-mode').disabled=locked;for(const mode of ['classic','energy','biomes']){const tab=$('ela-tab-'+mode);if(tab)tab.disabled=busy||!!exportController||(mode==='classic'&&energyViewBusy);}for(const id of ['energy-score-field','energy-score-view','energy-score-threshold','energy-score-threshold-number'])$(id).disabled=busy||!!exportController;$('energy-score-run').disabled=!fileInput||locked;$('energy-score-cancel').disabled=!(locked||previewLock); for(const id of ['ela-auto','energy-ela-auto'])if($(id))$(id).disabled=locked||previewLock||!fileInput||!source;$('preset').disabled=locked; $('reset').disabled=locked;$('load-session').disabled=locked;$('compute-profile').disabled=locked;for(const id of ['task-zones','task-auto-zones','task-detect-subimages'])if($(id))$(id).disabled=!fileInput||locked;if($('task-run'))$('task-run').disabled=!fileInput||locked||nativeConstraintsBusy||(individualMode()&&!individualUI?.canRun(individualComparisonRectangles()));syncRecompressionControls(locked);elaEqualizationMenu?.sync();syncSynthesisControls();const nativeExport=$('export-native16');if(nativeExport){nativeExport.hidden=true;nativeExport.disabled=locked||previewLock;const raster=resultMeta?.planeSurfaces?.sherloq7c_rgb16;if(raster){nativeExport.textContent='PNG16 · '+raster.width+' × '+raster.height;nativeExport.title='Export PNG16 · '+raster.width+' × '+raster.height+' px';}}if(sherloqDynamic()&&!exportController){for(const key of ['quality','scale','contrast'])$(key).disabled=false;elaEqualizationMenu?.sync();}}
+function controls(){syncRadicalisation(); syncChannelHistogram(activeAnalysis==='inspection.histogram'&&(!host.visible||host.visible()));syncWorkingDepthControl();visiblePreviewPreparation?.update();if(!firstSourceFrame.pending(source)&&nativeControlOperation()&&source&&nativeControlConstraints?.key!==nativeControlConstraintsKey()&&nativeControlConstraintsErrorKey!==nativeControlConstraintsKey()&&(!nativeControlConstraintsPending||nativeControlConstraintsPending.key!==nativeControlConstraintsKey()))void refreshNativeControlConstraints();const nativeConstraintsBusy=nativeControlOperation()&&!!nativeControlConstraintsPending;if(!firstSourceFrame.pending(source)&&activeAnalysis==='colors.plots'&&source&&plotSourceConstraints?.key!==plotSourceConstraintsKey()&&plotSourceConstraintsErrorKey!==plotSourceConstraintsKey()&&!plotSourceConstraintsPending)void refreshPlotSourceConstraints();syncOcrTextLayer();host.changed?.();individualUI?.lock(workingDepthTransition||busy||energyViewBusy||!!exportController||!!zeroViewPresentation||nativeConstraintsBusy||activeAnalysis==='colors.plots'&&!!plotSourceConstraintsPending,!!fileInput,{dynamic:sherloqDynamic()});for(const b of $('tool-tree').querySelectorAll('button'))b.disabled=busy&&!['original',activeAnalysis].includes(b.dataset.toolId);automaticControls();const locked=workingDepthTransition||busy||energyViewBusy||!!exportController||!!zeroViewPresentation;const previewLock=elaProvisional()||parameterProvisional();energyHistogramUI?.lock(locked||previewLock||!!energyHistogramJob||!hasRetainedEnergy());if(previewLock)for(const id of ['export-png','export-report','energy-npz','energy-json'])$(id).disabled=true;for(const key of ['histogramLow','histogramHigh','shadow','highlight'])for(const suffix of ['','-number'])$('energy-'+key+suffix).disabled=busy||!!exportController;for(const key of ['quality','block','minimum','profile','view','opacity'])$('energy-'+key).disabled=busy||!!exportController;regionController?.refresh();if(regionParent)for(const c of regionParent.querySelectorAll('button,input'))c.disabled=locked||!fileInput||c.dataset.detectionUnavailable==='true';if(regionParent)regionParent.hidden=!(regionController?.active()&&fileInput);if(regionController?.active()&&fileInput){$('inspector').hidden=!!host.regionParent;$('zones').closest('section').hidden=true;}for(const id of ['composite-quality','composite-stage','composite-view'])$(id).disabled=locked;$('composite-run').disabled=!fileInput||locked;$('composite-cancel').disabled=!locked;$('composite-npz').disabled=!compositeResult||locked; $('run').disabled=!fileInput||locked; $('cancel').disabled=!(locked||previewLock); $('file').disabled=locked;$('open-file').disabled=locked;$('empty-open').disabled=locked; for(const k of Object.keys(defaults)){ $(k).disabled=locked;if($('energy-ela-'+k))$('energy-ela-'+k).disabled=locked;} $('energy-run').disabled=!fileInput||locked;$('energy-cancel').disabled=!(locked||previewLock);$('ela-mode').disabled=locked;for(const mode of ['classic','energy','biomes']){const tab=$('ela-tab-'+mode);if(tab)tab.disabled=busy||!!exportController||(mode==='classic'&&energyViewBusy);}for(const id of ['energy-score-field','energy-score-view','energy-score-threshold','energy-score-threshold-number'])$(id).disabled=busy||!!exportController;$('energy-score-run').disabled=!fileInput||locked;$('energy-score-cancel').disabled=!(locked||previewLock); for(const id of ['ela-auto','energy-ela-auto'])if($(id))$(id).disabled=locked||previewLock||!fileInput||!source;$('preset').disabled=locked; $('reset').disabled=locked;$('load-session').disabled=locked;$('compute-profile').disabled=locked;for(const id of ['task-zones','task-auto-zones','task-detect-subimages'])if($(id))$(id).disabled=!fileInput||locked;if($('task-run'))$('task-run').disabled=!fileInput||locked||nativeConstraintsBusy||(individualMode()&&!individualUI?.canRun(individualComparisonRectangles()));syncRecompressionControls(locked);elaEqualizationMenu?.sync();syncSynthesisControls();const nativeExport=$('export-native16');if(nativeExport){nativeExport.hidden=true;nativeExport.disabled=locked||previewLock;const raster=resultMeta?.planeSurfaces?.sherloq7c_rgb16;if(raster){nativeExport.textContent='PNG16 · '+raster.width+' × '+raster.height;nativeExport.title='Export PNG16 · '+raster.width+' × '+raster.height+' px';}}if(sherloqDynamic()&&!exportController){for(const key of ['quality','scale','contrast'])$(key).disabled=false;elaEqualizationMenu?.sync();}}
 function cleanupTemporarySessions(){for(const session of temporarySessions.values())void removeTerminatedTemporarySession(session.id,session.backend).catch(()=>{});temporarySessions.clear();}
-function stop({keepIndividual=false}={}){sherloqPending=null;sherloqGeneration++;if(sherloqCurrent)cancelSherloqPresentation(sherloqCurrent);firstSourceFrame.clear();energyHistogramVersion++;energyHistogramQueued=null;energyHistogramKey='';const cancellingParameters=elaParameterDraft||elaPreviewBusy||elaPreviewCommit;elaPreviewVersion++;elaPreviewEpoch++;elaPreviewQueued=null;elaPreviewBusy=false;elaPreviewCommit=false;elaParameterDraft=false;elaParameterKind=null;lastScientificEnergy=lastScientificClassic=null;energyUI?.cancelInteraction?.();for(const gesture of classicGestures)gesture.reset();if(cancellingParameters){resultMeta=null;$('provenance').textContent='';$('export-report').disabled=true;}const cancellingEnergyView=!cancellingParameters&&(energyViewBusy||energyPreviewed);retireResult(!cancellingEnergyView);if(cancellingEnergyView)$('layer').value='source';stopIndividual({keepClient:keepIndividual});stopAutomatic();stopComposite();if(compositeMode()){result?.close?.();result=null;resultMeta=null;$('export-report').disabled=true;$('composite-detail').textContent='';}clearTimeout(autoRunTimer);autoRunTimer=null;revision++;$('energy-npz').disabled=true;$('energy-json').disabled=true;energyViewBusy=false;energyViewQueued=false;energyViewPreview=null;energyPreviewed=false;exportController?.abort();exportController=null;if(exportOwners.pending||elaBudgetOwner||elaSourceLoans.has(worker)){retainPendingElaBudgetRetirement();retiringExportWorker??={worker,forceCoreAck:elaSourceLoans.has(worker),budgetOwner:elaBudgetOwner,grant:elaBudgetOwner?.grant,sessions:[...temporarySessions.values()]};temporarySessions.clear();worker=null;elaBudgetOwner=null;void retireExportWorker().catch(error=>console.warn('ELA cleanup:',error));}else{terminatePanel(worker);worker=null;cleanupTemporarySessions();}loaded=!!(keepIndividual&&individualClient?.source&&individualClient.source.id===imageId&&individualClient.source.sha256===hash&&individualClient.source.width===source?.width&&individualClient.source.height===source?.height);for(const {reject} of pending.values())reject(Object.assign(new Error('Cancelled'),{code:'CANCELLED'}));pending.clear();busy=false;controls();$('export-png').disabled=!result;if(cancellingEnergyView||cancellingParameters)draw();}
+function stop({keepIndividual=false,keepAutomatic=false}={}){sourceMeter?.stop();sourceMeter=null;progressDisplay.stop();sherloqPending=null;sherloqGeneration++;if(sherloqCurrent)cancelSherloqPresentation(sherloqCurrent);firstSourceFrame.clear();energyHistogramVersion++;energyHistogramQueued=null;energyHistogramKey='';const cancellingParameters=elaParameterDraft||elaPreviewBusy||elaPreviewCommit;elaPreviewVersion++;elaPreviewEpoch++;elaPreviewQueued=null;elaPreviewBusy=false;elaPreviewCommit=false;elaParameterDraft=false;elaParameterKind=null;lastScientificEnergy=lastScientificClassic=null;energyUI?.cancelInteraction?.();for(const gesture of classicGestures)gesture.reset();if(cancellingParameters){resultMeta=null;$('provenance').textContent='';$('export-report').disabled=true;}const cancellingEnergyView=!cancellingParameters&&(energyViewBusy||energyPreviewed);retireResult(!cancellingEnergyView);if(cancellingEnergyView)$('layer').value='source';stopIndividual({keepClient:keepIndividual});stopAutomatic(keepAutomatic);stopComposite();if(compositeMode()){result?.close?.();result=null;resultMeta=null;$('export-report').disabled=true;$('composite-detail').textContent='';}clearTimeout(autoRunTimer);autoRunTimer=null;revision++;$('energy-npz').disabled=true;$('energy-json').disabled=true;energyViewBusy=false;energyViewQueued=false;energyViewPreview=null;energyPreviewed=false;exportController?.abort();exportController=null;if(exportOwners.pending||elaBudgetOwner||elaSourceLoans.has(worker)){retainPendingElaBudgetRetirement();retiringExportWorker??={worker,forceCoreAck:elaSourceLoans.has(worker),budgetOwner:elaBudgetOwner,grant:elaBudgetOwner?.grant,sessions:[...temporarySessions.values()]};temporarySessions.clear();worker=null;elaBudgetOwner=null;void retireExportWorker().catch(error=>console.warn('ELA cleanup:',error));}else{terminatePanel(worker);worker=null;cleanupTemporarySessions();}loaded=!!(keepIndividual&&individualClient?.source&&individualClient.source.id===imageId&&individualClient.source.sha256===hash&&individualClient.source.width===source?.width&&individualClient.source.height===source?.height);for(const {reject} of pending.values())reject(Object.assign(new Error('Cancelled'),{code:'CANCELLED'}));pending.clear();busy=false;controls();$('export-png').disabled=!result;if(cancellingEnergyView||cancellingParameters)draw();}
 function getWorker(){
  if(worker)return worker;
- const workerURL=new URL('./engine-worker.js?v=0.37.2',import.meta.url);let created;
+ const workerURL=new URL('./engine-worker.js?v=0.38.0',import.meta.url);let created;
  try{created=new Worker(workerURL,{type:'module'});}catch(cause){throw new EngineError('WORKER_FAILED',cause?.message||t('unavailable'),{cause,details:{phase:'worker-create',workerURL:workerURL.href}});}try{elaBudgetOwner?.bind(created);}catch(error){terminatePanel(created);throw error;}worker=created;
  const fail=error=>{if(worker!==created)return;diagnostic({level:'error',kind:'worker.failure',operation:activeAnalysis,workerURL:workerURL.href,error:serializeEngineError(error)});protocol.dispose();created.onerror=null;if(elaBudgetOwner||elaSourceLoans.has(created)){retiringExportWorker??={worker:created,forceCoreAck:elaSourceLoans.has(created),budgetOwner:elaBudgetOwner,grant:elaBudgetOwner?.grant,sessions:[...temporarySessions.values()]};temporarySessions.clear();worker=null;elaBudgetOwner=null;void retireExportWorker().catch(cleanup=>console.warn('ELA cleanup:',cleanup));}else{terminatePanel(created);worker=null;cleanupTemporarySessions();}loaded=false;for(const call of pending.values())call.reject(error);pending.clear();};
  const protocol=installWorkerMessageProtocol(created,async data=>{
-  if(phonePanel)settlePhonePanel(created,data);
+  const returnedCredit=phonePanel&&settlePhonePanel(created,data);
   if(worker!==created)return;
   if(data.fatal){if(typeof data.fatal.code!=='string'||typeof data.fatal.message!=='string')throw workerMessageFailure('ela-client','message','invalid-fatal-response');fail(deserializeEngineError(data.fatal));return;}
   if(data.temporarySession){if(typeof data.temporarySession.id!=='string'||!data.temporarySession.id||typeof data.temporarySession.backend!=='string')throw workerMessageFailure('ela-client','message','invalid-storage-owner');temporarySessions.set(data.temporarySession.id,data.temporarySession);return;}
@@ -866,14 +953,14 @@ function getWorker(){
    call.chunkBusy=true;let error;try{await call.onChunk(data.chunk);}catch(cause){error=serializeEngineError(cause);}
    if(worker!==created||pending.get(data.id)!==call)return;protocol.post({id:data.id,action:'export-ack',sequence:data.sequence,...(error?{error}:{})});call.chunkSequence=data.sequence;call.chunkBusy=false;return;
   }
-  if(data.progress!==undefined){if(!data.progress||typeof data.progress!=='object'||Array.isArray(data.progress))throw workerMessageFailure('ela-client','message','invalid-progress');if(sourceOpeningPreview.progress(data.progress))return;const fraction=renderProgress($('progress'),data.progress);workerProgressStatus(call,data.progress.phase,progressText(t('running'),data.progress,{counts:false,language:lang})+(fraction===null?'':' · '+Math.round(100*fraction)+'%'));return;}
+  if(data.progress!==undefined){if(!data.progress||typeof data.progress!=='object'||Array.isArray(data.progress))throw workerMessageFailure('ela-client','message','invalid-progress');if(sourceOpeningPreview.progress(data.progress))return;const fraction=call.action==='load'&&sourceMeter?sourceMeter.event(data.progress):progressDisplay.current?.event(data.progress);workerProgressStatus(call,data.progress.phase,progressText(t('running'),data.progress,{counts:false,language:lang})+(fraction==null||host.combinedProgress?.()?'':' · '+Math.min(fraction===1?100:99,Math.floor(100*fraction))+'%'));return;}
   if(data.error!==undefined){if(!data.error||typeof data.error.code!=='string'||typeof data.error.message!=='string')throw workerMessageFailure('ela-client','message','invalid-error-response');const error=deserializeEngineError(data.error);if(['module-load','engine-create'].includes(error.details?.phase)){fail(error);return;}if(error.code!=='CANCELLED')diagnostic({level:'error',kind:'worker.request.failed',operation:activeAnalysis,action:call.action,error:serializeEngineError(error)});pending.delete(data.id);call.reject(error);return;}
-  if(!Object.hasOwn(data,'result')||call.chunkBusy)throw workerMessageFailure('ela-client','message','invalid-result-response');pending.delete(data.id);call.resolve(data.result);
+  if(!Object.hasOwn(data,'result')||call.chunkBusy)throw workerMessageFailure('ela-client','message','invalid-result-response');pending.delete(data.id);call.resolve(returnedCredit?{...data.result,creditBytes:returnedCredit}:data.result);
  },{label:'ela-client',onFailure:fail});
  created.onerror=event=>fail(new EngineError('WORKER_FAILED',event?.message||t('unavailable'),{cause:event?.error,details:{phase:loaded?'worker-execution':'worker-startup',workerURL:workerURL.href,workerEvent:{type:event?.type,filename:event?.filename,line:event?.lineno,column:event?.colno}}}));
  return created;
 }
-function elaWorkerOptions(){const grant=elaBudgetOwner?.grant;return{energy:energyMode,uiRGBBudgetBytes:uiRGBBudget,uiReserveBytes:grant?.uiReserveBytes??(tileCache.limit+32*1024**2+Math.ceil((globalThis.innerWidth||1920)*(globalThis.innerHeight||1080)*Math.min(devicePixelRatio||1,2)**2*8)+4*1024**2),computeProfile:$('compute-profile').value,resourceHints:resolveWorkerProfile($('compute-profile').value).hints,...(grant?{parentBudgetGrant:grant}:{})};}
+function elaWorkerOptions(limit){const grant=elaBudgetOwner?.grant;return{...(limit===undefined?{}:{elaEngineBytes:limit}),energy:energyMode,uiRGBBudgetBytes:uiRGBBudget,uiReserveBytes:grant?.uiReserveBytes??(tileCache.limit+32*1024**2+Math.ceil((globalThis.innerWidth||1920)*(globalThis.innerHeight||1080)*Math.min(devicePixelRatio||1,2)**2*8)+4*1024**2),computeProfile:$('compute-profile').value,resourceHints:resolveWorkerProfile($('compute-profile').value).hints,...(grant?{parentBudgetGrant:grant}:{})};}
 async function retireUnneededElaParentBudget(codec,{reload=true}={}){
  const owner=elaBudgetOwner??retiringExportWorker?.budgetOwner;if(!owner?.grant)return false;
  const previousWorker=worker,original={file:fileInput,imageId,hash,width:source?.width,height:source?.height,revision},grant=owner.grant;
@@ -922,7 +1009,7 @@ async function admitElaParentBudget(action,payload){
  if(synthesis&&plan&&codecPlan)for(const choice of codecPlan.choices)if(!plan.choices.some(value=>value.engineBytes===choice.engineBytes))plan.choices.push(choice);
  if(!plan)return retireUnneededElaParentBudget(codec);
  if(elaBudgetOwner){await elaBudgetOwner.prepare();if(elaParentBudgetCovers(elaBudgetOwner.grant,plan))return false;await retireUnneededElaParentBudget(codec,{reload:false});if(!current())throw new EngineError('CANCELLED','ELA source changed while upgrading its envelope.');}
- const previousWorker=worker,reloadRequired=!!previousWorker||!loaded,owner=elaBudgetOwner=createElaParentBudgetOwner({source:parent,plan,isCurrent:()=>elaBudgetOwner===owner&&current()});
+ const previousWorker=worker,reloadRequired=!!previousWorker||!loaded,owner=elaBudgetOwner=createMobileElaOwner(createElaParentBudgetOwner,profile.workingSet?.form,{source:parent,plan,isCurrent:()=>elaBudgetOwner===owner&&current()});
  let grant;try{grant=await owner.prepare();}catch(error){
   if(elaBudgetOwner!==owner||owner.financed)throw error;
   elaBudgetOwner=null;
@@ -976,10 +1063,23 @@ async function drainCompositeSource(signal){
   }
  }finally{signal.removeEventListener('abort',onAbort);}
 }
-function sendElaPacket(action,payload,onChunk,{target,transfer,onPosted}={}){if(action==='load'&&elaBudgetOwner?.grant?.sourceBorrowed&&!payload?.remoteSource)return Promise.reject(new EngineError('INVALID_INPUT','This ELA envelope requires its admitted Original source loan.'));return new Promise((resolve,reject)=>{
+function dispatchElaAllowance(peer,action,post){
+ const owner=elaBudgetOwner,issued=revision;
+ if(!peer||!owner?.dispatch)return post();
+ return owner.dispatch(peer,action,limit=>{
+  if(destroyed||worker!==peer||owner!==elaBudgetOwner||revision!==issued)
+   throw new EngineError('CANCELLED','ELA source changed during credit admission.');
+  return post(limit);
+ });
+}
+function sendElaPacket(action,payload,onChunk,transport){
+ if(!elaBudgetOwner?.dispatch)return postElaPacket(action,payload,onChunk,transport);
+ return dispatchElaAllowance(transport?.target??worker,action,limit=>postElaPacket(action,payload,onChunk,transport,limit));
+}
+function postElaPacket(action,payload,onChunk,{target,transfer,onPosted}={},limit){if(action==='load'&&elaBudgetOwner?.grant?.sourceBorrowed&&!payload?.remoteSource)return Promise.reject(new EngineError('INVALID_INPUT','This ELA envelope requires its admitted Original source loan.'));return new Promise((resolve,reject)=>{
  const id=++seq;pending.set(id,{resolve,reject,onChunk,action,provisionalPreview:action==='energy-histogram'||action==='preview-classic'||action==='preview-energy-parameters'||action==='view-energy'&&!!payload?.preview,chunkSequence:0,chunkBusy:false});
  try{
-  const peer=target??getWorker(),options=elaWorkerOptions(),issued=revision;
+  const peer=target??getWorker(),options=elaWorkerOptions(limit),issued=revision;
   const post=limits=>{
     if(!pending.has(id)||peer!==worker||issued!==revision&&action==='run')
       throw new EngineError('CANCELLED','ELA owner or task changed before dispatch.');
@@ -987,7 +1087,10 @@ function sendElaPacket(action,payload,onChunk,{target,transfer,onPosted}={}){if(
   };
   if(phonePanel&&!options.parentBudgetGrant){
     const profile=resolveWorkerProfile(options.computeProfile,options.resourceHints);
-    postPhonePanel(peer,id,options,profile.memoryBudgetBytes,post,error=>{pending.delete(id);reject(error);});
+    const recover=action!=='cool-results'&&host.reclaimIdleGraphs
+      ?bytes=>pending.has(id)&&peer===worker&&issued===revision&&!destroyed?host.reclaimIdleGraphs(bytes):0
+      :undefined;
+    postPhonePanel(peer,id,options,profile.memoryBudgetBytes,post,error=>{pending.delete(id);reject(error);},recover);
   }else post(options);
  }
  catch(error){pending.delete(id);reject(error);}
@@ -1025,7 +1128,7 @@ function cancelSupersededLocalPreviews({retainOwned=false}={}){
   // An Energy, Biomes or Synthese frame may finish while only its held control moves. Its
   // successor already contains the latest intention; cancelling at 300 ms
   // can repeatedly discard full-grid preparation before any frame is shown.
-  if(flight.frame.gesture?.field==='equalization'||['biomes','scores'].includes(flight.frame.calculated?.mode)||flight.frame.calculated?.mode==='classic'&&flight.frame.calculated.synthesis===true)return;
+  if(miniElaPreview()||flight.frame.gesture?.field==='equalization'||['biomes','scores'].includes(flight.frame.calculated?.mode)||flight.frame.calculated?.mode==='classic'&&flight.frame.calculated.synthesis===true)return;
   if(flight.timer===null)flight.timer=setTimeout(()=>{flight.timer=null;if(localPreviewFlight===flight&&flight.frame.isCurrent()){flight.missedPresentation=true;cancelLocalPreviewRequests();}},Math.max(0,300-(performance.now()-flight.started)));
   return;
  }
@@ -1034,14 +1137,20 @@ function cancelSupersededLocalPreviews({retainOwned=false}={}){
 function cancelLocalPreviewRequests({histogramOnly=false}={}){
  if(energyHistogramJob||energyHistogramQueued){energyHistogramVersion++;energyHistogramQueued=null;}
  if(!worker)return;const histogramRequests=[];
- for(const[id,entry]of pending)if(entry.provisionalPreview&&(!histogramOnly||entry.action==='energy-histogram')&&!entry.cancelRequested){entry.cancelRequested=true;worker.postMessage({id,action:'cancel-preview'});if(entry.action==='energy-histogram')histogramRequests.push(id);}
+ for(const[id,entry]of pending)if(entry.provisionalPreview&&(!histogramOnly||entry.action==='energy-histogram')&&!entry.cancelRequested){entry.cancelRequested=true;if(!entry.waitingForCredit)worker.postMessage({id,action:'cancel-preview'});if(entry.action==='energy-histogram')histogramRequests.push(id);}
  if(histogramRequests.length)diagnostic({level:'info',kind:'ela.histogram.cancel',operation:'ela.energy',sourceSha256:hash,resultId:resultMeta?.id??null,reason:'interaction',requestIds:histogramRequests,preservesNativeBase:true});
 }
 function beginLocalPreviewFlight(frame,gesture,operation){const flight={frame,started:performance.now(),timer:null,progress:localPreviewContinuity.start({...gesture,operation,toolId:activeAnalysis}),missedPresentation:false};localPreviewFlight=flight;return flight;}
 function finishLocalPreviewFlight(flight){if(!flight)return;if(flight.timer!==null)clearTimeout(flight.timer);localPreviewContinuity.finish(flight.progress,{milliseconds:Math.max(0,performance.now()-flight.started),eligible:flight.missedPresentation===true&&flight.frame?.isCurrent()===true});if(localPreviewFlight===flight)localPreviewFlight=null;}
 function observeLocalPreviewPaint(surface,flight){if(surface&&flight)surface.parameterPreviewPainted=answer=>{if(answer?.presented===true)localPreviewContinuity.finish(flight.progress,{presented:true});};}
 let displayFramePending=false;function scheduleDraw(){if(destroyed||displayFramePending)return;displayFramePending=true;requestAnimationFrame(()=>{displayFramePending=false;draw();});}
-function remoteSurface(display,onFailure){const surface=createRemoteSurface(display,tileCache,(action,payload,displayRead)=>loaded?request(action,payload,undefined,displayRead):Promise.reject(Object.assign(Error('Source not loaded'),{code:'CANCELLED'})),scheduleDraw,onFailure??(error=>{if(error.code!=='CANCELLED')status(t('error')+' · '+error.message);}));observePreviewPresentation(surface,{adaptivePreview:display.adaptivePreview});return surface;}
+function failedDisplay(surface,error){
+ if(destroyed||!surface||surface!==source&&surface!==result)return;
+ progressDisplay.failed(surface);
+ if(surface===source){sourceMeter?.stop();sourceMeter=null;}
+ if(error.code!=='CANCELLED')status(t('error')+' · '+error.message);
+}
+function remoteSurface(display,onFailure){let surface;surface=createRemoteSurface(display,tileCache,(action,payload,displayRead)=>loaded?request(action,payload,undefined,displayRead):Promise.reject(Object.assign(Error('Source not loaded'),{code:'CANCELLED'})),scheduleDraw,onFailure??(error=>failedDisplay(surface,error)));observePreviewPresentation(surface,{adaptivePreview:display.adaptivePreview});return surface;}
 function fit(){if(individualUI?.fit?.()){fittedCamera=null;return;}if(!navigationSource()||!view.clientWidth||!view.clientHeight)return;const frame=cameraFrame();zoom=Math.min(view.clientWidth/frame.width,view.clientHeight/frame.height)*.95;offset={x:(view.clientWidth-frame.width*zoom)/2,y:(view.clientHeight-frame.height*zoom)/2};fittedCamera={zoom,x:offset.x,y:offset.y,width:frame.width,height:frame.height};draw();}
 function fitIndividualPresentation(frame){
  fit();
@@ -1067,6 +1176,7 @@ let tutorialPaint=null;
 function draw(){
  if(destroyed)return;
  if(host.visible&&!host.visible()){sourceFrameVisibilityChanged();ocrTextLayer?.clear();return;}
+ if(panelResidency?.restoring)return;
  const dpr=Math.min(devicePixelRatio||1,2),w=view.clientWidth,h=view.clientHeight;
  if(!w||!h)return;
  // A lost oversized backing still needs to shrink when the layout settles.
@@ -1095,7 +1205,7 @@ function draw(){
   ctx.restore();
  }
  if(mainGraphics.lost||ctx.isContextLost?.())return;
- presentedSurface=nextSurface;if(!comparingOriginal){loupeComparisonFrame=null;loupeComparisonCurrent=null;loupeComparisonCamera=null;}if(nextSurface&&nextSurface===result&&!nextSurface.previewOnly&&!firstToolFrameReported){firstToolFrameReported=true;openingPhase('first-tool-result-drawn',{resultId:resultMeta?.id,width:nextSurface.width,height:nextSurface.height,compositorAcknowledged:false});}if(nextSurface===result&&nextSurface?.sherloqToken&&!nextSurface.sherloqPaintReported){nextSurface.sherloqPaintReported=true;sherloqSchedule.painted=(sherloqSchedule.painted??0)+1;sherloqSchedule.lastPaintLatencyMs=performance.now()-nextSurface.sherloqToken.requestedAt;sherloqEvent('painted',nextSurface.sherloqToken,{latencyMs:sherloqSchedule.lastPaintLatencyMs,resultId:resultMeta?.id});}if(nextSurface&&!presentedFrameOwners.has(nextSurface))presentedFrameOwners.set(nextSurface,presentedFrameSourceCurrent());reportPreparedMagnifierPainted(nextSurface);if(nextSurface===source||presentedLoupeSource(nextSurface)){if(openingDisplay){const priorOpening=openingDisplay;openingDisplay=null;priorOpening.close?.();}firstSourceFrame.presented(source);}syncOcrTextLayer(nextSurface);localChannelHistogram?.draw();
+ presentedSurface=nextSurface;if(nextSurface&&nextSurface===result){panelResidency?.painted();progressDisplay.presented(nextSurface);}if(!comparingOriginal){loupeComparisonFrame=null;loupeComparisonCurrent=null;loupeComparisonCamera=null;}if(nextSurface&&nextSurface===result&&!nextSurface.previewOnly&&!firstToolFrameReported){firstToolFrameReported=true;openingPhase('first-tool-result-drawn',{resultId:resultMeta?.id,width:nextSurface.width,height:nextSurface.height,compositorAcknowledged:false});}if(nextSurface===result&&nextSurface?.sherloqToken&&!nextSurface.sherloqPaintReported){nextSurface.sherloqPaintReported=true;sherloqSchedule.painted=(sherloqSchedule.painted??0)+1;sherloqSchedule.lastPaintLatencyMs=performance.now()-nextSurface.sherloqToken.requestedAt;sherloqEvent('painted',nextSurface.sherloqToken,{latencyMs:sherloqSchedule.lastPaintLatencyMs,resultId:resultMeta?.id});}if(nextSurface&&!presentedFrameOwners.has(nextSurface))presentedFrameOwners.set(nextSurface,presentedFrameSourceCurrent());reportPreparedMagnifierPainted(nextSurface);if(nextSurface===source||presentedLoupeSource(nextSurface)){if(openingDisplay){const priorOpening=openingDisplay;openingDisplay=null;priorOpening.close?.();}firstSourceFrame.presented(source);}syncOcrTextLayer(nextSurface);localChannelHistogram?.draw();
  if(nextSurface&&nextSurface===result){reportPresentedPreview(nextSurface);preparePaintedParameterWorker(nextSurface);finishZeroViewPresentation(nextSurface);if(!nextSurface.previewOnly)refreshEnergyHistogram({afterPaint:true});}
  $('analysis-state').hidden=individualMode()||!source||!!processedSurface()||$('app').classList.contains('original-mode');$('analysis-state').textContent=automaticMode()?autoText(busy?'Analyse automatique en cours…':'Prêt pour l’analyse automatique.',busy?'Automatic analysis running…':'Ready for automatic analysis.'):t(compositeMode()?(busy?'compositeComputing':'compositeWaiting'):(busy?'originalComputing':'originalPending'));
  $('zoom').value=displayedZoom()+'%';$('legend').textContent=zeroViewPresentation?zeroViewRendering():elaParameterDraft?t('elaDraftView'):energyViewBusy?t('energyPreviousView'):energyPreviewed?t('energyDraftView'):individualMode()?toolTitle(activeAnalysis,lang):automaticMode()&&$('layer').value==='result'&&result?automaticLegend():t($('layer').value==='result'&&processedSurface()?(compositeMode()?'compositeLegend':energyMode?(elaMode==='scores'?(energyUI?.presentation('scores').field==='both'?'energyScoreBothLegend':energyUI?.presentation('scores').field==='unified'?'energyScoreUnifiedLegend':'energyScoreLegend'):'energyLegend'):'resultLegend'):'legend');if(synthesisState.enabled&&resultMeta?.synthesis&&$('layer').value==='result'&&!individualMode()&&!automaticMode()&&!compositeMode())$('legend').textContent=energyMode||elaParameterDraft||energyPreviewed?$('legend').textContent+' · '+t('elaSynthesisExperimental'):t('elaSynthesisLegend');pointerLoupe?.draw();
@@ -1154,7 +1264,8 @@ function imagePoint(p){
 function zoomAt(p,factor){if(pointerLoupe?.enabled){loupeSettings={...loupeSettings,zoom:Math.min(3600,Math.max(loupeMinimumZoom(loupeSettings,zoom,localMagnifier()),loupeScale(loupeSettings,zoom,localMagnifier())*100*factor))};pointerLoupe.set(effectiveLoupe());host.onLoupeChange?.(loupeSettings);draw();return;}if(individualUI?.zoomBy?.(factor))return;const next=Math.max(.02,Math.min(36,zoom*factor));offset={x:p.x-(p.x-offset.x)*next/zoom,y:p.y-(p.y-offset.y)*next/zoom};zoom=next;draw();}
 function renderRegions(){regionController?.refresh();$('zones').replaceChildren();regions.forEach((r,i)=>{const li=document.createElement('li');li.textContent=`${i+1}${r.envelope?' · '+autoText('Enveloppe','Envelope'):''} · [${r.x0}, ${r.y0}] → [${r.x1}, ${r.y1}]`;const b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label',t('clear')+' '+(i+1));b.onclick=()=>{regions.splice(i,1);renderRegions();draw();};li.append(b);$('zones').append(li);});}
 const sourceOpeningPreview=createSourceOpeningPreviewRelay({publish:(preview,owner)=>host.sourceOnly&&host.onSourcePreview?.(preview,{file:owner.file,imageId:owner.imageId})===true,isCurrent:owner=>!destroyed&&revision===owner.revision});
-async function openFile(file,{throwOnFailure=false}={}){
+let sourceMeter=null;
+async function openFile(file,{throwOnFailure=false,openingMeter}={}){
  if(!file)return;
  try{await localChannelHistogram?.drainDepthResults();}
  catch(error){
@@ -1163,21 +1274,27 @@ async function openFile(file,{throwOnFailure=false}={}){
   $('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;translateTaskActions();status(t('error')+' · '+errorText(error,lang));controls();
   if(throwOnFailure)throw error;return false;
  }
- if(openingInteraction&&openingInteraction.file!==file)clearOpeningPresentation();firstToolFrameReported=false;stop({keepIndividual:individualMode()});invalidate({preserve:false});nativeSourceSurface=null;sourcePrecisionCapabilities=null;workingDepth=8;workingDepthExplicit=false;fileInput=null;sourceEncodingFormat=null;loaded=false;source?.close?.();source=null;hash='';energyHistogramUI?.update(null);elaAutomatic=null;syncElaAutomatic();$('file-info').textContent=t('noImage');$('empty').hidden=false;draw();busy=true;controls();status(t('loading'));const rev=revision,openingAt=performance.now();let openingPreviewOwner=null;openingPhase('source-import-start');
+ if(openingInteraction&&openingInteraction.file!==file)clearOpeningPresentation();firstToolFrameReported=false;stop({keepIndividual:individualMode(),keepAutomatic:automaticMode()});invalidate({preserve:false});nativeSourceSurface=null;sourcePrecisionCapabilities=null;workingDepth=8;workingDepthExplicit=false;fileInput=null;sourceEncodingFormat=null;loaded=false;source?.close?.();source=null;hash='';energyHistogramUI?.update(null);elaAutomatic=null;syncElaAutomatic();$('file-info').textContent=t('noImage');$('empty').hidden=false;draw();busy=true;controls();status(t('loading'));const rev=revision,openingAt=performance.now();let openingPreviewOwner=null;openingPhase('source-import-start');
+ const meter=openingMeter??createOpeningProgress(file,{
+  cold:!worker,valid:()=>!destroyed&&rev===revision,visible:()=>host.visible?.()!==false,
+  publish:value=>host.analysisProgress?.(value)
+ });
+ sourceMeter=meter;meter.bind($('progress'));
  try{
   if(individualDisposing)await drainRetiredPanelClients('individual');if(automaticDisposing)await drainRetiredPanelClients('automatic');if(compositeDisposing)await compositeCleanup;if(rev!==revision)return;
   const id=crypto.randomUUID();openingPreviewOwner=sourceOpeningPreview.begin({file,imageId:id,revision:rev});
   openingPhase('source-client-bootstrap-start');const capabilitiesAt=performance.now();engineCapabilities=await request('capabilities');if(rev!==revision)return;openingPhase('source-client-bootstrap-end',{milliseconds:performance.now()-capabilitiesAt});renderCapabilities();
-  const loadAt=performance.now();openingPhase('source-load-start');const descriptor=await request('load',{id,blob:file});openingPhase('source-load-end',{milliseconds:performance.now()-loadAt,preparationMs:descriptor.metrics?.preparationMs,decoder:descriptor.provenance?.decoder,width:descriptor.width,height:descriptor.height,sourceSha256:descriptor.sha256});if(rev!==revision)return;
-  const digest=descriptor.sha256;
+  const loadAt=performance.now();openingPhase('source-load-start');meter.decode();const descriptor=await request('load',{id,blob:file});openingPhase('source-load-end',{milliseconds:performance.now()-loadAt,preparationMs:descriptor.metrics?.preparationMs,decoder:descriptor.provenance?.decoder,width:descriptor.width,height:descriptor.height,sourceSha256:descriptor.sha256});if(rev!==revision)return;
+  meter.render();const digest=descriptor.sha256;
   if(expectedHash&&digest!==expectedHash)throw new Error(t('sessionMismatch'));
   if(restoring&&regions.some(r=>r.x1>descriptor.width||r.y1>descriptor.height))throw new Error('Region outside image');
   loaded=true;adoptSourcePrecision(descriptor,{reset:true});sourceEncodingFormat=descriptor.sourceFormat??descriptor.provenance?.sourceFormat??descriptor.provenance?.format??null;source=remoteSurface({...descriptor.surface,chroma:descriptor.provenance?.chroma,sourceFormat:sourceEncodingFormat,colorMetadata:descriptor.provenance});fileInput=file;hash=digest;imageId=id;syncRecompressionControls();beginSourceFrame();individualUI?.setFile(file);expectedHash='';captureInheritedSourceRegions({sourceRegions:null},{sourceChanged:true});if(pendingSourceRegionsLocalOverride!==null)sourceRegionsLocalOverride=pendingSourceRegionsLocalOverride;else sourceRegionsLocalOverride=false;pendingSourceRegionsLocalOverride=null;
   if(!restoring)regions=[];regionController?.sourceChanged();$('file-info').textContent=`${file.name} · ${descriptor.width} × ${descriptor.height} · ${(file.size/1024**2).toFixed(2)} MiB`;$('empty').hidden=true;if(!openingDisplay||openingDisplay.width!==source.width||openingDisplay.height!==source.height)fit();host.onSourceNativeReady?.({file:fileInput,imageId,hash,source,description:$('file-info').textContent,...(sourceRegionsSnapshot()?{sourceRegions:structuredClone(sourceRegionsSnapshot())}:{})});
   if(pendingScientificRegions){const pendingRegions=pendingScientificRegions;await regionController?.restore(pendingRegions);if(rev!==revision)return;if(pendingScientificRegions===pendingRegions)pendingScientificRegions=null;regions=regionController.rectangles();}restoring=false;renderRegions();draw();status(host.sourceOnly?(lang==='fr'?'Prêt.':'Ready.'):t('ready'));
-  if(host.sourceOnly&&host.onSourcePreview){void sourceOpeningPreview.fallback(openingPreviewOwner,{display:descriptor.surface,readDisplay:payload=>request('read-display',payload)}).catch(error=>{if(rev===revision&&error.code!=='CANCELLED')diagnostic({level:'warning',kind:'opening-preview.shared-display',error:{code:error.code,message:error.message}});});}
- }catch(e){sourceOpeningPreview.clear(openingPreviewOwner);if(rev===revision){const evidence=errorJournal.record(e,{operation:'original',phase:'source-load'});if(e?.code!=='CANCELLED')console.debug('SHERLOQ source load diagnostic: '+JSON.stringify(evidence));if(elaBudgetOwner)stop();else{terminatePanel(worker);worker=null;loaded=false;cleanupTemporarySessions();}status(t('error')+' · '+errorText(e,lang));}}
- finally{if(rev===revision){openingPhase('source-import-settled',{milliseconds:performance.now()-openingAt,succeeded:!!fileInput});busy=false;controls();if(fileInput)queueAnalysis();}}
+  if(host.sourceOnly&&host.onSourcePreview&&host.sourcePreviewSatisfied?.(file)!==true){void sourceOpeningPreview.fallback(openingPreviewOwner,{display:descriptor.surface,readDisplay:payload=>request('read-display',payload)}).catch(error=>{if(rev===revision&&error.code!=='CANCELLED')diagnostic({level:'warning',kind:'opening-preview.shared-display',error:{code:error.code,message:error.message}});});}
+ }catch(e){meter.stop();sourceOpeningPreview.clear(openingPreviewOwner);if(rev===revision){const evidence=errorJournal.record(e,{operation:'original',phase:'source-load'});if(e?.code!=='CANCELLED')console.debug('SHERLOQ source load diagnostic: '+JSON.stringify(evidence));if(elaBudgetOwner)stop();else{terminatePanel(worker);worker=null;loaded=false;cleanupTemporarySessions();}status(t('error')+' · '+errorText(e,lang));}}
+ finally{if(rev!==revision||!fileInput)meter.stop();else if(!openingMeter)meter.loaded();
+ if(rev===revision){openingPhase('source-import-settled',{milliseconds:performance.now()-openingAt,succeeded:!!fileInput});busy=false;controls();if(fileInput)queueAnalysis();}}
 }
 
 let restoring=false;
@@ -1190,17 +1307,26 @@ async function run(options={}){if(localChannelHistogram?.handlesAnalysis){localC
 async function runNow(options={}){firstSourceFrame.cancelAnalysis();if(busy||energyViewBusy||elaPreviewBusy){if(elaParameterDraft)commitElaParameters();return;}if(drawing)setDrawing(false);if(individualMode())return runIndividual(options);if(automaticMode())return runAutomatic();if(compositeMode())return runComposite();clearTimeout(autoRunTimer);autoRunTimer=null;if(busy||energyViewBusy)return;if(!fileInput)return status(t('needImage'));if(!energyMode&&experimentalRecompressionEnabled()&&params.recompression?.codec==='source'&&!elaSourceCompressionSupported(sourceEncodingFormat))return status(lang==='fr'?'Ce format source ne propose pas de mode avec perte pour l’ELA. Choisissez une autre compression.':'This source format has no lossy ELA mode. Choose another compression.');const mode=$('zone-mode').value;if(mode==='pair'&&regions.length!==2)return status(t('pairError'));if(mode!=='whole')return status(t('unsupported'));const previousSize=processedSurface()??source,previousWidth=previousSize?.width,previousHeight=previousSize?.height;busy=true;controls();invalidate();
  // A native run retires the worker's prior result before it can fail. Only a
  // successfully accepted replacement may supply IDs to subsequent previews.
- lastScientificClassic=lastScientificEnergy=null;const rev=revision,sourceRegionOwner=sourceRegionTaskIdentity();let presentationClamped=false,submitted,energyRequest,calculationPhase='preparation';$('progress').value=0;status(t('running'));try{if(individualDisposing)await drainRetiredPanelClients('individual');if(automaticDisposing)await drainRetiredPanelClients('automatic');if(compositeDisposing)await compositeCleanup;if(rev!==revision)return;if(!loaded){engineCapabilities=await request('capabilities');if(rev!==revision)return;renderCapabilities();const descriptor=await request('load',{id:imageId,blob:fileInput});if(rev!==revision)return;loaded=true;adoptSourcePrecision(descriptor);source?.close?.();sourceEncodingFormat=descriptor.sourceFormat??descriptor.provenance?.sourceFormat??descriptor.provenance?.format??null;source=remoteSurface({...descriptor.surface,chroma:descriptor.provenance?.chroma,sourceFormat:sourceEncodingFormat,colorMetadata:descriptor.provenance});$('tab-original').title='Engine RGB8';draw();}energyRequest=energyMode?prepareEnergyRequest():null;submitted=await bindSourceRegionTask({id:'ela-'+rev,imageId,operation:energyMode?'ela.energy':'ela.classic',params:energyMode?energyRequest.params:effectiveElaParams(),...(energyMode?{presentation:energyRequest.presentation}:{}),backend:requestedBackend({operation:energyMode?'ela.energy':'ela.classic',params:energyMode?energyRequest.params:effectiveElaParams()},{},getAdaptivePreferenceStore()),regions:[]});if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;bindSherloqTask(submitted,sourceRegionOwner);calculationPhase='calculation';if(synthesisState.enabled)submitted={...submitted,synthesis:true,synthesisParams:effectiveElaParams(),synthesisPresentation:synthesisState.displayParams(params)};const output=await request('run',submitted);calculationPhase='presentation';if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;await acknowledgeSourceRegionTask(submitted,sourceRegionOwner);if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;adoptSourceRegionPresentation(output,submitted,sourceRegionOwner);if(energyMode&&!energyUI.accept(output.data.metadata,energyRequest.token))return;if(energyMode){lastScientificEnergy={id:output.id,quality:output.data.contexts?.[0]?.nativeMetadata?.quality??output.data.metadata.quality,params:{...output.provenance.params},synthesis:output.synthesis??null,synthesisSelection:synthesisSelection(),...(output.data.contextLayout?{emptyContexts:output.data.contexts.length===0}:{})};lastScientificClassic=null;energyHistogramUI?.setContexts(output.data.contexts??[],output.presentation?.sourceFragment);presentationClamped=energyUI.observePresentation?.(output.presentation)===true;}else{lastScientificClassic={id:output.id,...(output.synthesis?{synthesis:output.synthesis}:{})};lastScientificEnergy=null;}engineCapabilities=await request('capabilities');if(rev!==revision)return;renderCapabilities();retireResult();result=remoteSurface(energyMode?output.display:elaView(output.display,options));if(sherloqCurrent)result.sherloqToken=sherloqCurrent;const {pixels,display,...meta}=output;resultMeta={...meta,parameters:output.provenance.params,capabilities:{browser:browserCapabilities,engine:engineCapabilities},ui:{version:'0.33.2',sourcePreview:'engine.readDisplay: bounded sampled frames; exact original retained',regionMode:'whole',sourceSha256:hash,...(activeElaAutomatic()?{elaAutomatic:activeElaAutomatic()}:{}),...(energyMode?{elaMode,...(elaMode==='scores'?{elaParameters:effectiveElaParams(),elaBaseSource:'classic'}:{}),presentation:{...energyRequest.presentation,...output.presentation}}:{}),memory:{rgbBudgetBytes:uiRGBBudget,retainedRGBBytes:(source?.byteLength||0)+(result?.byteLength||0),tileCacheBytes:tileCache.bytes,tileCacheLimitBytes:tileCache.limit,storageEstimate,storageBackend:'engine surface storage; original Blob retained without UI arrayBuffer copy',display:'complete viewport frames; sampled preview below 100%; analysis/export unchanged'}}};if(!energyMode)radicalReport();$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('layer').value=$('app').classList.contains('original-mode')?'source':'result';$('export-png').disabled=false;$('export-report').disabled=false;$('energy-npz').disabled=!energyMode;$('energy-json').disabled=!energyMode;$('progress').value=1;if(!presentationClamped){if(result.width!==previousWidth||result.height!==previousHeight)fit();draw();status(sourceRegionCompletedStatus(output));}}catch(e){if(rev===revision){lastScientificClassic=lastScientificEnergy=null;if(e.code==='CANCELLED')status(t('cancelled'));else publishCalculationError(e,{operation:submitted?.operation??(energyMode?'ela.energy':'ela.classic'),phase:calculationPhase,parameters:submitted?.params??(energyMode?energyRequest?.params:{...params}),view:energyRequest?.presentation,backend:submitted?.backend??(energyMode?'auto':'cpu')});}}finally{if(rev===revision){busy=false;controls();if(presentationClamped&&resultMeta&&hasRetainedEnergy())void refreshEnergyView();else refreshEnergyHistogram();}}}
+ lastScientificClassic=lastScientificEnergy=null;const rev=revision,sourceRegionOwner=sourceRegionTaskIdentity();let presentationClamped=false,submitted,energyRequest,calculationPhase='preparation';
+ const meter=startProgress(rev,energyMode?'ela.energy':'ela.classic',!loaded,synthesisState.enabled?'synthesis':energyMode?elaMode:params.recompression?.format,synthesisState.enabled?10:1,'',consumeCalibration());
+ status(t('running'));try{await prepareResultSpace();if(rev!==revision)return;if(individualDisposing)await drainRetiredPanelClients('individual');if(automaticDisposing)await drainRetiredPanelClients('automatic');if(compositeDisposing)await compositeCleanup;if(rev!==revision)return;if(!loaded){engineCapabilities=await request('capabilities');if(rev!==revision)return;renderCapabilities();const descriptor=await request('load',{id:imageId,blob:fileInput});if(rev!==revision)return;loaded=true;adoptSourcePrecision(descriptor);source?.close?.();sourceEncodingFormat=descriptor.sourceFormat??descriptor.provenance?.sourceFormat??descriptor.provenance?.format??null;source=remoteSurface({...descriptor.surface,chroma:descriptor.provenance?.chroma,sourceFormat:sourceEncodingFormat,colorMetadata:descriptor.provenance});$('tab-original').title='Engine RGB8';draw();}energyRequest=energyMode?prepareEnergyRequest():null;submitted=await bindSourceRegionTask({id:'ela-'+rev,imageId,operation:energyMode?'ela.energy':'ela.classic',params:energyMode?energyRequest.params:effectiveElaParams(),...(energyMode?{presentation:energyRequest.presentation}:{}),backend:requestedBackend({operation:energyMode?'ela.energy':'ela.classic',params:energyMode?energyRequest.params:effectiveElaParams()},{},getAdaptivePreferenceStore()),regions:[]});if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;bindSherloqTask(submitted,sourceRegionOwner);calculationPhase='calculation';if(synthesisState.enabled)submitted={...submitted,synthesis:true,synthesisParams:effectiveElaParams(),synthesisPresentation:synthesisState.displayParams(params)};meter.compute();const output=await request('run',submitted);meter.render();calculationPhase='presentation';if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;await acknowledgeSourceRegionTask(submitted,sourceRegionOwner);if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;adoptSourceRegionPresentation(output,submitted,sourceRegionOwner);if(energyMode&&!energyUI.accept(output.data.metadata,energyRequest.token))return;if(energyMode){lastScientificEnergy={id:output.id,quality:output.data.contexts?.[0]?.nativeMetadata?.quality??output.data.metadata.quality,params:{...output.provenance.params},synthesis:output.synthesis??null,synthesisSelection:synthesisSelection(),...(output.data.contextLayout?{emptyContexts:output.data.contexts.length===0}:{})};lastScientificClassic=null;energyHistogramUI?.setContexts(output.data.contexts??[],output.presentation?.sourceFragment);presentationClamped=energyUI.observePresentation?.(output.presentation)===true;}else{lastScientificClassic={id:output.id,...(output.synthesis?{synthesis:output.synthesis}:{})};lastScientificEnergy=null;}engineCapabilities=await request('capabilities');if(rev!==revision)return;renderCapabilities();retireResult();result=remoteSurface(energyMode?output.display:elaView(output.display,options));if(sherloqCurrent)result.sherloqToken=sherloqCurrent;const {pixels,display,...meta}=output;resultMeta={...meta,parameters:output.provenance.params,capabilities:{browser:browserCapabilities,engine:engineCapabilities},ui:{version:'0.33.2',sourcePreview:'engine.readDisplay: bounded sampled frames; exact original retained',regionMode:'whole',sourceSha256:hash,...(activeElaAutomatic()?{elaAutomatic:activeElaAutomatic()}:{}),...(energyMode?{elaMode,...(elaMode==='scores'?{elaParameters:effectiveElaParams(),elaBaseSource:'classic'}:{}),presentation:{...energyRequest.presentation,...output.presentation}}:{}),memory:{rgbBudgetBytes:uiRGBBudget,retainedRGBBytes:(source?.byteLength||0)+(result?.byteLength||0),tileCacheBytes:tileCache.bytes,tileCacheLimitBytes:tileCache.limit,storageEstimate,storageBackend:'engine surface storage; original Blob retained without UI arrayBuffer copy',display:'complete viewport frames; sampled preview below 100%; analysis/export unchanged'}}};if(!energyMode)radicalReport();rememberProcessing(resultMeta,submitted);$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('layer').value=$('app').classList.contains('original-mode')?'source':'result';$('export-png').disabled=false;$('export-report').disabled=false;$('energy-npz').disabled=!energyMode;$('energy-json').disabled=!energyMode;if(!presentationClamped){if(result.width!==previousWidth||result.height!==previousHeight)fit();draw();awaitResultFrame(meter);status(sourceRegionCompletedStatus(output));}}catch(e){if(rev===revision){lastScientificClassic=lastScientificEnergy=null;if(e.code==='CANCELLED')status(t('cancelled'));else publishCalculationError(e,{operation:submitted?.operation??(energyMode?'ela.energy':'ela.classic'),phase:calculationPhase,parameters:submitted?.params??(energyMode?energyRequest?.params:{...params}),view:energyRequest?.presentation,backend:submitted?.backend??(energyMode?'auto':'cpu')});}}finally{
+ if(rev===revision){
+  busy=false;controls();
+  if(presentationClamped&&resultMeta&&hasRetainedEnergy()){
+   void refreshEnergyView({meter}).finally(()=>meter.leave());
+  }else{meter.leave();refreshEnergyHistogram();}
+ }else meter.leave();
+}}
 let localDownloadShelf;
 function download(value,name,options){if(host.download)return host.download(value,name,options);localDownloadShelf??=createDownloadShelf({document,parent:$('toolbox'),before:$('toolbox').querySelector('.availability-note'),language:()=>lang,onError:error=>status(t('error')+' · '+error.message)});return localDownloadShelf.download(value,name,options);}
 function exportJSON(value,name){return download(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),name);}
 async function restore(file){if(!file)return;try{if(file.size>1024**2)throw new Error('Session > 1 MiB');const v=JSON.parse(await file.text());v.operation=currentToolId(v.operation);if(v.workingDepth!==undefined&&![8,16].includes(v.workingDepth))throw new Error('Invalid working depth');if(v.schema!=='sherloq.session/1'||!['original','ela.classic','ela.energy','composite','analysis.complete','analysis.clones',...Object.keys(toolCatalog)].includes(v.operation))throw new Error('Unsupported session');const p=validParams(v.params),restoredSynthesis=validElaSynthesisSession(v.elaSynthesis),energy=validEnergySettings(v.energy),composite=validCompositeSettings(v.composite),automatic=validAutomaticSettings(v.automatic),restoredElaMode=v.operation==='ela.energy'?validElaMode(v.elaMode??'biomes'):'classic';if(!Array.isArray(v.regions)||v.regions.length>100)throw new Error('Invalid regions');for(const r of v.regions)if(!['x0','y0','x1','y1'].every(k=>Number.isInteger(r[k])&&r[k]>=0&&r[k]<100000)||r.x0>=r.x1||r.y0>=r.y1)throw new Error('Invalid region');if(!['whole','pair','cross','independent'].includes(v.regionMode))throw new Error('Invalid region mode');if(v.sha256&&!/^[a-f0-9]{64}$/.test(v.sha256))throw new Error('Invalid fingerprint');const restoredSourceRegions=v.sourceRegions?await validateOriginalSourceRegions(v.sourceRegions):null;if(restoredSourceRegions&&v.sha256&&restoredSourceRegions.sourceSha256!==v.sha256)throw new Error('Source-region session belongs to another image.');if(v.sourceRegionsLocalOverride!==undefined&&typeof v.sourceRegionsLocalOverride!=='boolean')throw new Error('Invalid local source region mode.');pendingWorkingDepth=v.workingDepth??null;pendingSourceRegions=restoredSourceRegions;pendingSourceRegionsLocalOverride=v.sourceRegionsLocalOverride??!!v.scientificRegions?.scope;await localChannelHistogram?.drainDepthResults();stop();invalidate({preserve:false});source?.close?.();source=null;fileInput=null;sourceEncodingFormat=null;hash='';params=synthesisState.restore(restoredSynthesis,loadRadical(p));energyUI.load(energy);loadAutomaticSettings(automatic);for(const key of ['quality','stage','view'])$('composite-'+key).value=composite[key];individualUI?.restore(v.individual);activeAnalysis=toolCatalog[v.operation]?v.operation:v.operation.startsWith('analysis.')?v.operation:v.operation==='composite'?'composite':'ela.classic';setElaMode(restoredElaMode);chooseTool(activeAnalysis);regions=v.regions;pendingScientificRegions=v.scientificRegions??null;expectedHash=v.sha256||'';restoring=true;$('zone-mode').value=v.regionMode;$('preset').value='manual';syncParams();renderRegions();$('empty').hidden=false;$('file').value='';$('file-info').textContent=t('noImage');controls();status(t('restored'));}catch(e){status(t('error')+' · '+e.message);if(host.managed)throw e;}finally{$('load-session').value='';}}
 $('language').onchange=()=>{lang=$('language').value;translate();};$('file').accept=imageAccept;
-$('file').onchange=e=>openFile(e.target.files[0]);$('run').onclick=run;$('cancel').onclick=()=>{if(automaticMode()){if(automaticD2Preview?.pending)return cancelAutomaticD2Preview();if(automaticPresentationDraft)return cancelAutomaticOpacityPreview();return pauseAutomatic();}stop();$('progress').value=0;status(t('cancelled'));};
+$('file').onchange=e=>openFile(e.target.files[0]);$('run').onclick=run;$('cancel').onclick=()=>{if(automaticMode()){if(automaticD2Preview?.pending)return cancelAutomaticD2Preview();if(automaticPresentationDraft)return cancelAutomaticOpacityPreview();return pauseAutomatic();}host.openingCancelled?.();stop();$('progress').value=0;status(t('cancelled'));};
 // Numeric gestures keep the engine's native source and scientific result alive.
 // Each input replaces the sole queued draft; release discards drafts and commits
 // the normal native calculation once, with the existing stage caches.
-function beginElaParameters({newIntent=false}={}){forgetBits();if(sherloqDynamic()){elaParameterDraft=false;elaPreviewQueued=null;elaPreviewCommit=false;return;}
+function beginElaParameters({newIntent=false}={}){forgetBits();if(sherloqDynamic()&&!miniElaPreview()){elaParameterDraft=false;elaPreviewQueued=null;elaPreviewCommit=false;return;}
  // A trailing change/blur belongs to the existing edit and must not cancel its
  // scheduled exact result. Only an actual new gesture can reopen that commit.
  if(elaParameterDraft){
@@ -1213,7 +1339,14 @@ function beginElaParameters({newIntent=false}={}){forgetBits();if(sherloqDynamic
  retireResult();if(previousPresentation)$('layer').value='result';
  exportController?.abort();controls();draw();status(t('running'));
 }
-function commitElaParameters(){if(sherloqDynamic()){void requestSherloq();return;}
+function commitElaParameters(){if(sherloqDynamic()){
+  if(miniElaPreview()){
+   if(!elaParameterDraft||elaPreviewCommit)return;
+   elaPreviewCommit=true;elaPreviewEpoch++;revokeElaParameterPreview();
+   if(elaPreviewBusy)return;
+  }
+  void requestSherloq();return;
+ }
  if(!elaParameterDraft||elaPreviewCommit)return;elaPreviewQueued=null;elaPreviewVersion++;elaPreviewEpoch++;elaPreviewCommit=true;
  if(['biomes','scores'].includes(elaMode)||elaMode==='classic'&&synthesisState.enabled)cancelSupersededLocalPreviews();
  controls();if(!elaPreviewBusy&&!energyViewBusy&&!busy)finishElaParameters();
@@ -1221,6 +1354,9 @@ function commitElaParameters(){if(sherloqDynamic()){void requestSherloq();return
 async function estimateClassicAuto(){
  if(busy||energyViewBusy||elaProvisional()||exportController||!fileInput||!source||individualMode()||automaticMode()||compositeMode())return;
  clearTimeout(autoRunTimer);autoRunTimer=null;const owner=sourceRegionTaskIdentity(),rev=revision,sourceId=imageId,sourceHash=hash,sourceWidth=source.width,sourceHeight=source.height;busy=true;controls();status(t('elaAutoEstimating'));
+ autoEstimate=null;
+ const until=energyMode?.12:loaded?.24:.48;
+ const calibration=startProgress(rev,'ela.auto',!loaded,elaMode,1,'',0,until);
  try{
   // An adopted workspace display is ready for Auto even before its native
   // worker exists. Each await must retain this exact source and operation.
@@ -1232,17 +1368,17 @@ async function estimateClassicAuto(){
    const descriptor=await request('load',{id:sourceId,blob:owner.file});if(!sourceRegionTaskIsCurrent(owner))return;
    loaded=true;adoptSourcePrecision(descriptor);source?.close?.();sourceEncodingFormat=descriptor.sourceFormat??descriptor.provenance?.sourceFormat??descriptor.provenance?.format??null;source=remoteSurface({...descriptor.surface,chroma:descriptor.provenance?.chroma,sourceFormat:sourceEncodingFormat,colorMetadata:descriptor.provenance});$('tab-original').title='Engine RGB8';draw();
   }
-  const submitted=await bindSourceRegionTask({});if(!sourceRegionTaskIsCurrent(owner))return;const domain=submitted.sourceRegionDomain??null,answer=await request('estimate-ela-auto',{imageId:sourceId,sourceSha256:sourceHash,params:effectiveElaParams(),backend:requestedBackend({operation:'ela.classic',params:effectiveElaParams()},{},getAdaptivePreferenceStore()),...(domain?{sourceRegionDomain:domain}:{})});
+  const submitted=await bindSourceRegionTask({});if(!sourceRegionTaskIsCurrent(owner))return;calibration.compute();const domain=submitted.sourceRegionDomain??null,answer=await request('estimate-ela-auto',{imageId:sourceId,sourceSha256:sourceHash,params:effectiveElaParams(),backend:requestedBackend({operation:'ela.classic',params:effectiveElaParams()},{},getAdaptivePreferenceStore()),...(domain?{sourceRegionDomain:domain}:{})});
   if(!sourceRegionTaskIsCurrent(owner))return;
   if(answer.imageId!==sourceId||answer.sourceSha256!==sourceHash||answer.width!==sourceWidth||answer.height!==sourceHeight)throw new EngineError('INVALID_INPUT','Automatic ELA estimate differs from its native source.');
   if(domain){const observed=await compileOriginalSourceRegions(answer.sourceRegionDomain),grid=answer.analysisGrid;if(observed.fingerprint!==domain.fingerprint||!grid||grid.width!==domain.width||grid.height!==domain.height||grid.origin?.[0]!==domain.origin[0]||grid.origin?.[1]!==domain.origin[1])throw new EngineError('SOURCE_REGIONS_INVALID','Automatic ELA estimate differs from its admitted source domain.');}
   else if(answer.sourceRegionDomain)throw new EngineError('SOURCE_REGIONS_INVALID','Automatic ELA estimate unexpectedly belongs to a restricted source domain.');
   if(!sourceRegionTaskIsCurrent(owner))return;const current=await analysisSourceDomain();if(!sourceRegionTaskIsCurrent(owner))return;
   if((domain?.fingerprint??null)!==(current?.fingerprint??null)){sourceRegionsStale=true;status(t('changed'));return;}
-  const proposal=validParams(answer.parameters);busy=false;elaParameterKind='classic';beginElaParameters();params={...proposal,...(!experimentalRecompressionEnabled()&&params.recompression?{recompression:params.recompression}:{})};elaAutomatic={...answer,sourceRegionFingerprint:domain?.fingerprint??null,parameters:{...proposal}};syncParams();$('preset').value='manual';persistSettings();
-  diagnostic({level:'info',kind:'ela.auto.estimated',operation:'ela.classic',sourceSha256:hash,...(domain?{sourceRegionDomain:domain,analysisGrid:answer.analysisGrid}:{}),estimate:answer.estimate,calibration:answer.calibration,parameters:{...params}});commitElaParameters();
+  const proposal=validParams(answer.parameters);calibration.finish();busy=false;elaParameterKind='classic';beginElaParameters();params={...proposal,...(!experimentalRecompressionEnabled()&&params.recompression?{recompression:params.recompression}:{})};elaAutomatic={...answer,sourceRegionFingerprint:domain?.fingerprint??null,parameters:{...proposal}};syncParams();$('preset').value='manual';persistSettings();
+  diagnostic({level:'info',kind:'ela.auto.estimated',operation:'ela.classic',sourceSha256:hash,...(domain?{sourceRegionDomain:domain,analysisGrid:answer.analysisGrid}:{}),estimate:answer.estimate,calibration:answer.calibration,parameters:{...params}});autoEstimate={settings:elaAutomatic,until};commitElaParameters();
  }catch(error){if(sourceRegionTaskIsCurrent(owner))status(error.code==='CANCELLED'?t('cancelled'):t('error')+' · '+errorText(error,lang));}
- finally{if(rev===revision){busy=false;controls();}}
+ finally{calibration.stop();if(rev===revision){busy=false;controls();}}
 }
 for(const id of ['ela-auto','energy-ela-auto'])if($(id))$(id).onclick=estimateClassicAuto;
 function parameterGestureIdentity(event={}){return Number.isSafeInteger(event.gestureEpoch)&&event.gestureEpoch>0?{gestureEpoch:event.gestureEpoch,controlRequestId:event.controlRequestId,lastAdmittedInput:event.lastAdmittedInput}:{};}
@@ -1250,9 +1386,10 @@ const elaHeldOwners=createLocalHeldPreviewOwners(),energyHeldOwners=createLocalH
 function captureElaHeldOwner(){const owner=sourceRegionTaskIdentity(),sourceOwner=source,fileOwner=fileInput,workerOwner=worker,rev=revision,epoch=elaPreviewEpoch,mode=elaMode,nativeEnergy=lastScientificEnergy,nativeClassic=lastScientificClassic,controller=regionController,scope=controller?.scope,scopeFingerprint=scope?.fingerprint,scopeActive=!!controller?.active?.(),scopeScientific=!!controller?.scientificActive?.(),snapshot=sourceRegionsSnapshot(),snapshotFingerprint=snapshot?.fingerprint,local=sourceRegionsLocalOverride;return()=>!destroyed&&!sourceRegionsStale&&worker===workerOwner&&!!workerOwner&&source===sourceOwner&&fileInput===fileOwner&&revision===rev&&elaPreviewEpoch===epoch&&elaMode===mode&&lastScientificEnergy===nativeEnergy&&lastScientificClassic===nativeClassic&&regionController===controller&&controller?.scope===scope&&scope?.fingerprint===scopeFingerprint&&!!controller?.active?.()===scopeActive&&!!controller?.scientificActive?.()===scopeScientific&&sourceRegionsSnapshot()===snapshot&&snapshot?.fingerprint===snapshotFingerprint&&sourceRegionsLocalOverride===local&&sourceRegionTaskIsCurrent(owner);}
 function elaHeldSettings(action){const prepared=prepareEnergyRequest();return{action,mode:elaMode,synthesis:synthesisState.enabled,params:action==='preview-classic'?effectiveElaParams():{...prepared.params},presentation:action==='preview-classic'?{}:{...prepared.presentation},context:energyContextSelection()};}
 function energyHeldSettings(){return{mode:elaMode,params:prepareEnergyRequest().params,presentation:energyUI.presentation(elaMode),context:energyContextSelection()};}
-function queueElaParameterPreview(gestureEvent){if(sherloqDynamic()){void requestSherloq();return;}
+function queueElaParameterPreview(gestureEvent){if(sherloqDynamic()&&!miniElaPreview()){void requestSherloq();return;}
  if(!loaded||!worker||!fileInput||busy||elaPreviewCommit||individualMode()||automaticMode()||compositeMode())return;
- const preview={adaptive:true,...(gestureEvent?.field==='equalization'?{maxWidth:768,maxHeight:768}:{}),...(elaAdaptiveFeedback?{adaptiveFeedback:elaAdaptiveFeedback}:{})};let job;
+ const limit=miniElaPreview()?Math.min(768,Number(params.equalization.sherloq7c.maxSide)||768):gestureEvent?.field==='equalization'?768:0;
+ const preview={adaptive:true,...(limit?{maxWidth:limit,maxHeight:limit}:{}),...(elaAdaptiveFeedback?{adaptiveFeedback:elaAdaptiveFeedback}:{})};let job;
  if(energyMode&&elaParameterKind!=='classic'){if(!lastScientificEnergy)return;const prepared=prepareEnergyRequest();energyHistogramUI?.markers(prepared.params,resultMeta?.data?.metadata,{draft:true});job={action:'preview-energy-parameters',payload:{resultId:lastScientificEnergy.id,...energyContextSelection(),params:{...prepared.params},presentation:{...prepared.presentation},backend:requestedBackend({operation:'ela.energy',params:prepared.params},{},getAdaptivePreferenceStore()),preview}};}
  else job={action:'preview-classic',payload:{imageId,...(lastScientificClassic?.id?{resultId:lastScientificClassic.id}:synthesisState.enabled&&lastScientificEnergy?.id?{resultId:lastScientificEnergy.id}:{}),params:effectiveElaParams(),backend:requestedBackend({operation:'ela.classic',params:effectiveElaParams()},{},getAdaptivePreferenceStore()),preview}};
  if(synthesisState.enabled)job.payload={...job.payload,synthesis:true};
@@ -1277,6 +1414,12 @@ async function pumpElaParameterPreview(){
 }
 function revokeElaParameterPreview({retainOwned=false}={}){elaPreviewVersion++;elaPreviewQueued=null;cancelSupersededLocalPreviews({retainOwned});}
 function revokeEnergyViewPreview(){energyViewRevision++;energyViewQueued=false;cancelSupersededLocalPreviews({retainOwned:true});}
+// Both native and replacement sliders can send change after pointerup.
+// A completed Mini gesture has already submitted this value. Reopening its
+// draft would disable exports without an outstanding calculation to clear it.
+function repeatedMiniChange(control,previous,editing){
+ return !editing&&!elaParameterDraft&&control.value!==''&&Number(control.value)===previous&&miniElaPreview();
+}
 function takeManualControl(options){
  if(options?.newIntent!==false)revokeElaParameterPreview();elaAutomatic=null;syncElaAutomatic();$('preset').value='manual';elaParameterKind='classic';beginElaParameters(options);persistSettings();
 }
@@ -1300,13 +1443,13 @@ for(const controlId of ['palette-colors','energy-palette-colors'])if($(controlId
  const update=()=>{const colors=Number(control.value);if(control.disabled||!Number.isInteger(colors)||colors<2||colors>256||!params.recompression)return false;try{params=validParams({...params,recompression:{...params.recompression,paletteColors:colors}});takeManualControl({newIntent});if(energyMode)elaParameterKind='energy';newIntent=false;syncRecompressionControls();persistSettings();return true;}catch{return false;}};
  const gesture=bindElaPreviewGesture(control,{keys:['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'],begin:()=>{newIntent=true;},commitUnchanged:false,preview:event=>queueElaParameterPreview({field:controlId,...event}),finish:commitElaParameters,onDiagnostic:value=>diagnostic({level:'info',kind:'parameter-preview.gesture',operation:energyMode?'ela.energy':'ela.classic',field:controlId,metrics:value})});classicGestures.push(gesture);
  control.oninput=event=>{if(update()&&gesture.active)gesture.markChanged(event);};
- control.onchange=event=>{if(!update())return;if(gesture.active)gesture.markChanged(event);else commitElaParameters();};
+ control.onchange=event=>{if(repeatedMiniChange(control,params.recompression?.paletteColors,newIntent||gesture.active)||!update())return;if(gesture.active)gesture.markChanged(event);else commitElaParameters();};
 }
 for(const key of ['quality','scale','contrast'])for(const id of [key,'energy-ela-'+key]){
  const control=$(id);if(!control)continue;let newGestureIntent=false;const takeInputControl=()=>{const newIntent=newGestureIntent;newGestureIntent=false;takeManualControl({newIntent});};const gesture=bindElaPreviewGesture(control,{onDiagnostic:value=>diagnostic({level:'info',kind:'parameter-preview.gesture',operation:elaMode==='classic'?'ela.classic':'ela.energy',field:id,metrics:value}),begin:()=>{newGestureIntent=true;},commitUnchanged:false,preview:event=>queueElaParameterPreview({field:id,...event}),finish:commitElaParameters});classicGestures.push(gesture);
- control.addEventListener('beforeinput',e=>{if(!control.disabled&&/^(insert|delete)/.test(e.inputType||''))newGestureIntent=true;},{capture:true});
+ control.addEventListener('beforeinput',e=>{if(!control.disabled&&!(gesture.active&&miniElaPreview())&&/^(insert|delete)/.test(e.inputType||''))newGestureIntent=true;},{capture:true});
  control.oninput=event=>{if(control.disabled||!updateClassicValue(key,control))return;takeInputControl();syncParams();persistSettings();if(gesture.active)gesture.markChanged(event);};
- control.onchange=event=>{if(!updateClassicValue(key,control)){syncParams();if(!gesture.active)commitElaParameters();return;}takeInputControl();syncParams();persistSettings();if(gesture.active)gesture.markChanged(event);else commitElaParameters();};
+ control.onchange=event=>{if(repeatedMiniChange(control,params[key],newGestureIntent||gesture.active))return;if(!updateClassicValue(key,control)){syncParams();if(!gesture.active)commitElaParameters();return;}takeInputControl();syncParams();persistSettings();if(gesture.active)gesture.markChanged(event);else commitElaParameters();};
  control.addEventListener('blur',()=>{if(control.dataset?.hoverSliderActive==='true')return;if(!updateClassicValue(key,control))syncParams();if(!gesture.active)commitElaParameters();});
  bindSliderReset(control,defaults[key]);
 }
@@ -1434,39 +1577,93 @@ function refreshLocalMagnifier(){clearTimeout(autoRunTimer);autoRunTimer=null;po
 function setLoupe(value){const next=validateLoupeSettings(value);if(JSON.stringify(next)===JSON.stringify(loupeSettings))return;const wasEnabled=loupeSettings.enabled;loupeSettings=next;pointerLoupe.set(effectiveLoupe());pointers.clear();gesture=null;if(loupeSettings.enabled)fit();else draw();if(activeAnalysis==='inspection.magnifier'&&fileInput){if(localMagnifier())refreshLocalMagnifier();else if(wasEnabled){$('layer').value=processedSurface()?'result':'source';if(busy)queueAnalysis();else void runIndividual();}}}
 
 if(!host.managed)document.addEventListener('keydown',e=>{if(loupeKey(e)){e.preventDefault();setLoupe({...loupeSettings,enabled:!loupeSettings.enabled});}});
-async function exportImage(settingsOverride,{write=download,resultOnly=false,groupSignal}={}){
+async function exportImage(settingsOverride,{write=download,resultOnly=false,groupSignal,groupMemory,groupProgress}={}){
+ if(groupMemory!==undefined&&(!resultOnly||!groupSignal||!['png','webp','avif','heic','tiff'].includes(settingsOverride?.format)||
+    !Number.isSafeInteger(groupMemory)||groupMemory<1))throw Error('Invalid raster archive allowance.');
  if(parameterProvisional())return status(autoText('Attendez le rendu final avant d’exporter.','Wait for the final rendering before exporting.'));
  if(!host.sourceOnly&&!individualMode()&&!automaticMode()&&!compositeMode()&&elaProvisional())return status(t('elaExactNeeded'));
  const histogramPresentation=activeAnalysis==='inspection.histogram'?localChannelHistogram?.exportPresentation?.({retained:resultOnly}):null;if(activeAnalysis==='inspection.histogram'&&!histogramPresentation)return status(autoText('Attendez le calcul de l’histogramme.','Wait for the histogram to finish.'));if(exportController)return;const histogramTarget=histogramPresentation?createHistogramImageExportSurface(histogramPresentation):null;const target=histogramTarget??(host.sourceOnly?source:localMagnifier()||magnifierEffectsDisabled()||!resultOnly&&$('layer').value==='source'?comparisonSurface():result);if(!target||resultOnly&&target===source)return;if(target.previewOnly)return status(autoText('Attendez le rendu final avant d’exporter.','Wait for the final rendering before exporting.'));
  if(!host.sourceOnly&&target===source&&host.exportOriginalImage){const task=value=>host.exportOriginalImage(value);return settingsOverride?task(settingsOverride):host.requestExport(task);}
- const selectedRevision=revision,exportMeta=resultMeta,exportOperation=activeAnalysis;
+ const selectedRevision=revision,exportMeta=histogramPresentation?histogramReport(histogramPresentation,individualUI):resultMeta,exportOperation=activeAnalysis;
+ const ghostReference=ghostReferences.get(target);
+ const isOriginal=!!ghostReference||host.sourceOnly||target===source||!histogramTarget&&target!==result;
+ const processing=isOriginal?null:analysisExport(exportMeta,exportOperation,null,target,source);
  const execute=async settings=>{
   if(selectedRevision!==revision||exportController)return;
   groupSignal?.throwIfAborted();
   const rev=revision,controller=new AbortController(),abort=()=>controller.abort(groupSignal.reason);
+  const direct=individualMode()&&target.display?.id&&!target.display.pixels&&!target.display.m2Result&&!target.display.cloneView&&!target.display.biomePresentation&&!target.display.dtdPresentation&&!target.display.comprintPresentation&&!target.display.retainedParameterView;
+  // A grouped export already holds all selected previews until delivery.
+  // Park the same optional owner before a standalone native raster export.
+  const hold=direct&&!groupSignal&&target===result?parkPreviewForExport():null;
   groupSignal?.addEventListener('abort',abort,{once:true});exportController=controller;controls();$('export-png').disabled=true;
   let options,output;
-  const progress=event=>{if(rev===revision){renderProgress($('progress'),event);status(progressText(t('exporting'),event,{language:lang}));}};
+  const meter=progressDisplay.begin({operation:'file.export',variant:settings.format,width:target.width,height:target.height},
+    ()=>rev===revision&&!destroyed&&!controller.signal.aborted,groupProgress);
+  const progress=event=>{if(rev===revision){meter.event(event);status(progressText(t('exporting'),event,{language:lang}));}};
   try{
+   if(hold?.ready){
+    await hold.ready;
+    if(destroyed||panelDisposal||rev!==revision||controller.signal.aborted||exportController!==controller)return;
+   }
+   if(resultOnly||panelResidency?.state().creditBytes){await prepareResultSpace('export');if(rev!==revision||controller.signal.aborted)return;}
    options=rasterOptions(settings.resize?{...settings,...linkedExportSize(settings,target)}:settings,source?.display?.chroma??engineCapabilities?.sourceChroma);
-   if(individualMode()&&target.display?.id&&!target.display.pixels&&!target.display.m2Result&&!target.display.cloneView&&!target.display.biomePresentation&&!target.display.dtdPresentation&&!target.display.comprintPresentation&&!target.display.retainedParameterView){output=await(await ensureIndividualClient()).export(options.format,target.display,options);}
+   meter.compute();
+   if(direct){output=await(await ensureIndividualClient()).export(options.format,target.display,options,groupMemory?{groupMemory}:undefined);}
    else if(!individualMode()&&!automaticMode()&&!compositeMode()){
-    await exportOwners.retryFailed();const owner=exportOwners.begin();try{const sink=await owner.open(createExportSink,{memoryBudgetBytes:uiRGBBudget,signal:controller.signal,mime:'image/'+options.format});const answer=await request('export-raster',{display:target.display,options},chunk=>sink.write(chunk));output={...owner.borrow(owner.finish(sink,await sink.finish())),descriptor:answer.descriptor};}catch(error){await owner.fail(error);}
+    await exportOwners.retryFailed();const owner=exportOwners.begin();try{const sink=await owner.open(createExportSink,{memoryBudgetBytes:groupMemory||uiRGBBudget,memoryOnly:!!groupMemory,signal:controller.signal,mime:'image/'+options.format});const answer=await request('export-raster',{display:target.display,options,...(groupMemory?{groupMemory}:{})},chunk=>sink.write(chunk));output={...owner.borrow(owner.finish(sink,await sink.finish())),descriptor:answer.descriptor};}catch(error){await owner.fail(error);}
    }else{
     const owner=automaticMode()?automaticClient:individualMode()?await ensureIndividualClient():compositeClient;
-    const scope=exportSinkScopeFor(owner);await scope.retryFailed();const exportOwner=scope.begin();try{output=exportOwner.borrow(await exportPresentationRaster(target,options,{reserve:bytes=>owner.reserveExport(bytes,target.display),signal:controller.signal,onProgress:progress,onOwner:exportOwner.adopt}));}catch(error){await exportOwner.fail(error);}
+    const scope=exportSinkScopeFor(owner);await scope.retryFailed();const exportOwner=scope.begin();try{output=exportOwner.borrow(await exportPresentationRaster(target,options,{groupMemory,reserve:bytes=>owner.reserveExport(bytes,target.display),signal:controller.signal,onProgress:progress,onOwner:exportOwner.adopt}));}catch(error){await exportOwner.fail(error);}
    }
-   if(rev===revision&&!controller.signal.aborted){await write(output,analysisImageFilename(exportMeta,{fallbackOperation:exportOperation,format:options.format,original:host.sourceOnly||target===source}),{signal:controller.signal});status(t('done'));}
-   else await output?.cleanup?.();
+   meter.render();
+   const current=()=>rev===revision&&!controller.signal.aborted&&!destroyed;
+   if(!current()){await output?.cleanup?.();return;}
+   if(ghostReference==='region')await write(output,'SHERLOQ-original-ROI.'+options.format,{signal:controller.signal});
+   else if(isOriginal)await write(output,analysisImageFilename(exportMeta,{fallbackOperation:exportOperation,format:options.format,original:true}),{signal:controller.signal});
+   else await writeProcessed({output,processing,report:exportMeta,options,surface:target,signal:controller.signal,write,current});
+   if(current()){meter.finish();status(t('done'));}
   }catch(error){if(output&&!error?.downloadOwnershipTransferred)try{await output.cleanup?.();}catch(secondary){error=withDownloadCleanupFailure(error,secondary);}if(rev===revision){if(error?.code!=='CANCELLED'){errorJournal.record(error,{operation:'export.image',format:options?.format??settings.format,width:target.width,height:target.height});translateTaskActions();}status(error?.code==='CANCELLED'?t('cancelled'):t('error')+' · '+errorText(error,lang));}if(resultOnly)throw error;}
-  finally{groupSignal?.removeEventListener('abort',abort);if(exportController===controller){exportController=null;controls();$('export-png').disabled=!result;if(parameterWorkerPreparation)scheduleDraw();}}
+  finally{
+   meter.stop();groupSignal?.removeEventListener('abort',abort);
+   try{
+    if(exportController===controller){
+     exportController=null;controls();$('export-png').disabled=!result;
+     if(parameterWorkerPreparation)scheduleDraw();
+     if(resultOnly)await panelResidency?.afterExport();
+    }
+   }finally{hold?.resume();}
+  }
  };
  try{return settingsOverride?await execute(settingsOverride):host.requestExport?await host.requestExport(execute):await execute({...exportDefaults});}finally{histogramTarget?.close();}
 }
 const exportNative16Button=document.createElement('button');exportNative16Button.id='export-native16';exportNative16Button.textContent='PNG16 · SHERLOQ';exportNative16Button.hidden=true;$('export-png').after(exportNative16Button);
-exportNative16Button.onclick=async()=>{const snapshot=resultMeta,native=snapshot?.planeSurfaces?.sherloq7c_rgb16;if(!native||busy||exportController)return;const selectedRevision=revision,controller=new AbortController();exportController=controller;controls();let output,owner;try{await exportOwners.retryFailed();owner=exportOwners.begin();const sink=await owner.open(createExportSink,{memoryBudgetBytes:uiRGBBudget,signal:controller.signal,mime:'image/png'}),answer=await request('export-raster',{sherloq7c:true,display:{...native,kind:'native-result'},options:{format:'png',bitDepth:16,storage:'memory'}},chunk=>sink.write(chunk));output={...owner.borrow(owner.finish(sink,await sink.finish())),descriptor:answer.descriptor};if(selectedRevision===revision&&snapshot===resultMeta&&!controller.signal.aborted)await download(output,analysisImageFilename(snapshot,{fallbackOperation:activeAnalysis,format:'png'}).replace(/\.png$/,'-7c-rgb16.png'),{signal:controller.signal});else await output.cleanup?.();}catch(error){if(!error?.downloadOwnershipTransferred)try{if(output)await output.cleanup?.();else if(owner)await owner.fail(error);}catch(cleanup){if(cleanup!==error)error=withDownloadCleanupFailure(error,cleanup);}if(selectedRevision===revision)status(error?.code==='CANCELLED'?t('cancelled'):t('error')+' · '+errorText(error,lang));}finally{if(exportController===controller)exportController=null;controls();}};
+exportNative16Button.onclick=async()=>{const snapshot=resultMeta,native=snapshot?.planeSurfaces?.sherloq7c_rgb16;if(!native||busy||exportController)return;const selectedRevision=revision,controller=new AbortController();exportController=controller;controls();
+ const meter=startProgress(selectedRevision,'file.export',false,'png16');meter.compute();
+ let output,owner;try{await exportOwners.retryFailed();owner=exportOwners.begin();const sink=await owner.open(createExportSink,{memoryBudgetBytes:uiRGBBudget,signal:controller.signal,mime:'image/png'}),answer=await request('export-raster',{sherloq7c:true,display:{...native,kind:'native-result'},options:{format:'png',bitDepth:16,storage:'memory'}},chunk=>sink.write(chunk));output={...owner.borrow(owner.finish(sink,await sink.finish())),descriptor:answer.descriptor};const current=()=>selectedRevision===revision&&snapshot===resultMeta&&!controller.signal.aborted&&!destroyed;
+ if(current()){meter.render();await writeProcessed({output,processing:analysisExport(snapshot,activeAnalysis),report:snapshot,
+  options:{format:'png',bitDepth:16},signal:controller.signal,write:download,current,suffix:'-7c-rgb16'});if(current())meter.finish();}
+ else await output.cleanup?.();}catch(error){if(!error?.downloadOwnershipTransferred)try{if(output)await output.cleanup?.();else if(owner)await owner.fail(error);}catch(cleanup){if(cleanup!==error)error=withDownloadCleanupFailure(error,cleanup);}if(selectedRevision===revision)status(error?.code==='CANCELLED'?t('cancelled'):t('error')+' · '+errorText(error,lang));}finally{meter.stop();if(exportController===controller)exportController=null;controls();}};
 $('export-png').onclick=()=>exportImage();$('export-report').onclick=()=>exportReport();
-function exportReport({write=download}={}){if(resultMeta&&!elaProvisional()&&!parameterProvisional())return downloadSession({document,button:$('export-report'),operation:'tool-report',report:{...resultMeta,...(regionController?.active()?{scientificRegions:regionController.serialize()}:{}),...(errorJournal.length?{diagnosticHistory:errorJournal.snapshot()}:{})},download:write,name:automaticMode()?'SHERLOQ-automatic-report.json':compositeMode()?'SHERLOQ-composite-report.json':individualMode()?analysisReportFilename(resultMeta,{fallbackOperation:activeAnalysis}):'sherloq-ela-report.json'});}
+async function exportReport({write=download,groupReport,groupProgress}={}){
+ if(!resultMeta||elaProvisional()||parameterProvisional())return;
+ const report={...resultMeta,...(regionController?.active()?{scientificRegions:regionController.serialize()}:{}),...(errorJournal.length?{diagnosticHistory:errorJournal.snapshot()}:{})};
+ const rev=revision;
+ const meter=progressDisplay.current?null:progressDisplay.begin({operation:'file.report'},()=>!destroyed&&rev===revision,groupProgress);
+ const phases={'prepare-session-file':.03,'serialize-report':.13,'read-session-log':.12,
+  'serialize-session-log':.55,'stream-session-log':.32,'finish-session-file':.86};
+ const onPhase=phase=>{
+  if(phase==='download-dispatch')meter?.render();
+  else if(Object.hasOwn(phases,phase))meter?.part(phases[phase],'report');
+ };
+ try{
+  meter?.compute();
+  const outcome=await downloadSession({document,button:$('export-report'),operation:'tool-report',report,
+   sinkFactory:groupReport?.(report),download:write,name:processingReportName(resultMeta,activeAnalysis),onPhase});
+  if(outcome?.ok)meter?.finish();
+  return outcome;
+ }finally{meter?.stop();}
+}
 $('save-session').onclick=()=>exportJSON(serialize(),'sherloq-session.json');$('load-session').onchange=e=>restore(e.target.files[0]);
 
 function renderCapabilities(){const m=engineCapabilities?.memory?.budgetBytes;const workers=engineCapabilities?.resourceProfile?.maxWorkers;$('capabilities').textContent=t('memory')+': '+(m?Math.round(m/1024**2)+' MiB':'—')+' · '+t('workerBudget')+': '+(workers||browserCapabilities.cpuThreadsHint||'—')+' · '+t('displayMemory')+' '+Math.round(tileCache.limit/1024**2)+' MiB / RGB '+Math.round(uiRGBBudget/1024**2)+' MiB'+(storageEstimate?.quota?' · '+t('storageQuota')+' '+Math.round(storageEstimate.quota/1024**2)+' MiB':'')+' · WebGPU '+(browserCapabilities.webgpuAPI?'API ✓ / engine —':'API — / CPU ✓');}
@@ -1559,15 +1756,16 @@ function retainedEnergyMatches(requested,mode=elaMode){
  const keys=['block','minimum','profile',...(requested.profile==='manual'?['histogramLow','histogramHigh','shadow','highlight']:[])];return keys.every(key=>requested[key]===stored[key]);
 }
 function completedNativeEnergyPreviewMatches(){const proof=result?.nativeEnergyPreview;return elaMode==='biomes'&&!synthesisState.enabled&&proof?.worker===worker&&proof?.basis===lastScientificEnergy&&typeof proof?.sourceCurrent==='function'&&proof.sourceCurrent()===true&&proof.paramsKey===JSON.stringify(prepareEnergyRequest().params);}
-function finishElaParameters(){if(elaMode==='scores'&&elaParameterKind==='classic'){const prepared=prepareEnergyRequest();if(retainedEnergyMatches(prepared.params)){void finishEnergyEla();return;}diagnostic({level:'info',kind:'ela.energy.base.changed',operation:'ela.energy',sourceSha256:hash,previousQuality:lastScientificEnergy?.quality??null,requestedQuality:params.quality,parameters:prepared.params,state:'native-pending'});}queueAnalysis({completedNativePreview:completedNativeEnergyPreviewMatches()});}
+function finishElaParameters(){if(miniElaPreview()){void requestSherloq();return;}if(elaMode==='scores'&&elaParameterKind==='classic'){const prepared=prepareEnergyRequest();if(retainedEnergyMatches(prepared.params)){void finishEnergyEla();return;}diagnostic({level:'info',kind:'ela.energy.base.changed',operation:'ela.energy',sourceSha256:hash,previousQuality:lastScientificEnergy?.quality??null,requestedQuality:params.quality,parameters:prepared.params,state:'native-pending'});}queueAnalysis({completedNativePreview:completedNativeEnergyPreviewMatches(),...(autoEstimate?.settings&&autoEstimate.settings===activeElaAutomatic()?{delayMs:0}:{})});}
 async function finishEnergyEla(){
  if(elaPreviewBusy||energyViewBusy||busy||!elaPreviewCommit||!resultMeta)return;
  const prepared=prepareEnergyRequest(),rev=revision,epoch=elaPreviewEpoch,id=lastScientificEnergy.id,elaParams=effectiveElaParams();energyViewBusy=true;controls();status(t('energyRendering'));
+ const meter=startProgress(rev,'ela.energy',false,'retained',1,'',consumeCalibration());meter.compute();
  let retry=false,superseded=false;diagnostic({level:'info',kind:'ela.energy.presentation.commit',operation:'ela.energy',sourceSha256:hash,baseResultId:id,elaParameters:elaParams,scientificParameters:prepared.params,state:'rendering'});
  try{const answer=await request('commit-energy-ela',{imageId,resultId:id,...energyContextSelection(),params:elaParams,energyParams:prepared.params,presentation:prepared.presentation});if(rev!==revision||epoch!==elaPreviewEpoch||!elaPreviewCommit){superseded=rev===revision&&elaPreviewCommit;return;}
-  retireResult();result=remoteSurface(answer.display);elaParameterDraft=false;elaPreviewCommit=false;elaParameterKind=null;energyPreviewed=false;resultMeta.ui.elaMode=elaMode;resultMeta.ui.elaParameters=elaParams;resultMeta.ui.elaBaseSource='classic';diagnostic({level:'info',kind:'ela.energy.presentation.commit',operation:'ela.energy',sourceSha256:hash,baseResultId:id,elaParameters:elaParams,state:'done',reusedNativeEnergy:true,nativeRun:false});resultMeta.ui.presentation={...prepared.presentation,...answer.presentation};$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('layer').value=$('app').classList.contains('original-mode')?'source':'result';draw();status(sourceRegionCompletedStatus(resultMeta));
+  meter.render();retireResult();result=remoteSurface(answer.display);elaParameterDraft=false;elaPreviewCommit=false;elaParameterKind=null;energyPreviewed=false;resultMeta.ui.elaMode=elaMode;resultMeta.ui.elaParameters=elaParams;resultMeta.ui.elaBaseSource='classic';diagnostic({level:'info',kind:'ela.energy.presentation.commit',operation:'ela.energy',sourceSha256:hash,baseResultId:id,elaParameters:elaParams,state:'done',reusedNativeEnergy:true,nativeRun:false});resultMeta.ui.presentation={...prepared.presentation,...answer.presentation};$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('layer').value=$('app').classList.contains('original-mode')?'source':'result';draw();awaitResultFrame(meter);status(sourceRegionCompletedStatus(resultMeta));
  }catch(error){if(rev===revision){if(epoch!==elaPreviewEpoch||!elaPreviewCommit)superseded=elaPreviewCommit;else if(error.code==='ENERGY_BASE_CHANGED')retry=true;else status(error.code==='CANCELLED'?t('cancelled'):t('error')+' · '+errorText(error,lang));}}
- finally{if(rev===revision){energyViewBusy=false;controls();if(!elaProvisional()){for(const name of ['export-png','export-report','energy-npz','energy-json'])$(name).disabled=false;}if(superseded&&elaPreviewCommit)finishElaParameters();else if(retry)queueAnalysis();else if(energyViewQueued&&!elaParameterDraft)void refreshEnergyView({preview:energyViewPreview});else if(elaPreviewQueued)void pumpElaParameterPreview();}}
+ finally{meter.leave();if(rev===revision){energyViewBusy=false;controls();if(!elaProvisional()){for(const name of ['export-png','export-report','energy-npz','energy-json'])$(name).disabled=false;}if(superseded&&elaPreviewCommit)finishElaParameters();else if(retry)queueAnalysis();else if(energyViewQueued&&!elaParameterDraft)void refreshEnergyView({preview:energyViewPreview});else if(elaPreviewQueued)void pumpElaParameterPreview();}}
 }
 function energyContextSelection(){const sourceFragment=energyHistogramUI?.selected().sourceFragment,planFingerprint=resultMeta?.data?.metadata?.contextPlanFingerprint;return planFingerprint?{...(sourceFragment?{sourceFragment}:{}),planFingerprint}:{};}
 function energyContextChanged(selection){const context=resultMeta?.data?.contexts?.find(c=>c.id===selection.sourceFragment);if(context&&lastScientificEnergy&&selection.sourceFragment!==resultMeta?.ui?.presentation?.sourceFragment){lastScientificEnergy.quality=context.nativeMetadata.quality;energyUI?.resetBounds?.();energyViewRevision++;energyHistogramVersion++;energyHistogramQueued=null;energyHistogramKey='';void refreshEnergyView();}else refreshEnergyHistogram();}
@@ -1602,20 +1800,34 @@ async function refreshEnergyView(options={}){
  $('energy-npz').disabled=true;$('energy-json').disabled=true;$('export-png').disabled=true;$('export-report').disabled=true;
  const flight=preview?beginLocalPreviewFlight(frame,frame?.gesture,'ela.energy'):null;if(preview)preview.continuity=localPreviewContinuity.snapshot(flight.progress);let answer;try{answer=await request('view-energy',{resultId:id,...energyContextSelection(),presentation,...(preview?{preview}:{})});}catch(error){if(rev!==revision)return;if(viewRev!==energyViewRevision||elaParameterDraft)continue;throw error;}finally{finishLocalPreviewFlight(flight);}if(rev!==revision)return;if(elaParameterDraft||(preview&&frame?!frame.isCurrent():viewRev!==energyViewRevision))continue;
  const draft=!!preview||answer.display.preview===true;if(draft)diagnostic({level:'info',operation:'ela.energy',...frame?.gesture,gestureKind:frame?.gesture?.kind,kind:'parameter-preview.frame',provisional:true,requestedView:presentation,calculatedView:answer.presentation??presentation,latestRequestedView:frame?.latest().presentation??presentation,metrics:answer.metrics??answer.draft});if(!draft&&energyUI.observePresentation?.(answer.presentation)===true){energyViewQueued=true;energyViewPreview=null;energyViewRevision++;continue;}
- const next=draft&&answer.pixels?createPreviewSurface(answer.pixels,{document}):remoteSurface(answer.display);try{if(draft){next.previewOnly=true;next.parameterPreviewCurrent=()=>rev===revision&&!elaParameterDraft&&(frame?frame.isCurrent():viewRev===energyViewRevision);observePreviewPresentation(next,answer.metrics??answer.draft);observeLocalPreviewPaint(next,flight);}retireResult();}catch(error){next.close?.();throw error;}result=next;energyPreviewed=draft;if(!energyPreviewed){resultMeta.ui.elaMode=elaMode;resultMeta.ui.presentation={...presentation,...answer.presentation};$('provenance').textContent=JSON.stringify(resultMeta,null,2);}$('layer').value=$('app').classList.contains('original-mode')?'source':'result';if(result.width!==previousWidth||result.height!==previousHeight)fit();previousWidth=result.width;previousHeight=result.height;draw();status(energyPreviewed?autoText('Aperçu provisoire','Provisional preview'):sourceRegionCompletedStatus(resultMeta));
+ const next=draft&&answer.pixels?createPreviewSurface(answer.pixels,{document}):remoteSurface(answer.display);try{if(draft){next.previewOnly=true;next.parameterPreviewCurrent=()=>rev===revision&&!elaParameterDraft&&(frame?frame.isCurrent():viewRev===energyViewRevision);observePreviewPresentation(next,answer.metrics??answer.draft);observeLocalPreviewPaint(next,flight);}retireResult();}catch(error){next.close?.();throw error;}result=next;energyPreviewed=draft;if(!energyPreviewed){resultMeta.ui.elaMode=elaMode;resultMeta.ui.presentation={...presentation,...answer.presentation};$('provenance').textContent=JSON.stringify(resultMeta,null,2);}$('layer').value=$('app').classList.contains('original-mode')?'source':'result';if(result.width!==previousWidth||result.height!==previousHeight)fit();previousWidth=result.width;previousHeight=result.height;draw();
+ if(options.meter&&!draft&&result===next&&viewRev===energyViewRevision&&rev===revision&&
+    options.meter===progressDisplay.current)awaitResultFrame(options.meter);
+ status(energyPreviewed?autoText('Aperçu provisoire','Provisional preview'):sourceRegionCompletedStatus(resultMeta));
  }}catch(e){if(rev===revision){if(e.code==='CANCELLED')status(t('cancelled'));else publishCalculationError(e,{operation:'ela.energy',phase:'presentation',parameters:lastScientificEnergy?.params,view:energyUI.presentation(elaMode),backend:e.details?.backend??resultMeta?.provenance?.backend??'auto',preserveResult:true});}}finally{if(rev===revision){energyViewBusy=false;controls();$('energy-npz').disabled=!hasRetainedEnergy()||elaProvisional();$('energy-json').disabled=!hasRetainedEnergy()||elaProvisional();$('export-png').disabled=!result||elaProvisional();$('export-report').disabled=!resultMeta||elaProvisional();draw();if(!energyPreviewed&&!elaProvisional())refreshEnergyHistogram();if(elaPreviewCommit)finishElaParameters();else if(elaPreviewQueued)void pumpElaParameterPreview();else if(energyViewQueued&&!elaParameterDraft)void refreshEnergyView({preview:energyViewPreview});}}
 }
 async function exportEnergy(format){
  if(!energyMode||!resultMeta||busy||elaProvisional())return;if(!hasRetainedEnergy()){status(t('energyRecompute'));return;}
  const rev=revision,id=resultMeta.id,controller=new AbortController();let sink,owner;
  exportController=controller;busy=true;controls();status(t('energyExporting'));
+ const meter=startProgress(rev,'file.export',false,'energy-'+format);meter.compute();
+ const stem=processingReportName(resultMeta,activeAnalysis).slice(0,-12);
  try{
   await exportOwners.retryFailed();owner=exportOwners.begin();sink=await owner.open(createExportSink,{memoryBudgetBytes:uiRGBBudget,signal:controller.signal,mime:format==='npz'?'application/zip':'application/json'});
-  await request('export-energy',{resultId:id,...energyContextSelection(),format},bytes=>sink.write(bytes));
+  // The writer streams raw arrays. Estimate data volume without serializing a
+  // second copy. No byte estimate is used to size or limit the actual file.
+  const expected=Math.max(1,(result?.width||source?.width||1)*(result?.height||source?.height||1))*(format==='npz'?28:82);
+  let emitted=0;
+  await request('export-energy',{resultId:id,...energyContextSelection(),format},bytes=>{
+   emitted+=bytes.byteLength;
+   const lower=format==='npz'?.43:.018;
+   meter.range(lower,.97,Math.min(1,emitted/expected),'energy-'+format);
+   return sink.write(bytes);
+  });
   if(rev!==revision||controller.signal.aborted){owner.complete();await owner.retire();return;}
-  const artifact=owner.borrow(owner.finish(sink,await sink.finish()));await download(artifact,'SHERLOQ-energie.'+format,{signal:controller.signal});status(t('energyExported'));
+  const artifact=owner.borrow(owner.finish(sink,await sink.finish()));meter.render();await download(artifact,stem+'.'+format,{signal:controller.signal});if(!controller.signal.aborted)meter.finish();status(t('energyExported'));
  }catch(error){try{if(error?.downloadOwnershipTransferred||!owner)throw error;await owner.fail(error);}catch(primary){if(rev===revision)status(t('error')+' · '+errorText(primary,lang));}}
- finally{if(exportController===controller)exportController=null;if(rev===revision){busy=false;controls();}}
+ finally{meter.stop();if(exportController===controller)exportController=null;if(rev===revision){busy=false;controls();}}
 }
 $('energy-npz').onclick=()=>exportEnergy('npz');$('energy-json').onclick=()=>exportEnergy('json');
 function syncAnalysisControls(){
@@ -1631,16 +1843,30 @@ $('composite-run').onclick=run;$('composite-cancel').onclick=$('cancel').onclick
 function showComposite(previousDimensions){
  if(!compositeResult||!compositeClient)return;const previous=previousDimensions??selectedSurface(),previousWidth=previous?.width,previousHeight=previous?.height;let selected=$('composite-view').value;
  if(selected==='map'&&!compositeResult.fields.map_rgb){selected='noise';$('composite-view').value=selected;}
- result?.close?.();result=compositeClient.surface(compositeResult,selected,tileCache,scheduleDraw,error=>{if(error.code!=='CANCELLED')status(t('error')+' · '+error.message);});
+ result?.close?.();let next;result=next=compositeClient.surface(compositeResult,selected,tileCache,scheduleDraw,error=>failedDisplay(next,error));
+ rememberDisplay(result,{view:selected});
  $('layer').value=$('app').classList.contains('original-mode')?'source':'result';$('export-png').disabled=false;if(selectedSurface()===result&&(result.width!==previousWidth||result.height!==previousHeight))fit();draw();
 }
-$('composite-view').onchange=()=>{showComposite();persistSettings();};
+$('composite-view').onchange=()=>{
+ const meter=compositeResult&&compositeClient&&!busy&&!exportController?startProgress(revision,'view.change',false,'composite'):null;
+ try{
+  meter?.compute();showComposite();persistSettings();
+  if(meter)awaitResultFrame(meter);
+ }finally{meter?.leave();}
+};
 async function runComposite(){
  clearTimeout(autoRunTimer);autoRunTimer=null;if(busy||energyViewBusy||!fileInput)return;
  const previousFrame=selectedSurface(),previousDimensions={width:previousFrame?.width,height:previousFrame?.height};
- busy=true;controls();invalidate();const rev=revision,sourceRegionOwner=sourceRegionTaskIdentity(),abort=new AbortController(),compositeBackend=requestedBackend({operation:'composite'},{},getAdaptivePreferenceStore());let pendingCompositeResult,pendingCompositePresentation;compositeAbort=abort;status(t('compositeLoading'));$('progress').value=0;draw();
+ busy=true;controls();invalidate();const rev=revision,sourceRegionOwner=sourceRegionTaskIdentity(),abort=new AbortController(),compositeBackend=requestedBackend({operation:'composite'},{},getAdaptivePreferenceStore());let pendingCompositeResult,pendingCompositePresentation;compositeAbort=abort;const meter=startProgress(rev,'composite',!compositeClient,compositeSettings().stage);status(t('compositeLoading'));draw();
  try{
+  await prepareResultSpace();if(rev!==revision)return;
   await compositeRetirement.drain();if(rev!==revision)return;
+  // Resolve only the requested clients. No current source, grant or
+  // capabilities may be captured across this module-loading boundary.
+  const [{openSharedPanel},{createCompositeClient}]=await Promise.all([
+   import('./tool-client.js?v=0.38.0'),import('./composite-client.js?v=0.38.0')
+  ]);
+  if(destroyed||panelDisposal||abort.signal.aborted||rev!==revision)return;
   if(!loaded){engineCapabilities=await request('capabilities');if(rev!==revision)return;const descriptor=await request('load',{id:imageId,blob:fileInput});if(rev!==revision)return;loaded=true;adoptSourcePrecision(descriptor);source?.close?.();sourceEncodingFormat=descriptor.sourceFormat??descriptor.provenance?.sourceFormat??descriptor.provenance?.format??null;source=remoteSurface({...descriptor.surface,chroma:descriptor.provenance?.chroma,sourceFormat:sourceEncodingFormat,colorMetadata:descriptor.provenance});draw();}
   // Source display remains in its own engine. Reserve all memory it accounts
   // before admitting M2; no ELA computation runs concurrently with Composite.
@@ -1661,10 +1887,10 @@ async function runComposite(){
   }
   const activeCompositeClient=compositeClient,{quality,stage}=compositeSettings(),parameters={quality,stage};
   let submitted=await bindSourceRegionTask({operation:'composite',imageId,params:parameters,backend:compositeBackend});if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;
-  const execution=await runWithSourceFallback(submitted,sourceRegionOwner,{
-   execute:task=>activeCompositeClient.analyze(fileInput,parameters,{...task,expectedSourceSha256:hash,signal:abort.signal,backend:task.backend,onProgress:event=>{if(rev!==revision)return;renderProgress($('progress'),event);status(progressText(t('running'),event,{language:lang}));}}),
+  meter.compute();const execution=await runWithSourceFallback(submitted,sourceRegionOwner,{
+   execute:task=>activeCompositeClient.analyze(fileInput,parameters,{...task,expectedSourceSha256:hash,signal:abort.signal,backend:task.backend,onProgress:event=>{if(rev!==revision)return;meter.event(event);status(progressText(t('running'),event,{language:lang}));}}),
    makeWhole:task=>({...task})
-  });submitted=execution.task;const output=execution.output;pendingCompositeResult={client:activeCompositeClient,result:output.result};
+  });submitted=execution.task;const output=execution.output;meter.render();pendingCompositeResult={client:activeCompositeClient,result:output.result};
   if(!sourceRegionTaskIsCurrent(sourceRegionOwner)){compositeRetirement.retainResult(activeCompositeClient,output.result);pendingCompositeResult=null;await compositeRetirement.drain();return;}
   await acknowledgeSourceRegionTask(submitted,sourceRegionOwner);if(!sourceRegionTaskIsCurrent(sourceRegionOwner)){compositeRetirement.retainResult(activeCompositeClient,output.result);pendingCompositeResult=null;await compositeRetirement.drain();return;}
   if(output.sourceRegionDomain){const originalDisplay=source.display,capturedHash=hash,capturedImageId=imageId;pendingCompositePresentation=createCompositeRegionalPresentation({display:originalDisplay,domain:output.sourceRegionDomain,sourceSha256:capturedHash,cache:tileCache,request,isCurrent:()=>rev===revision&&hash===capturedHash&&imageId===capturedImageId&&loaded&&compositeMode(),changed:scheduleDraw,onError:error=>{if(error.code!=='CANCELLED')status(t('error')+' · '+error.message);}});sourceRegionComparison?.close?.();sourceRegionComparison=pendingCompositePresentation.fork(scheduleDraw);compositeSourcePresentation=pendingCompositePresentation;pendingCompositePresentation=null;sourceRegionDisplayDomain=structuredClone(output.sourceRegionDomain);}else adoptSourceRegionPresentation(output,submitted,sourceRegionOwner);compositeResult=output.result;pendingCompositeResult=null;resultMeta={...output.metadata,...(activeCompositeClient.externalAdmission?{
@@ -1672,22 +1898,23 @@ async function runComposite(){
    parameters,fields:output.result.fields,ui:{version:'0.33.2',operation:'composite',engineCommit:compositeClient.deployment.engineCommit,sourceSha256:hash}};
   $('provenance').textContent=JSON.stringify(resultMeta,null,2);
   $('composite-detail').textContent=t('compositeReady')+' '+output.metadata.model+' · '+(output.metadata.provenance?.statisticsPolicy||'Noiseprint')+(output.metadata.mapError?' · '+t('compositePartial')+' : '+(output.metadata.mapError.message||JSON.stringify(output.metadata.mapError)):'');
-  $('composite-view').value=parameters.stage==='noise'||output.metadata.mapError?'noise':'map';showComposite(previousDimensions);$('export-report').disabled=false;$('progress').value=1;const finalStatus=output.metadata.mapError?t('compositePartial'):t('done');status(finalStatus);if(wholeSourceFallbackTasks.has(submitted))status(finalStatus+' · '+autoText('Analyse effectuée sur l’image originale entière ; vos zones sont conservées.','Analysis used the complete original image; your regions are kept.'));
+  $('composite-view').value=parameters.stage==='noise'||output.metadata.mapError?'noise':'map';showComposite(previousDimensions);$('export-report').disabled=false;awaitResultFrame(meter);const finalStatus=output.metadata.mapError?t('compositePartial'):t('done');status(finalStatus);if(wholeSourceFallbackTasks.has(submitted))status(finalStatus+' · '+autoText('Analyse effectuée sur l’image originale entière ; vos zones sont conservées.','Analysis used the complete original image; your regions are kept.'));
  }catch(error){if(pendingCompositeResult){compositeRetirement.retainResult(pendingCompositeResult.client,pendingCompositeResult.result,pendingCompositePresentation);pendingCompositeResult=null;pendingCompositePresentation=null;try{await compositeRetirement.drain();}catch(cleanup){if(error&&typeof error==='object'&&Object.isExtensible(error))error.cleanupError=cleanup;}}if(rev===revision){if(error?.code==='CANCELLED')status(t('cancelled'));else publishCalculationError(error,{operation:'composite',phase:'calculation',parameters:compositeSettings(),backend:compositeBackend});}}
- finally{if(rev===revision){compositeAbort=null;busy=false;controls();draw();}}
+ finally{meter.leave();if(rev===revision){compositeAbort=null;busy=false;controls();draw();}}
 }
 $('composite-npz').onclick=async()=>{
  if(!compositeResult||busy)return;const client=compositeClient,id=compositeResult.id,rev=revision,abort=new AbortController();const scope=exportSinkScopeFor(client);let sink,output,owner;
  compositeAbort=abort;exportController=abort;busy=true;controls();status(t('energyExporting'));
+ const meter=startProgress(rev,'file.export',false,'npz');meter.compute();
  try{
   await scope.retryFailed();owner=scope.begin();owner.after(async()=>{if(output){await client.releaseExport(output.id);output=null;}});const memory=await client.memory(),headroom=Math.max(0,memory.budgetBytes-memory.retainedBytes-memory.cacheBytes-memory.activeReservationBytes-4*client.ready.windowBytes);
   sink=await owner.open(createExportSink,{memoryBudgetBytes:Math.min(uiRGBBudget,headroom),signal:abort.signal,mime:'application/zip'});
-  output=await client.beginExport(id,{signal:abort.signal,onProgress:event=>{if(rev===revision){renderProgress($('progress'),event);status(progressText(t('energyExporting'),event,{language:lang}));}}});
-  for(let at=0;at<output.bytes;at+=client.ready.windowBytes){if(abort.signal.aborted)throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});await sink.write(await client.readExport(output.id,at,Math.min(client.ready.windowBytes,output.bytes-at)));if(rev===revision)$('progress').value=Math.min(1,(at+client.ready.windowBytes)/output.bytes);}
+  output=await client.beginExport(id,{signal:abort.signal,onProgress:event=>{if(rev===revision){meter.range(0,.64,event.fraction??event.completed/event.total,'prepare-zip');status(progressText(t('energyExporting'),event,{language:lang}));}}});
+  for(let at=0;at<output.bytes;at+=client.ready.windowBytes){if(abort.signal.aborted)throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});await sink.write(await client.readExport(output.id,at,Math.min(client.ready.windowBytes,output.bytes-at)));if(rev===revision)meter.range(.64,1,(at+client.ready.windowBytes)/output.bytes,'write-zip');}
   if(rev!==revision||abort.signal.aborted){owner.complete();await owner.retire();return;}
-  const artifact=owner.borrow(owner.finish(sink,await sink.finish()));await download(artifact,'SHERLOQ-composite-covariance-floor-v1.npz',{signal:abort.signal});status(t('energyExported'));
+  const artifact=owner.borrow(owner.finish(sink,await sink.finish()));meter.render();await download(artifact,processingReportName(resultMeta,activeAnalysis).replace('-report.json','-covariance-floor-v1.npz'),{signal:abort.signal});if(!abort.signal.aborted)meter.finish();status(t('energyExported'));
  }catch(error){try{if(error?.downloadOwnershipTransferred||!owner)throw error;await owner.fail(error);}catch(primary){if(rev===revision)status(primary?.code==='CANCELLED'?t('cancelled'):t('error')+' · '+errorText(primary,lang));}}
- finally{if(rev===revision){exportController=null;compositeAbort=null;busy=false;controls();}}
+ finally{meter.stop();if(rev===revision){exportController=null;compositeAbort=null;busy=false;controls();}}
 };
 initAutomaticControls();
 // Generic parameter drafts retain the scientific result until one native
@@ -1796,7 +2023,7 @@ parameterSession=createParameterPreviewSession({previewIntervalMs:50,
    const retainedSsg=event.policy?.strategy==='ssg-localization',retainedD2=event.policy?.strategy==='d2prl-refilter',retainedTransaction=retainedSsg||retainedD2||['clones','median'].includes(event.policy?.strategy),present=async(next,{previous=client?.result}={})=>{const current=()=>isCurrent()&&taskOwner.isCurrent()&&event.toolId===activeAnalysis&&!destroyed;if(!current())return false;try{adoptSourceRegionPresentation(next,submitted,owner);await acknowledgeSourceRegionTask(submitted,owner);if(!current())return false;await individualUI.render(next);if(current())return true;if(previous&&event.toolId===activeAnalysis&&!destroyed&&sourceRegionTaskIsCurrent(owner))await individualUI.render(previous);return false;}catch(error){if(previous&&event.toolId===activeAnalysis&&!destroyed&&sourceRegionTaskIsCurrent(owner))try{await individualUI.render(previous);}catch(cleanup){if(Object.isExtensible(error))error.cleanupErrors=[...(error.cleanupErrors??[]),cleanup];}throw error;}};
    const next=client&&await client.updateRetainedParameters(submitted,{field:event.field,isCurrent:()=>isCurrent()&&taskOwner.isCurrent(),...(retainedTransaction?{onRetainedResult:present}:{})});
    if(!isCurrent()||!taskOwner.isCurrent())return;
-   if(next){if(!retainedTransaction&&!await present(next))return;resultMeta={id:next.id,operation:next.operation,status:next.status,provenance:next.provenance,metrics:next.metrics};$('provenance').textContent=JSON.stringify(resultMeta,null,2);status(t('done'));}
+   if(next){if(!retainedTransaction&&!await present(next))return;resultMeta={id:next.id,operation:next.operation,status:next.status,provenance:next.provenance,metrics:next.metrics};rememberProcessing(resultMeta,submitted);$('provenance').textContent=JSON.stringify(resultMeta,null,2);status(t('done'));}
    else if(event.policy?.strategy==='ssg-localization'){individualUI?.restorePresentation?.();status(autoText('Checkpoint de localisation indisponible. Cliquez sur Calculer.','Localization checkpoint unavailable. Click Calculate.'));controls();}
    else if(retainedD2){individualUI?.restorePresentation?.();status(autoText('Les données D2PRL retenues ne correspondent plus à ces zones. Le résultat précédent est conservé ; cliquez sur Calculer pour une nouvelle analyse.','The retained D2PRL data no longer match these regions. The previous result is preserved; choose Calculate for a new analysis.'));controls();}
    else if(event.policy?.nativeBasis==='required')ensureRetainedParameterBasis(event,submitted,{unavailable:true});
@@ -1807,8 +2034,11 @@ parameterSession=createParameterPreviewSession({previewIntervalMs:50,
  state:({pending})=>{if(!individualUI||destroyed)return;if(!pending)retainedDisplayReads.settle();controls();if(!pending&&!busy){$('export-png').disabled=!result||!!result.previewOnly||parameterProvisional();$('export-report').disabled=!resultMeta;}host.changed?.();},
  error:(error,context)=>{diagnostic({level:'warning',kind:'parameter-preview.'+context.phase,operation:activeAnalysis,code:error.code,message:error.message});if(context.event?.policy?.strategy==='d2prl-refilter'&&['PREVIEW_UNAVAILABLE','CACHE_MISS'].includes(error.code)){individualUI?.restorePresentation?.();status(autoText('Données D2PRL retenues indisponibles ; le résultat précédent est conservé. Cliquez sur Calculer pour une nouvelle analyse.','Retained D2PRL data unavailable; the previous result is preserved. Choose Calculate for a new analysis.'));controls();return;}if(context.event?.policy?.nativeBasis==='required'&&['PREVIEW_UNAVAILABLE','CACHE_MISS'].includes(error.code)){ensureRetainedParameterBasis(context.event,undefined,{unavailable:true});return;}if(error.code==='CANCELLED')return;if(context.phase==='final'&&context.event?.policy?.strategy==='ssg-localization')individualUI?.restorePresentation?.();else if(context.phase==='final')discardIndividualPresentation();publishCalculationError(error,{operation:context.event?.operation??activeAnalysis,phase:'parameter-'+context.phase,parameters:context.event?.params,view:context.event?.view,backend:individualUI?.backend?.(),preserveResult:true});controls();}
 });
-individualUI=createToolWorkspace({document,language:()=>lang,getClient:ensureIndividualClient,getNavigationMode:()=>$('navigation-mode').value,getSourceContext:individualSourceContext,getPresentationGeometry:pcaPresentationGeometry,createDisplaySurface:(display,changed,onError)=>createRemoteSurface(display,tileCache,(action,payload,displayRead)=>individualRequest(action,payload,displayRead),changed,onError),experimentalTools:experimentalRecompressionEnabled,manualRecomputeAvailable:()=>{const b=parameterWorkerBase;return activeAnalysis==='noise.separation'&&b?.task?.params?.mode===4&&['native-regions','membership'].includes(b.output?.metrics?.sourceRegion?.shape)&&b.recomputeCurrent?.()===true;},run,cancel:()=>{const zeroCancelled=clearZeroViewPresentation({restore:true});parameterSession.reset('cancel',{restoreResult:false});individualCancelled=true;regionController?.cancel();pointerLoupe?.cancelImage();individualClient?.cancel();individualUI?.hideResult();if(zeroCancelled){status(t('cancelled'));controls();draw();}},activity:individualActivity,showSurface:showIndividualSurface,capturePreviewOwner:()=>captureIndividualHeldPreviewOwner(),onLoupe:()=>host.openLoupeSettings?.(),download,notify:status,onInteractive:event=>{if(event.phase==='begin'){rememberHumanDepthSettings();revokeFinalDepthResults('parameter-edit');}if(localChannelHistogram?.handlesAnalysis&&event.operation==='inspection.histogram'){localChannelHistogram.refresh();return;}if((sherloqDynamic()||sherloqCurrent)&&event.toolId===activeAnalysis){if(['preview','commit'].includes(event.phase)){persistSettings();void requestSherloq();}return;}if(event.phase==='begin'&&event.operation==='ai.clones.d2prl'&&event.field==='minimum'&&event.policy?.strategy==='d2prl-refilter')retainedDisplayReads.begin();event=genericHeldPreviewOwner(ownCompletedRetainedD2Preview(ownCompletedRetainedParameterPreview(ownCompletedRetainedClonePreview(ownCompletedFrequencyPreview(event)))));if(event.operation==='jpeg.zero'&&event.field==='view'&&event.phase==='commit')beginZeroViewPresentation(event.params.view);if(event.phase==='begin'||event.phase==='cancel'&&event.reason!=='result-change')individualClient?.cancelRetainedParameters?.();if(parameterCommitting&&event.phase==='cancel'&&event.reason==='result-change')return;if(event.phase==='cancel'&&event.reason!=='unchanged'){if(event.reason!=='result-change')clearZeroViewPresentation();parameterSession.reset(event.reason,{restoreResult:false});}else parameterSession.handle(event);},onSettings:({presentationOnly=false,requireCalculate=false}={})=>{if(!presentationOnly){rememberHumanDepthSettings();revokeFinalDepthResults('settings-edit');}persistSettings();controls();translateTaskActions();if(localChannelHistogram?.handlesAnalysis){localChannelHistogram.refresh();return;}if(!presentationOnly&&(sherloqDynamic()||sherloqCurrent)){void requestSherloq();return;}if(requireCalculate){firstSourceFrame.cancelAnalysis();clearTimeout(autoRunTimer);autoRunTimer=null;}else if(!presentationOnly)queueAnalysis(activeAnalysis==='colors.pca'?{restoreDepthResult:true}:undefined);if(activeAnalysis==='inspection.magnifier')host.onLoupeContextChange?.();}});
-localChannelHistogram=createLocalChannelHistogram({document,viewport:view,language:()=>lang,getSource:channelHistogramSource,getNativeSource:nativeHistogramSource,reserveRetainedHistogram,readSensorHistogram:readOriginalRawSensorHistogram,getCamera:()=>({scale:zoom,x:offset.x,y:offset.y}),getParams:()=>activeAnalysis==='inspection.histogram'?individualUI.params():{channel:3,start:0,end:255},getState:()=>individualUI?.extras.localHistogram,onRawMode:selectHistogramDevelopment,onImage:presentHistogramImage,onPresentation:()=>host.changed?.(),onState:value=>{individualUI.extras.localHistogram=value;persistSettings();},onMode:(mode,{sync=false}={})=>{if(activeAnalysis!=='inspection.histogram')return;individualUI.histogramLocal(true);$('layer').value='source';if(!sync)draw();}});
+individualUI=createToolWorkspace({document,language:()=>lang,getClient:ensureIndividualClient,getNavigationMode:()=>$('navigation-mode').value,getSourceContext:individualSourceContext,getPresentationGeometry:pcaPresentationGeometry,createDisplaySurface:(display,changed,onError)=>createRemoteSurface(display,tileCache,(action,payload,displayRead)=>individualRequest(action,payload,displayRead),changed,onError),experimentalTools:experimentalRecompressionEnabled,manualRecomputeAvailable:()=>{const b=parameterWorkerBase;return activeAnalysis==='noise.separation'&&b?.task?.params?.mode===4&&['native-regions','membership'].includes(b.output?.metrics?.sourceRegion?.shape)&&b.recomputeCurrent?.()===true;},run,cancel:()=>{const zeroCancelled=clearZeroViewPresentation({restore:true});parameterSession.reset('cancel',{restoreResult:false});individualCancelled=true;regionController?.cancel();pointerLoupe?.cancelImage();individualClient?.cancel();individualUI?.hideResult();if(zeroCancelled){status(t('cancelled'));controls();draw();}},activity:individualActivity,showSurface:showIndividualSurface,capturePreviewOwner:()=>captureIndividualHeldPreviewOwner(),onLoupe:()=>host.openLoupeSettings?.(),download,notify:status,onInteractive:event=>{if(event.phase==='begin'){rememberHumanDepthSettings();revokeFinalDepthResults('parameter-edit');}if(localChannelHistogram?.handlesAnalysis&&event.operation==='inspection.histogram'){localChannelHistogram.refresh();return;}if((sherloqDynamic()||sherloqCurrent)&&event.toolId===activeAnalysis&&!miniToolPreview(event)){if(['preview','commit'].includes(event.phase)){persistSettings();void requestSherloq();}return;}if(event.phase==='begin'&&event.operation==='ai.clones.d2prl'&&event.field==='minimum'&&event.policy?.strategy==='d2prl-refilter')retainedDisplayReads.begin();event=genericHeldPreviewOwner(ownCompletedRetainedD2Preview(ownCompletedRetainedParameterPreview(ownCompletedRetainedClonePreview(ownCompletedFrequencyPreview(event)))));if(event.operation==='jpeg.zero'&&event.field==='view'&&event.phase==='commit')beginZeroViewPresentation(event.params.view);if(event.phase==='begin'||event.phase==='cancel'&&event.reason!=='result-change')individualClient?.cancelRetainedParameters?.();if(parameterCommitting&&event.phase==='cancel'&&event.reason==='result-change')return;if(event.phase==='cancel'&&event.reason!=='unchanged'){if(event.reason!=='result-change')clearZeroViewPresentation();parameterSession.reset(event.reason,{restoreResult:false});}else parameterSession.handle(event);},onSettings:({presentationOnly=false,requireCalculate=false}={})=>{if(!presentationOnly){rememberHumanDepthSettings();revokeFinalDepthResults('settings-edit');}persistSettings();controls();translateTaskActions();if(localChannelHistogram?.handlesAnalysis){localChannelHistogram.refresh();return;}if(!presentationOnly&&(sherloqDynamic()||sherloqCurrent)){void requestSherloq();return;}if(requireCalculate){firstSourceFrame.cancelAnalysis();clearTimeout(autoRunTimer);autoRunTimer=null;}else if(!presentationOnly)queueAnalysis(activeAnalysis==='colors.pca'?{restoreDepthResult:true}:undefined);if(activeAnalysis==='inspection.magnifier')host.onLoupeContextChange?.();}});
+localChannelHistogram=createLocalChannelHistogram({document,viewport:view,language:()=>lang,getSource:channelHistogramSource,getNativeSource:nativeHistogramSource,reserveRetainedHistogram,readSensorHistogram:readOriginalRawSensorHistogram,getCamera:()=>({scale:zoom,x:offset.x,y:offset.y}),getParams:()=>activeAnalysis==='inspection.histogram'?individualUI.params():{channel:3,start:0,end:255},getState:()=>individualUI?.extras.localHistogram,onRawMode:selectHistogramDevelopment,onImage:presentHistogramImage,onPresentation:({ready})=>{
+ if(ready){chartMeter?.finish();chartMeter=null;}
+ host.changed?.();
+},onState:value=>{individualUI.extras.localHistogram=value;persistSettings();},onMode:(mode,{sync=false}={})=>{if(activeAnalysis!=='inspection.histogram')return;individualUI.histogramLocal(true);$('layer').value='source';if(!sync)draw();}});
 regionParent=host.regionParent??document.createElement('div');regionParent.className='individual-region-owner';if(!host.regionParent)$('inspector').prepend(regionParent);
 regionController=(host.regionControllerFactory??createIndividualRegionController)({...(host.scopeEditorFactory?{scopeEditorFactory:host.scopeEditorFactory}:{}),document,parent:regionParent,panelMode:'editor-only',canEditScope:id=>!host.sourceOnly&&id!=='composite'&&sourceRegionApplicability({operation:id,params:toolCatalog[id]?.params??{}}).applicable,language:()=>lang,source:()=>fileInput&&source?{blob:fileInput,name:fileInput.name,id:imageId,width:source.width,height:source.height,sourceSha256:hash,...(!host.sourceOnly&&sourceRegionsSnapshot()?{sourceRegionCeiling:sourceRegionsSnapshot()}:{})}:null,operation:()=>activeAnalysis,getClient:ensureIndividualClient,getSourceDomain:analysisSourceDomain,prepareSourceScope:syncInheritedSourceRegions,computeProfile:()=>$('compute-profile').value,navigationMode:()=>$('navigation-mode').value,
  onHighlight:()=>draw(),onPresentation:display=>{if(display&&individualMode()){individualUI.setOriginal(false);showIndividualSurface(display);}else if(source){$('layer').value='source';individualUI?.setOriginal(true);draw();}},
@@ -1830,12 +2060,36 @@ navigator.storage?.estimate?.().then(value=>{storageEstimate={usage:value.usage?
 const preparationIDs=new WeakMap(),elaPreparedSources=new WeakMap();let preparationSequence=0;
 function preparationID(value){if(!value)return null;if(!preparationIDs.has(value))preparationIDs.set(value,++preparationSequence);return preparationIDs.get(value);}
 function previewPreparationBusy(){return busy||energyViewBusy||!!exportController||!!autoRunTimer||zeroViewTaskBusy()||elaPreviewBusy||!!elaPreviewQueued||elaPreviewCommit||elaParameterDraft||parameterCommitting||parameterSession?.pending===true||individualUI?.interactiveActive===true||individualUI?.interactivePending===true||classicGestures.some(gesture=>gesture.active)||previewInputActive||drawing||firstSourceFrame.pending(source)||!!energyHistogramJob||!!nativeControlConstraintsPending||!!plotSourceConstraintsPending;}
+let archivePreviewPauses=0;
+function parkPreviewForExport(){
+ const preparation=visiblePreviewPreparation;
+ if(!preparation||destroyed||panelDisposal||!individualMode()||!supportsParameterPreviewPreparation(activeAnalysis)||
+    preparation.busy||preparation.retiring||previewPreparationBusy())return;
+ // Only suspend optional grid preparation. A real gesture or live
+ // presentation keeps its owner throughout the export.
+ const context=visiblePreparationState().context;
+ const report=error=>diagnostic({level:'warning',kind:'parameter-preview.archive',operation:activeAnalysis,error:{code:error?.code??'PREVIEW_UNAVAILABLE'}});
+ archivePreviewPauses++;
+ let resumed=false;
+ const resume=()=>{
+  if(resumed)return;
+  resumed=true;
+  if(--archivePreviewPauses||destroyed||panelDisposal)return;
+  try{preparation.update();}catch(error){report(error);}
+ };
+ try{
+  if(context?.kind!=='generic')return {resume};
+  preparation.update();
+  const ready=context.client.parkForArchive?.(context.output);
+  return {resume,ready:ready?.catch(report)};
+ }catch(error){report(error);return {resume};}
+}
 function visiblePreparationState(){
  const active=!destroyed&&!panelDisposal&&!host.sourceOnly&&!!source&&!!fileInput&&document.hidden!==true&&document.visibilityState!=='hidden'&&($('app').classList.contains('original-mode')!==true)&&(host.isActive?host.isActive():!host.visible||host.visible());
  const generic=individualMode()&&supportsParameterPreviewPreparation(activeAnalysis),ela=(!synthesisState.enabled||elaMode==='biomes')&&!individualMode()&&!automaticMode()&&!compositeMode()&&activeAnalysis==='ela.classic';
  if(!active||!generic&&!ela)return{active:false,allowed:false,key:null};
  const domainKey=[sourceRegionsSnapshot()?.fingerprint??null,sourceRegionsLocalOverride,sourceRegionsLocalOverride?regionController?.scope?.fingerprint??null:null],profile=$('compute-profile').value;
- const baseAllowed=!previewPreparationBusy()&&!sourceRegionsStale&&(!host.previewPreparationAllowed||host.previewPreparationAllowed());
+ const baseAllowed=!panelResidency?.restoring&&!archivePreviewPauses&&!previewPreparationBusy()&&!sourceRegionsStale&&(!host.previewPreparationAllowed||host.previewPreparationAllowed());
  if(generic){
   const ticket=parameterWorkerBase,client=individualClient,backend=individualUI?.backend?.()??'auto';
   const key=JSON.stringify(['generic',preparationID(client),preparationID(fileInput),imageId,hash,domainKey,activeAnalysis,backend,profile]);
@@ -1846,7 +2100,35 @@ function visiblePreparationState(){
  const key=JSON.stringify(['ela',preparationID(worker),preparationID(fileInput),imageId,hash,domainKey,backend,profile,elaMode,...(elaMode==='biomes'?[basis?.id??null]:[])]);
  return{active:true,allowed:baseAllowed&&!!worker&&loaded&&!!basis&&!!resultMeta&&!elaProvisional(),key,context:{kind:'ela',worker,imageId,sourceSha256:hash,resultId:basis?.id,backend,params:elaMode==='biomes'?basis?.params:effectiveElaParams(),mode:elaMode,retainWhileBusy:elaMode==='biomes',...(elaMode==='biomes'?{presentation:energyUI.presentation(elaMode),...energyContextSelection(),preview:{adaptive:true,integerHalving:true,...(elaAdaptiveFeedback?{adaptiveFeedback:elaAdaptiveFeedback}:{})}}:{}),owner:sourceRegionTaskIdentity()}};
 }
-function visibleElaRPC(context,action,payload,options){return visiblePreviewRPC({worker:context.worker,currentWorker:()=>worker,pending,nextId:()=>++seq,options:elaWorkerOptions},action,payload,options);}
+// The common panel boundary covers manual runs, automatic analyses and
+// mobile navigation. Do not retire a previous result to make the next fit.
+async function prepareResultSpace(reason){
+ try{await host.prepareResultSpace?.(reason);}
+ catch(error){diagnostic({level:'warning',kind:'storage.prepare',operation:activeAnalysis,error:{code:error?.code??'STORAGE_ERROR'}});}
+}
+panelResidency=createPanelResidency({
+ cache:tileCache,canvas,redraw(){scheduleDraw();visiblePreviewPreparation?.update();},prepare:prepareResultSpace,
+ onRestore:milliseconds=>diagnostic({level:'info',kind:'workspace.restored',tool:activeAnalysis,milliseconds}),
+ read(){
+  const ela=!individualMode()&&!automaticMode()&&!compositeMode();
+  const client=individualMode()?individualClient:automaticMode()?automaticClient:compositeMode()?compositeClient:null;
+  const valid=!destroyed&&!busy&&!exportController&&!energyViewBusy&&!zeroViewTaskBusy()&&!parameterProvisional()&&
+   !host.sourceOnly&&!host.tutorial&&!pending.size&&!individualDisposing&&!automaticDisposing&&!compositeDisposing&&
+   (!ela||!!(worker&&loaded&&resultMeta?.id&&!elaProvisional()&&!retiringExportWorker&&!elaBudgetTransition));
+  const allowance=ela?elaBudgetOwner?.resultAllowance?.():client?.resultAllowance?.();
+  const scene=(activeAnalysis==='colors.pca'||activeAnalysis==='colors.plots')?individualUI?.sceneResidency:null;
+  return {source,result,meta:resultMeta,output:client?.result,revision,valid,client,ela,allowance,scene,mayParkConsumer:phonePanel&&!elaBudgetOwner,visible:!destroyed&&!!host.visible?.()};
+ },
+ ela:targetBytes=>sendElaPacket('cool-results',{imageId,sourceSha256:hash,resultId:resultMeta.id,targetBytes,
+  parkPresentation:targetBytes!==0&&host.visible?.()===false,
+  ...(phonePanel&&!elaBudgetOwner&&targetBytes!==0&&host.visible?.()===false&&
+      !destroyed&&!panelDisposal&&!retiringExportWorker&&!elaBudgetTransition&&!pending.size&&
+      !exportController&&!exportOwners.pending&&!elaProvisional()&&!previewPreparationBusy()&&!visiblePreviewPreparation?.retiring?{parkConsumer:true}:{})},undefined,{target:worker})
+});
+function visibleElaRPC(context,action,payload,options){
+ if(phonePanel&&!elaBudgetOwner?.grant)return postPhonePreview({worker:context.worker,currentWorker:()=>worker,pending,nextId:()=>++seq,options:elaWorkerOptions,resolveProfile:resolveWorkerProfile,reclaimIdleGraphs:host.reclaimIdleGraphs},action,payload,options);
+ return dispatchElaAllowance(context.worker,action,limit=>visiblePreviewRPC({worker:context.worker,currentWorker:()=>worker,pending,nextId:()=>++seq,options:()=>elaWorkerOptions(limit)},action,payload,options));
+}
 visiblePreviewPreparation=createVisiblePreviewPreparation({read:visiblePreparationState,changed:()=>host.changed?.(),
  async prepare(context,{signal,isCurrent}){
   if(context.kind==='generic')return context.client.prepareParameterPreview(context.task,{expectedResult:context.output,isCurrent:()=>isCurrent()&&context.isCurrent(),signal,warmSource:true});
@@ -1871,8 +2153,10 @@ async function ensureAutomaticClient(){
  if(!automaticOpening||automaticOpeningEpoch!==automaticEpoch){const epoch=automaticEpoch,previous=automaticOpening,opening=(async()=>{
     if(previous)await Promise.allSettled([previous]);
     await drainRetiredPanelClients('automatic');
-    if(destroyed||epoch!==automaticEpoch)throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});
-    const client=await createAutomaticClient({computeProfile:$('compute-profile').value,onProgress:event=>{if(epoch===automaticEpoch)automaticEvent(event);}});if(epoch!==automaticEpoch){
+    if(destroyed||panelDisposal||epoch!==automaticEpoch)throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});
+    const {createAutomaticClient}=await import('./automatic-client.js?v=0.38.0');
+    if(destroyed||panelDisposal||epoch!==automaticEpoch)throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});
+    const client=await createAutomaticClient({computeProfile:$('compute-profile').value,onProgress:event=>{if(epoch===automaticEpoch)automaticEvent(event);}});if(destroyed||panelDisposal||epoch!==automaticEpoch){
     automaticDisposing=true;await retirePanelClient('automatic',client);throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});}return automaticClient=client;})().finally(()=>{if(automaticOpening===opening)automaticOpening=null;});automaticOpeningEpoch=epoch;automaticOpening=opening;}
  return automaticOpening;
 }
@@ -1903,11 +2187,11 @@ function automaticControls(){
 function automaticEvent(event){
  if(!automaticMode())return;
  if(automaticProgress)automaticSnapshot=automaticProgress.accept(event);
+ if(busy||energyViewBusy)progressDisplay.current?.event(event);
  if(event.phase==='automatic-state')renderAutomaticProgress();
  else if(!event.phase?.startsWith('diagnostic-')){
   status(progressText(autoText('Analyse automatique','Automatic analysis'),event,{counts:false,stage:true,language:lang}));
-  // The progress bar remains indeterminate: a field's fraction is not total progress.
-  $('progress').removeAttribute('value');renderAutomaticProgress();
+  renderAutomaticProgress();
  }
 }
 function renderAutomaticProgress(){
@@ -1924,7 +2208,7 @@ function renderAutomaticProgress(){
 }
 async function runAutomatic(resume=false){
  if(busy||!fileInput)return;if(resume&&!automaticSourceContextMatches(automaticSubmittedContext,automaticCurrentSourceContext()))return status(autoText('Zones modifiées. Cliquez sur Calculer pour appliquer ce nouveau périmètre.','Regions changed. Click Calculate to apply this new scope.'));clearTimeout(autoRunTimer);autoRunTimer=null;
- automaticPauseRequested=false;busy=true;controls();let submitted,submittedView,progressForRun=null,calculationPhase='preparation';const rev=revision,sourceRegionOwner=sourceRegionTaskIdentity();const checkPreparation=()=>{if(automaticPauseRequested)throw Object.assign(Error('Analysis paused before execution.'),{code:'CANCELLED'});};status(autoText('Préparation de l’analyse automatique…','Preparing automatic analysis…'));$('progress').removeAttribute('value');
+ automaticPauseRequested=false;busy=true;controls();let submitted,submittedView,progressForRun=null,calculationPhase='preparation';const rev=revision,sourceRegionOwner=sourceRegionTaskIdentity();const checkPreparation=()=>{if(automaticPauseRequested)throw Object.assign(Error('Analysis paused before execution.'),{code:'CANCELLED'});};const meter=startProgress(rev,activeAnalysis,!automaticClient,resume?'resume':'start');status(autoText('Préparation de l’analyse automatique…','Preparing automatic analysis…'));
  const reportExecution=state=>{
   if(!progressForRun||progressForRun!==automaticProgress)return;
   automaticSnapshot=state==='running'?progressForRun.resume():progressForRun.settle(state);
@@ -1933,13 +2217,14 @@ async function runAutomatic(resume=false){
   renderAutomaticProgress();
  };
  try{
+  await prepareResultSpace();if(rev!==revision)return;checkPreparation();
   await drainRetiredPanelClients('automatic');await compositeCleanup;if(rev!==revision)return;checkPreparation();
   const client=await ensureAutomaticClient();if(rev!==revision)return;checkPreparation();
   if(!loaded||!client.source){const descriptor=await client.load({id:imageId,blob:fileInput});if(rev!==revision)return;checkPreparation();loaded=true;adoptSourcePrecision(descriptor);source?.close?.();sourceEncodingFormat=descriptor.sourceFormat??descriptor.provenance?.sourceFormat??descriptor.provenance?.format??null;source=remoteSurface({...descriptor.surface,chroma:descriptor.provenance?.chroma,sourceFormat:sourceEncodingFormat,colorMetadata:descriptor.provenance});if(!zoom)fit();draw();}
   if(!resume&&regionController?.active())await regionController.prepareForCalculation();
   if(rev!==revision)return;checkPreparation();
   if(!resume){retireResult();resultMeta=null;$('provenance').textContent='';$('export-png').disabled=true;$('export-report').disabled=true;automaticProgress=createAutomaticProgress(activeAnalysis==='analysis.complete');progressForRun=automaticProgress;automaticStarted=Date.now();automaticSnapshot=automaticProgress.snapshot();}
-  clearInterval(automaticClock);automaticClock=setInterval(renderAutomaticProgress,1000);renderAutomaticProgress();
+  clearInterval(automaticClock);automaticClock=setInterval(renderAutomaticProgress,1000);renderAutomaticProgress();meter.compute();
   let output;
   if(resume){const currentUi=automaticCurrentSourceContext(),domain=await analysisSourceDomain();if(!sourceRegionTaskIsCurrent(sourceRegionOwner)||currentUi!==automaticCurrentSourceContext()){checkPreparation();throw Object.assign(Error('Automatic source changed before resume.'),{code:'CANCELLED'});}if(!automaticSourceContextMatches(automaticSubmittedContext,currentUi,domain))throw Object.assign(Error(autoText('Zones modifiées. Cliquez sur Calculer pour appliquer ce nouveau périmètre.','Regions changed. Click Calculate to apply this new scope.')),{code:'SCIENTIFIC_SCOPE_CHANGED'});checkPreparation();calculationPhase='calculation';progressForRun=automaticProgress;reportExecution('running');output=await client.resume();if(!sourceRegionTaskIsCurrent(sourceRegionOwner)||currentUi!==automaticCurrentSourceContext())return;}
   else{const submittedUi=automaticCurrentSourceContext(),selection=automaticSelection(source.width,source.height,regions.filter(r=>r.kind!=='exclusion'),$('automatic-scope').value);let task={id:'automatic-'+crypto.randomUUID(),imageId,operation:activeAnalysis,backend:'auto',params:{...(selection?{selection}:{}),maxConcurrent:5,d2Minimum:Number($('automatic-d2-minimum').value)}};task=regionController?.active()?regionController.task(task):task;task=await bindSourceRegionTask(task);if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;checkPreparation();if(submittedUi!==automaticCurrentSourceContext())throw Object.assign(Error('Automatic scientific scope changed during preparation.'),{code:'CANCELLED'});const submittedContext=captureAutomaticSourceContext(submittedUi,task);submitted=task;progressForRun.bindRunId(task.id);calculationPhase='calculation';try{output=await client.run(task);automaticSubmittedContext=submittedContext;}catch(error){if(error?.details?.retainedAnalysis?.analysisId)automaticSubmittedContext=submittedContext;throw error;}if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;await acknowledgeSourceRegionTask(task,sourceRegionOwner);if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;adoptSourceRegionPresentation(output,task,sourceRegionOwner);}
@@ -1948,18 +2233,18 @@ async function runAutomatic(resume=false){
   submittedView=automaticViewActions();output=await client.update(submittedView);if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;
   if(output.sourceRegionDomain)adoptSourceRegionPresentation(output,{sourceRegionDomain:output.sourceRegionDomain},sourceRegionOwner);
   automaticEvent({phase:'automatic-state',state:output.data.state});
-  await showAutomatic();if(rev!==revision)return;
+  meter.render();await showAutomatic();if(rev!==revision)return;
   const failed=automaticAnalysisIncomplete(output);reportExecution(failed?'partial':'completed');
-  resultMeta=automaticReport(output,automaticProgress.snapshot(),client.deployment);$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;
+  resultMeta=automaticReport(output,automaticProgress.snapshot(),client.deployment);rememberProcessing(resultMeta,{view:automaticSettings()});$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;
   status(failed?autoText('Analyse partielle : tous les groupes n’ont pas abouti. Les résultats acquis restent exportables.','Partial analysis: some groups did not complete. Completed results remain exportable.'):autoText('Analyse automatique terminée.','Automatic analysis complete.'));
-  $('progress').value=1;
+  if(failed)meter.exclude();awaitResultFrame(meter);
  }catch(error){if(rev===revision){
   if(automaticClient?.checkpoint){const state=automaticClient.checkpoint.state;automaticEvent({phase:'automatic-state',state});}
   reportExecution(error?.code==='CANCELLED'?(automaticClient?.checkpoint?'suspended':'cancelled'):'failed');
   if(error?.imagesCleared){loaded=false;source?.close?.();source=null;}
   if(error?.code!=='CANCELLED')publishCalculationError(error,{operation:submitted?.operation??activeAnalysis,phase:calculationPhase,parameters:submitted?.params??automaticClient?.result?.provenance?.params,view:submittedView,backend:submitted?.backend??'auto',preserveResult:!!(resultMeta&&result)});
   if(error?.code==='CANCELLED')status(automaticClient?.checkpoint?autoText('Analyse suspendue. Reprendre conserve le travail acquis.','Analysis paused. Resume preserves completed work.'):autoText('Arrêt avant la création d’un point de reprise. Relancer pour commencer.','Stopped before a resume point was created. Run to start again.'));
- }}finally{if(rev===revision&&progressForRun?.snapshot().state==='running')reportExecution('cancelled');clearInterval(automaticClock);automaticClock=null;if(rev===revision){busy=false;controls();draw();}}
+ }}finally{meter.leave();if(rev===revision&&progressForRun?.snapshot().state==='running')reportExecution('cancelled');clearInterval(automaticClock);automaticClock=null;if(rev===revision){busy=false;controls();draw();}}
 }
 async function pauseAutomatic(){if(!busy)return;automaticPauseRequested=true;regionController?.cancel();status(autoText('Suspension en cours : conservation des étapes acquises…','Pausing: preserving committed work…'));$('automatic-pause').disabled=true;await automaticClient?.pause();controls();}
 function automaticD2Event(event){
@@ -2011,28 +2296,40 @@ function cancelAutomaticOpacityPreview(){revokeAutomaticOpacityPreview();automat
 async function showAutomatic({preview=false,isCurrent=()=>true}={}){
  const client=automaticClient;if(!client?.result||!isCurrent())return;
  const token=++automaticDisplayRevision,rev=revision,layer=$('automatic-view').value;
- let display=await client.display(layer,{overlay:layer==='corroboration',opacity:Number($('automatic-opacity').value)/100});
+ const meter=!preview&&!busy&&!energyViewBusy&&!exportController?startProgress(rev,'view.change',false,'automatic'):null;
+ try{
+ meter?.compute();
+ const opacity=Number($('automatic-opacity').value)/100;
+ let display=await client.display(layer,{overlay:layer==='corroboration',opacity});
  if(preview){const plan=displayAdaptive.plan({key:'automatic/'+layer,width:display.width,height:display.height,sourceIdentity:String(hash),maxSide:ADAPTIVE_PREVIEW_MAX_SIDE,maxPixels:Math.min(ADAPTIVE_PREVIEW_MAX_PIXELS,Math.max(1,Math.floor(uiRGBBudget/6)))});display={...display,previewStep:plan.step,adaptivePreview:{token:plan.token}};}
  if(token!==automaticDisplayRevision||rev!==revision||client!==automaticClient||!isCurrent())return;
- retireResult();result=remoteSurface(display);$('layer').value='result';$('export-png').disabled=preview||automaticPresentationDraft;draw();
+ retireResult();result=remoteSurface(display);
+ rememberDisplay(result,{view:layer},{opacity});
+ $('layer').value='result';$('export-png').disabled=preview||automaticPresentationDraft;draw();
+ if(meter)awaitResultFrame(meter);
+ }finally{meter?.leave();}
 
 }
 async function updateAutomaticView({heldD2Final=false,minimum,isCurrent=()=>true}={}){
  const requestedActions=automaticViewActions();
  if(!heldD2Final){revokeAutomaticOpacityPreview();automaticD2Gesture?.reset('settings-change');automaticD2Preview?.reset('settings-change');}
  if(!automaticClient?.result||busy||energyViewBusy||!isCurrent())return;const actions=requestedActions.map(action=>heldD2Final&&action.method==='setD2prlMinimum'?{...action,value:minimum}:action);energyViewBusy=true;controls();const rev=revision,client=automaticClient;
+ const meter=startProgress(rev,'view.change',false,'automatic-update');
  try{
-  const output=await client.update(actions);
-  if(rev!==revision||client!==automaticClient||!isCurrent())return;resultMeta=automaticReport(output,automaticProgress?.snapshot(),client.deployment);$('provenance').textContent=JSON.stringify(resultMeta,null,2);await showAutomatic({isCurrent});
- }catch(error){if(rev===revision)status(t('error')+' · '+error.message);}finally{if(rev===revision){energyViewBusy=false;controls();}}
+  meter.compute();
+  const output=await client.update(actions);meter.render();
+  if(rev!==revision||client!==automaticClient||!isCurrent())return;resultMeta=automaticReport(output,automaticProgress?.snapshot(),client.deployment);rememberProcessing(resultMeta,{view:automaticSettings()});$('provenance').textContent=JSON.stringify(resultMeta,null,2);await showAutomatic({isCurrent});
+  if(rev===revision&&client===automaticClient&&isCurrent())awaitResultFrame(meter);
+ }catch(error){if(rev===revision)status(t('error')+' · '+error.message);}finally{meter.leave();if(rev===revision){energyViewBusy=false;controls();}}
 }
 async function exportAutomatic(){
  const client=automaticClient;if(!client||busy||parameterProvisional())return;busy=true;controls();let sink,owner;const rev=revision,scope=exportSinkScopeFor(client);
+ const meter=startProgress(rev,'file.export',false,'automatic-npz');meter.compute();
  try{
   await scope.retryFailed();owner=scope.begin();const {memory}=await client.capabilities();sink=await owner.open(createExportSink,{memoryBudgetBytes:Math.max(0,Math.min(64*1024**2,memory.budgetBytes-memory.retainedBytes-memory.cacheBytes-memory.activeReservationBytes)),mime:'application/zip'});
   await client.exportTo(sink);if(rev!==revision){owner.complete();await owner.retire();return;}
-  const artifact=owner.borrow(owner.finish(sink,await sink.finish()));await download(artifact,client.result?.status==='ok'?'SHERLOQ-automatic.npz':'SHERLOQ-automatic-partial.npz');status(t('done'));
- }catch(error){try{if(error?.downloadOwnershipTransferred||!owner)throw error;await owner.fail(error);}catch(primary){if(rev===revision)status(t('error')+' · '+errorText(primary,lang));}}finally{if(rev===revision){busy=false;controls();}}
+  const artifact=owner.borrow(owner.finish(sink,await sink.finish()));meter.render();await download(artifact,processingReportName(resultMeta,activeAnalysis).replace('-report.json',client.result?.status==='ok'?'.npz':'-partial.npz'));meter.finish();status(t('done'));
+ }catch(error){try{if(error?.downloadOwnershipTransferred||!owner)throw error;await owner.fail(error);}catch(primary){if(rev===revision)status(t('error')+' · '+errorText(primary,lang));}}finally{meter.stop();if(rev===revision){busy=false;controls();}}
 }
 function initAutomaticControls(){
  automaticElaContextControl=createAutomaticElaContextControl({after:$('automatic-view'),language:()=>lang,onChange:()=>{void updateAutomaticView();}});
@@ -2074,7 +2371,7 @@ async function ensureIndividualClient(){
     if(previous)await Promise.allSettled([previous]);
     await drainRetiredPanelClients('individual');
     if(destroyed||epoch!==individualEpoch)throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});
-    const client=await createTruForWorkspaceClient(activeAnalysis,{computeProfile:$('compute-profile').value,...detectorBudget(activeAnalysis,$('compute-profile').value),onParameterExportRetired:rearmParameterWorkerAfterExport,...(host.engineFactory?{engineFactory:host.engineFactory}:{}),onInvalidated:({resultLost})=>{if(epoch!==individualEpoch||!resultLost)return;discardIndividualPresentation();resultMeta={...resultMeta,status:'unavailable',error:{code:'WORKER_RECREATED',message:autoText('Le moteur a été recréé. L’image originale est conservée ; ce résultat doit être recalculé.','The engine was recreated. The original is retained; this result must be recalculated.')}};$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-png').disabled=true;status(resultMeta.error.message);controls();draw();},onProgress:event=>{if(epoch!==individualEpoch)return;if(sourceOpeningPreview.progress(event))return;if(individualComputing?.revision!==revision)return;lastIndividualProgress={phase:event.phase,completed:event.completed,total:event.total,fragmentIndex:event.fragmentIndex,fragments:event.fragments};if(zeroViewPresentation&&activeAnalysis==='jpeg.zero')$('progress').removeAttribute('value');else renderProgress($('progress'),event);status(isExtensionTool(activeAnalysis)?extensionProgressText(event,lang):progressText(t('running'),event,{language:lang}));}});if(epoch!==individualEpoch||destroyed){
+    const client=await createTruForWorkspaceClient(activeAnalysis,{computeProfile:$('compute-profile').value,...detectorBudget(activeAnalysis,$('compute-profile').value),onParameterExportRetired:rearmParameterWorkerAfterExport,reclaimIdleGraphs:host.reclaimIdleGraphs,...(host.engineFactory?{engineFactory:host.engineFactory}:{}),onInvalidated:({resultLost})=>{if(epoch!==individualEpoch||!resultLost)return;discardIndividualPresentation();resultMeta={...resultMeta,status:'unavailable',error:{code:'WORKER_RECREATED',message:autoText('Le moteur a été recréé. L’image originale est conservée ; ce résultat doit être recalculé.','The engine was recreated. The original is retained; this result must be recalculated.')}};$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-png').disabled=true;status(resultMeta.error.message);controls();draw();},onProgress:event=>{if(epoch!==individualEpoch)return;if(sourceOpeningPreview.progress(event))return;if(exportController&&!individualComputing){progressDisplay.current?.event(event);return;}if(individualComputing?.revision!==revision)return;lastIndividualProgress={phase:event.phase,completed:event.completed,total:event.total,fragmentIndex:event.fragmentIndex,fragments:event.fragments};individualComputing.meter?.event(event);status(isExtensionTool(activeAnalysis)?extensionProgressText(event,lang):progressText(t('running'),event,{language:lang}));}});if(epoch!==individualEpoch||destroyed){
     individualDisposing=true;await retirePanelClient('individual',client);throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});}return individualClient=client;})().finally(()=>{if(individualOpening===opening)individualOpening=null;});
     individualOpeningEpoch=epoch;individualOpening=opening;}
  return individualOpening;
@@ -2087,6 +2384,10 @@ function discardIndividualPresentation(){
  // so it cannot be mistaken for a result belonging to this failed operation.
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);ctx.restore();
 }
+// A Ghosts reference can be a separate handle, including a regional crop.
+// The committed layer, not a previous task's quality or a live selector,
+// identifies this surface. Keep only the distinction for the export name.
+const ghostReferences=new WeakMap();
 function showIndividualSurface(display,presentation={}){
  if(sherloqCurrent&&!sherloqPresentationCurrent(sherloqCurrent))return;
  const previousFrame=processedSurface()??presentedSurface??selectedSurface()??source,previousSizing=currentIndividualSizing(),previousWidth=previousSizing?.width??previousFrame?.width,previousHeight=previousSizing?.height??previousFrame?.height;
@@ -2108,9 +2409,22 @@ function showIndividualSurface(display,presentation={}){
    status(autoText('Aperçu indisponible ; le résultat natif est conservé. Relâchez pour terminer.','Preview unavailable; the native result is retained. Release to finish.'));controls();draw();return;
   }
   const evidence=errorJournal.record(error,{operation,phase:'display-read',surfaceId:display.id,surfaceRevision:display.revision,width:display.width,height:display.height,sourceSha256:hash,view});
-  const calculationStatus=resultMeta?.status;discardIndividualPresentation();
+  progressDisplay.stop();const calculationStatus=resultMeta?.status;discardIndividualPresentation();
   resultMeta={...resultMeta,operation,status:'error',calculationStatus,phase:'display',error:evidence.error,context:evidence.context};$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;translateTaskActions();status(t('error')+' · '+errorText(error,lang));controls();draw();
- });if(sherloqCurrent&&reportOwner?.id===sherloqCurrent.taskId)next.sherloqToken=sherloqCurrent;rememberSourceRegionPresentationSpace(next,presentation);observePreviewPresentation(next,{adaptivePreview:display.adaptivePreview});result=next;attachNativeMagnifierEffect(next);individualPresentationSizing={operation:activeAnalysis,sourceSha256:hash,width:display.width,height:display.height,sherloq:nextSherloq};if(zeroViewCurrent()&&zeroViewPresentation.outputId===resultMeta?.id)zeroViewPresentation.surface=next;const ocrPresentation=ocrPresentationSnapshot(display,reportOwner,hash);if(ocrPresentation&&!individualCancelled&&resultMeta===reportOwner&&sourceRegionTaskIsCurrent(sourceOwner)){resultMeta={...reportOwner,presentation:{...reportOwner.presentation,ocr:ocrPresentation}};$('provenance').textContent=JSON.stringify(resultMeta,null,2);}$('layer').value=$('app').classList.contains('original-mode')?'source':'result';$('export-png').disabled=!!display.responsePreview||!!parameterSession?.pending;if(localMagnifier()&&nativeMagnifierCoreEnabled()){individualUI?.setOriginal(true);$('layer').value='source';pointerLoupe?.set(effectiveLoupe());draw();return;}if(sherloqSizing?selectedSurface()===next&&(display.width!==previousWidth||display.height!==previousHeight):source&&(display.width!==source.width||display.height!==source.height)){if(sherloqSizing)fitIndividualPresentation(next);else fit();}else draw();
+ });if(sherloqCurrent&&reportOwner?.id===sherloqCurrent.taskId)next.sherloqToken=sherloqCurrent;rememberSourceRegionPresentationSpace(next,presentation);observePreviewPresentation(next,{adaptivePreview:display.adaptivePreview});result=next;rememberDisplay(next,display,view,$('tool-layer'));
+ if(operation==='jpeg.ghosts'&&view?.layerId==='original'){
+  const domain=reportOwner?.provenance?.sourceRegionDomain;
+  const regional=domain&&sourceRegionDomainShape(domain)!=='identity'||source&&(next.width!==source.width||next.height!==source.height);
+  ghostReferences.set(next,regional?'region':'whole');
+ }
+ attachNativeMagnifierEffect(next);individualPresentationSizing={operation:activeAnalysis,sourceSha256:hash,width:display.width,height:display.height,sherloq:nextSherloq};if(zeroViewCurrent()&&zeroViewPresentation.outputId===resultMeta?.id)zeroViewPresentation.surface=next;const ocrPresentation=ocrPresentationSnapshot(display,reportOwner,hash);if(ocrPresentation&&!individualCancelled&&resultMeta===reportOwner&&sourceRegionTaskIsCurrent(sourceOwner)){resultMeta={...reportOwner,presentation:{...reportOwner.presentation,ocr:ocrPresentation}};$('provenance').textContent=JSON.stringify(resultMeta,null,2);}$('layer').value=$('app').classList.contains('original-mode')?'source':'result';$('export-png').disabled=!!display.responsePreview||!!parameterSession?.pending;if(localMagnifier()&&nativeMagnifierCoreEnabled()){individualUI?.setOriginal(true);$('layer').value='source';pointerLoupe?.set(effectiveLoupe());draw();return;}if(sherloqSizing?selectedSurface()===next&&(display.width!==previousWidth||display.height!==previousHeight):source&&(display.width!==source.width||display.height!==source.height)){if(sherloqSizing)fitIndividualPresentation(next);else fit();}else draw();
+ // A layer selected after a completed calculation still needs a new frame.
+ // The original calculation, exports and live slider previews own their meters.
+ if(!busy&&!energyViewBusy&&!exportController&&!display.responsePreview&&!presentation.previewCurrent&&
+    !parameterProvisional()&&result===next&&selectedSurface()===next){
+  const meter=startProgress(rev,'view.change',false,operation);
+  meter.compute();meter.ready(next,presentedSurface);
+ }
 }
 async function runWithSourceFallback(task,owner,{execute,makeWhole}){
  try{return{task,output:await execute(task)};}
@@ -2158,11 +2472,13 @@ async function runIndividual(options={}){
  }
  const previousCore=(stagedCoreOperation({operation:activeAnalysis,params:individualUI?.serialize()?.[activeAnalysis]})||finalDepthResultEnabled()||activeAnalysis==='various.ocr'&&individualUI.params().algorithm==='tesseract')?{client:individualClient,output:individualClient?.result,metadata:resultMeta,recomputeTicket:parameterWorkerBase,file:fileInput,hash,revision,operation:activeAnalysis}:null;
  const restorePreviousCore=async()=>{if(options.restoreDepthOnly)return false;const previousDepth=previousCore?.output?.provenance?.precision?.effectiveWorkingDepth??previousCore?.output?.metrics?.nativeInputDepth??previousCore?.output?.metrics?.inputDepth;const current=()=>!!previousCore?.output&&(!finalDepthResultEnabled()||previousDepth===currentOperationWorkingDepth())&&individualClient===previousCore.client&&individualClient.result===previousCore.output&&fileInput===previousCore.file&&hash===previousCore.hash&&revision===previousCore.revision&&activeAnalysis===previousCore.operation&&!destroyed&&(!recomputeBackend||previousCore.recomputeTicket?.output===previousCore.output&&previousCore.recomputeTicket.recomputeCurrent?.()===true);if(!current())return false;resultMeta=previousCore.metadata??{id:previousCore.output.id,operation:previousCore.output.operation,status:previousCore.output.status,provenance:previousCore.output.provenance,metrics:previousCore.output.metrics};await individualUI.render(previousCore.output);if(!current())return false;if(recomputeBackend){parameterWorkerBase=previousCore.recomputeTicket;parameterWorkerPreparation=null;}resultMeta={...resultMeta,ui:{...resultMeta.ui,pendingScientificScope:regionController?.scope?.fingerprint}};$('provenance').textContent=JSON.stringify(resultMeta,null,2);return true;};
- const zeroTicket=activeAnalysis==='jpeg.zero'?(zeroViewCurrent()?zeroViewPresentation:beginZeroViewPresentation(individualUI.params().view)):null;individualCancelled=false;lastIndividualProgress=null;busy=true;controls();const rev=revision,sourceRegionOwner=sourceRegionTaskIdentity(),computation={revision:rev};individualComputing=computation;let submitted;status(t('running'));if(zeroTicket)$('progress').removeAttribute('value');else $('progress').value=0;individualUI.invalidateResult({preserve:true});retireResult();resultMeta=null;$('provenance').textContent='';$('export-png').disabled=true;$('export-report').disabled=true;
- try{await drainRetiredPanelClients('individual');await drainRetiredPanelClients('automatic');await compositeCleanup;if(rev!==revision)return;
+ const zeroTicket=activeAnalysis==='jpeg.zero'?(zeroViewCurrent()?zeroViewPresentation:beginZeroViewPresentation(individualUI.params().view)):null;individualCancelled=false;lastIndividualProgress=null;busy=true;controls();const rev=revision,sourceRegionOwner=sourceRegionTaskIdentity(),computation={revision:rev};individualComputing=computation;let submitted;const meter=startProgress(rev,individualUI.operation(),!individualClient?.source,activeAnalysis,1,individualUI.backend());
+ computation.meter=meter;status(t('running'));individualUI.invalidateResult({preserve:true});retireResult();resultMeta=null;$('provenance').textContent='';$('export-png').disabled=true;$('export-report').disabled=true;
+ try{await prepareResultSpace();if(rev!==revision||individualCancelled)return;
+ await drainRetiredPanelClients('individual');await drainRetiredPanelClients('automatic');await compositeCleanup;if(rev!==revision)return;
  let output;
  if(activeAnalysis==='inspection.magnifier'&&!nativeMagnifierCoreEnabled()&&!magnifierBoundsRestricted(individualUI.params(regions))&&!await sourceDomainRestricted()){
-  const effects=loupeEffectsContext(),parameters=individualUI.params(),prepared=await pointerLoupe.prepareImage(comparisonSurface(),effects,scheduleDraw);
+  meter.compute();const effects=loupeEffectsContext(),parameters=individualUI.params(),prepared=await pointerLoupe.prepareImage(comparisonSurface(),effects,scheduleDraw);
   if(individualComputing===computation)individualComputing=null;
   if(rev!==revision||individualCancelled){prepared.close();throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});}
   result=prepared;output={operation:activeAnalysis,status:'ok',provenance:{params:parameters,effects,sourceSha256:hash},metrics:prepared.metrics};
@@ -2175,21 +2491,21 @@ async function runIndividual(options={}){
  const plotConstraintOwner=activeAnalysis==='colors.plots'?plotSourceConstraintsKey():null;const analysisRegions=regions.filter(r=>r.kind!=='exclusion');submitted={id:'tool-'+crypto.randomUUID(),imageId,operation:individualUI.operation(),params:individualUI.params(analysisRegions,{scientificScope:regionController?.scope}),backend:individualUI.backend(),view:individualUI.view(),regions:individualUI.taskRegions(analysisRegions,{scientificScope:regionController?.scope})};submitted=regionController?.active()?regionController.task(submitted):submitted;submitted=await bindSourceRegionTask(submitted);if(!sourceRegionTaskIsCurrent(sourceRegionOwner))return;bindSherloqTask(submitted,sourceRegionOwner);if(nativeControlOperation()){const key=nativeControlConstraintsKey(),contexts=await nativeParameterContexts({width:source.width,height:source.height,sourceSha256:hash,sourceRegionDomain:submitted.sourceRegionDomain});if(!sourceRegionTaskIsCurrent(sourceRegionOwner)||key!==nativeControlConstraintsKey())return;adoptNativeControlConstraints(contexts,key,submitted.sourceRegionDomain?sourceRegionDomainShape(submitted.sourceRegionDomain):'identity');if(!form.reportValidity())return;submitted.params=individualUI.params(analysisRegions,{scientificScope:regionController?.scope});}if(activeAnalysis==='colors.plots'){if(plotConstraintOwner!==plotSourceConstraintsKey())throw Object.assign(Error('Original regions changed before the plot input was ready.'),{code:'CANCELLED'});adoptPlotSourceConstraints(submitted.sourceRegionDomain,plotConstraintOwner);submitted.params=individualUI.params(analysisRegions,{scientificScope:regionController?.scope});}if(recomputeBackend){if(submitted.operation!=='noise.separation'||submitted.params?.mode!==4||submitted.backend!==recomputeBackend)throw Object.assign(Error('The explicit recomputation selection changed.'),{code:'CANCELLED'});submitted={...submitted,recompute:{kind:'human-backend',backend:recomputeBackend}};}const guardedCore=stagedCoreOperation(submitted)||finalDepthResultEnabled()||submitted.operation==='various.ocr'&&submitted.params?.algorithm==='tesseract',context=guardedCore?{...(recomputeBackend?{humanRecompute:true}:{}),...(finalDepthResultEnabled()?{finalDepthReuse:true,restoreDepthResult:submitted.operation==='colors.pca'||options.restoreDepthResult===true,restoreDepthOnly:options.restoreDepthOnly===true,...(submitted.operation==='noise.planes'?{depthBitIntent:depthBitIntent.requested(nativeSourceSurface)}:{})}:{}),isCurrent:coreScopeCurrent,onCoreResult:async(next,{task:completed,isCurrent})=>{
  if(!isCurrent()||!sourceRegionTaskIsCurrent(sourceRegionOwner)||!await acknowledgeSourceRegionTask(completed,sourceRegionOwner)||!isCurrent()||!sourceRegionTaskIsCurrent(sourceRegionOwner)){await restorePreviousCore();return false;}
  try{
-  adoptSourceRegionPresentation(next,completed,sourceRegionOwner);rememberNativeMagnifierPublication(next);resultMeta={id:next.id,operation:next.operation,status:next.status,provenance:next.provenance,metrics:next.metrics};if(zeroViewCurrent(zeroTicket)){zeroTicket.outputId=next.id;zeroTicket.wholeFallback=wholeSourceFallbackTasks.has(completed);$('progress').removeAttribute('value');status(zeroViewRendering());}await individualUI.render(next);
+  adoptSourceRegionPresentation(next,completed,sourceRegionOwner);rememberNativeMagnifierPublication(next);resultMeta={id:next.id,operation:next.operation,status:next.status,provenance:next.provenance,metrics:next.metrics};rememberProcessing(resultMeta,completed);meter.render();if(zeroViewCurrent(zeroTicket)){zeroTicket.outputId=next.id;zeroTicket.wholeFallback=wholeSourceFallbackTasks.has(completed);meter.render();status(zeroViewRendering());}await individualUI.render(next);
   if(!isCurrent()||!sourceRegionTaskIsCurrent(sourceRegionOwner)||!await acknowledgeSourceRegionTask(completed,sourceRegionOwner)||!isCurrent()){await restorePreviousCore();return false;}
-  if(regionController?.active())regionController.accept(next);if((completed.sourceRegionDomain||supportsParameterPreviewPreparation(completed.operation))&&result){const surface=result,ticket={client,task:completed,output:next,surface,source:client.source,panelSource:source,file:fileInput};ticket.recomputeCurrent=()=>coreRecomputeScopeCurrent()&&client.result===next;ticket.isCurrent=()=>!destroyed&&!panelDisposal&&client===individualClient&&client.source===ticket.source&&source===ticket.panelSource&&fileInput===ticket.file&&rev===revision&&!busy&&!individualCancelled&&activeAnalysis===completed.operation&&sourceRegionTaskIsCurrent(sourceRegionOwner)&&result===surface&&presentedSurface===surface;parameterWorkerBase=parameterWorkerPreparation=ticket;scheduleDraw();}$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;if(zeroTicket){if(zeroViewCurrent(zeroTicket)){$('progress').removeAttribute('value');status(zeroViewRendering());}}else{$('progress').value=1;status(t('done'));}return true;
+  if(regionController?.active())regionController.accept(next);if((completed.sourceRegionDomain||supportsParameterPreviewPreparation(completed.operation))&&result){const surface=result,ticket={client,task:completed,output:next,surface,source:client.source,panelSource:source,file:fileInput};ticket.recomputeCurrent=()=>coreRecomputeScopeCurrent()&&client.result===next;ticket.isCurrent=()=>!destroyed&&!panelDisposal&&client===individualClient&&client.source===ticket.source&&source===ticket.panelSource&&fileInput===ticket.file&&rev===revision&&!busy&&!individualCancelled&&activeAnalysis===completed.operation&&sourceRegionTaskIsCurrent(sourceRegionOwner)&&result===surface&&presentedSurface===surface;parameterWorkerBase=parameterWorkerPreparation=ticket;scheduleDraw();}$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;meter.render();if(zeroTicket){if(zeroViewCurrent(zeroTicket))status(zeroViewRendering());}else status(t('done'));return true;
  }catch(error){try{await restorePreviousCore();}catch(cleanup){try{if(Object.isExtensible(error))error.cleanupErrors=[...(error.cleanupErrors??[]),cleanup];}catch{}}throw error;}
-}}:undefined;const execution=await runScopedIndividualTask(client,submitted,sourceRegionOwner,context);if(guardedCore){if(execution.output&&execution.output.metrics?.finalDepthRestoration?.cacheHit!==true)warmAdoptedParameterWorker(client,execution.task,execution.output,{owner:sourceRegionOwner,revision:rev});if(!execution.output){if(options.restoreDepthOnly){status(t('ready'));return{depthRestorationMiss:true};}await restorePreviousCore();status(autoText('Zones modifiées. Cliquez sur Calculer pour les appliquer.','Regions edited. Click Calculate to apply them.'));}else if(resultMeta?.id===execution.output.id)$('provenance').textContent=JSON.stringify(resultMeta,null,2);return;}submitted=execution.task;output=execution.output;if(!sourceRegionTaskIsCurrent(sourceRegionOwner)||zeroTicket&&!zeroViewCurrent(zeroTicket))return;await acknowledgeSourceRegionTask(submitted,sourceRegionOwner);if(!sourceRegionTaskIsCurrent(sourceRegionOwner)||zeroTicket&&!zeroViewCurrent(zeroTicket))return;adoptSourceRegionPresentation(output,submitted,sourceRegionOwner);if(individualComputing===computation)individualComputing=null;
+}}:undefined;meter.compute();const execution=await runScopedIndividualTask(client,submitted,sourceRegionOwner,context);meter.render();if(guardedCore){if(execution.output&&execution.output.metrics?.finalDepthRestoration?.cacheHit!==true)warmAdoptedParameterWorker(client,execution.task,execution.output,{owner:sourceRegionOwner,revision:rev});if(!execution.output){if(options.restoreDepthOnly){status(t('ready'));return{depthRestorationMiss:true};}await restorePreviousCore();status(autoText('Zones modifiées. Cliquez sur Calculer pour les appliquer.','Regions edited. Click Calculate to apply them.'));}else if(resultMeta?.id===execution.output.id){$('provenance').textContent=JSON.stringify(resultMeta,null,2);awaitResultFrame(meter);}return;}submitted=execution.task;output=execution.output;if(!sourceRegionTaskIsCurrent(sourceRegionOwner)||zeroTicket&&!zeroViewCurrent(zeroTicket))return;await acknowledgeSourceRegionTask(submitted,sourceRegionOwner);if(!sourceRegionTaskIsCurrent(sourceRegionOwner)||zeroTicket&&!zeroViewCurrent(zeroTicket))return;adoptSourceRegionPresentation(output,submitted,sourceRegionOwner);if(individualComputing===computation)individualComputing=null;
  const subimageSelection=activeAnalysis==='ai.clones.d2prl'&&submitted.params.selectionPresent?individualSubimageProvenance(regions,{width:source?.width,height:source?.height,sourceSha256:hash}):null;
- resultMeta={id:output.id,operation:output.operation,status:output.status,provenance:output.provenance,metrics:output.metrics,...(output.notice?{notice:output.notice}:{}),...(isExtensionTool(output.operation)?{data:output.data}:{}),...(subimageSelection?{ui:{subimageSelection,requestedRegions:structuredClone(submitted.regions),selectionPresent:submitted.params.selectionPresent}}:{})};$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;
- if(zeroViewCurrent(zeroTicket)){zeroTicket.outputId=output.id;zeroTicket.wholeFallback=wholeSourceFallbackTasks.has(submitted);$('progress').removeAttribute('value');status(zeroViewRendering());}warmAdoptedParameterWorker(client,submitted,output,{owner:sourceRegionOwner,revision:rev});await individualUI.render(output);if(regionController?.active())regionController.accept(output);
+ resultMeta={id:output.id,operation:output.operation,status:output.status,provenance:output.provenance,metrics:output.metrics,...(output.notice?{notice:output.notice}:{}),...(isExtensionTool(output.operation)?{data:output.data}:{}),...(subimageSelection?{ui:{subimageSelection,requestedRegions:structuredClone(submitted.regions),selectionPresent:submitted.params.selectionPresent}}:{})};rememberProcessing(resultMeta,submitted);$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;
+ if(zeroViewCurrent(zeroTicket)){zeroTicket.outputId=output.id;zeroTicket.wholeFallback=wholeSourceFallbackTasks.has(submitted);meter.render();status(zeroViewRendering());}warmAdoptedParameterWorker(client,submitted,output,{owner:sourceRegionOwner,revision:rev});await individualUI.render(output);if(regionController?.active())regionController.accept(output);
  if(supportsParameterPreviewPreparation(submitted.operation)&&result){const surface=result,ticket={client,task:submitted,output,surface,source:client.source,panelSource:source,file:fileInput};ticket.isCurrent=()=>!destroyed&&!panelDisposal&&client===individualClient&&client.source===ticket.source&&source===ticket.panelSource&&fileInput===ticket.file&&rev===revision&&!busy&&!individualCancelled&&activeAnalysis===submitted.operation&&sourceRegionTaskIsCurrent(sourceRegionOwner)&&result===surface&&presentedSurface===surface;parameterWorkerBase=parameterWorkerPreparation=ticket;scheduleDraw();}
  }
  $('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;
- if(rev!==revision||resultMeta?.phase==='display'&&resultMeta.status==='error')return;if(individualCancelled)throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});individualUI.setOriginal(comparingOriginal||drawing||localMagnifier()||$('app').classList.contains('original-mode'));if(zeroViewCurrent(zeroTicket)){$('progress').removeAttribute('value');status(zeroViewRendering());}else $('progress').value=1;if(localMagnifier())refreshLocalMagnifier();else if(!zeroViewCurrent(zeroTicket))status((output.status==='insufficient-support'||output.status==='partial')?nativeSupportNotice(output,lang)??t('done'):output.status==='no-regions'?autoText('Aucune région correspondante.','No matching regions.'):t('done'));
+ if(rev!==revision||resultMeta?.phase==='display'&&resultMeta.status==='error')return;if(individualCancelled)throw Object.assign(Error('Cancelled'),{code:'CANCELLED'});individualUI.setOriginal(comparingOriginal||drawing||localMagnifier()||$('app').classList.contains('original-mode'));awaitResultFrame(meter);if(zeroViewCurrent(zeroTicket))status(zeroViewRendering());if(localMagnifier())refreshLocalMagnifier();else if(!zeroViewCurrent(zeroTicket))status((output.status==='insufficient-support'||output.status==='partial')?nativeSupportNotice(output,lang)??t('done'):output.status==='no-regions'?autoText('Aucune région correspondante.','No matching regions.'):t('done'));
  if(wholeSourceFallbackTasks.has(submitted)&&!zeroViewCurrent(zeroTicket))status(t('done')+' · '+autoText('Analyse effectuée sur l’image originale entière ; vos zones sont conservées.','Analysis used the complete original image; your regions are kept.'));
  }catch(error){if(rev===revision){let restoredCore=false;try{restoredCore=await restorePreviousCore();}catch(cleanup){try{if(Object.isExtensible(error))error.cleanupErrors=[...(error.cleanupErrors??[]),cleanup];}catch{}}if(!restoredCore){if(options.restoreDepthOnly){individualUI?.invalidateResult({preserve:true});retireResult();$('export-png').disabled=true;}else discardIndividualPresentation();}let diagnostic;if(error.code!=='CANCELLED'){const parameters=submitted?.params??individualUI.serialize()[activeAnalysis];diagnostic=errorJournal.record(error,{operation:submitted?.operation??individualUI.operation(),algorithm:parameters?.algorithm??parameters?.profile,parameters,view:individualUI.view(),backend:individualUI.backend(),width:source?.width,height:source?.height,progress:lastIndividualProgress});translateTaskActions();}const failedAttempt={operation:individualUI.operation(),status:error.code==='CANCELLED'?'cancelled':'error',originalSha256:hash,error:diagnostic?.error??errorEvidence(error),...(diagnostic?{context:diagnostic.context}:{})};resultMeta=restoredCore?{...resultMeta,ui:{...resultMeta.ui,failedAttempt}}:failedAttempt;$('provenance').textContent=JSON.stringify(resultMeta,null,2);$('export-report').disabled=false;status(error.code==='CANCELLED'?t('cancelled'):t('error')+' · '+(jpegDctFormatNotice(error,{operation:submitted?.operation??individualUI.operation(),language:lang})??errorText(error,lang)));}}
- finally{if(individualComputing===computation)individualComputing=null;if(rev===revision){busy=false;controls();draw();if(pendingMagnifier)queueAnalysis();}}
+ finally{meter.leave();if(individualComputing===computation)individualComputing=null;if(rev===revision){busy=false;controls();draw();if(pendingMagnifier)queueAnalysis();}}
 }
 
  function translateTaskActions(){
@@ -2238,11 +2554,12 @@ async function runIndividual(options={}){
   translate();controls();
  }
  if(!host.managed)mountWorkingDepthControl(document.querySelector('.view-menu > div')??$('analysis-controls'));
- function adoptInput(input){if(!input)return;firstToolFrameReported=false;const sourceChanged=input.hash!==hash||input.imageId!==imageId||input.file!==fileInput;if(sourceChanged&&elaBudgetOwner)stop();if(sourceChanged){if(clearZeroViewPresentation()){retireResult(false);status(t('ready'));}sourceRegionsLocalOverride=false;inheritedScopeFingerprint=null;}if(pendingSourceRegionsLocalOverride!==null)sourceRegionsLocalOverride=pendingSourceRegionsLocalOverride;pendingSourceRegionsLocalOverride=null;captureInheritedSourceRegions(input,{sourceChanged});adoptSourcePrecision(input,{reset:sourceChanged});sourceRegionsStale=false;source?.close?.();fileInput=input.file;imageId=input.imageId;hash=input.hash;sourceEncodingFormat=input.sourceFormat??input.source?.sourceFormat??null;energyHistogramUI?.update(null);elaAutomatic=null;syncElaAutomatic();source=input.source.fork?.(scheduleDraw)??{...input.source,close(){}};if(sourceChanged||!presentedSurface)beginSourceFrame();loaded=false;syncRecompressionControls();individualUI.setFile(fileInput);regionController?.sourceChanged();if(pendingScientificRegions){const controller=regionController,sourceOwner=source;void controller?.restore(pendingScientificRegions).then(()=>{if(destroyed||regionController!==controller||source!==sourceOwner)return;regions=controller.rectangles();renderRegions();draw();controls();}).catch(e=>status(t('error')+' · '+e.message));pendingScientificRegions=null;}$('empty').hidden=true;$('file-info').textContent=input.description;fit();controls();queueAnalysis();}
+ function adoptInput(input){if(!input)return;firstToolFrameReported=false;const sourceChanged=input.hash!==hash||input.imageId!==imageId||input.file!==fileInput;if(sourceChanged&&elaBudgetOwner)stop();if(sourceChanged){if(clearZeroViewPresentation()){retireResult(false);status(t('ready'));}sourceRegionsLocalOverride=false;inheritedScopeFingerprint=null;}if(pendingSourceRegionsLocalOverride!==null)sourceRegionsLocalOverride=pendingSourceRegionsLocalOverride;pendingSourceRegionsLocalOverride=null;captureInheritedSourceRegions(input,{sourceChanged});adoptSourcePrecision(input,{reset:sourceChanged});sourceRegionsStale=false;source?.close?.();fileInput=input.file;imageId=input.imageId;hash=input.hash;sourceEncodingFormat=input.sourceFormat??input.source?.sourceFormat??null;energyHistogramUI?.update(null);elaAutomatic=null;syncElaAutomatic();source=input.source.fork?.(scheduleDraw)??{...input.source,close(){}};if(sourceChanged||!presentedSurface)beginSourceFrame();loaded=false;syncRecompressionControls();individualUI.setFile(fileInput);regionController?.sourceChanged();if(pendingScientificRegions){const controller=regionController,sourceOwner=source;void controller?.restore(pendingScientificRegions).then(()=>{if(destroyed||regionController!==controller||source!==sourceOwner)return;regions=controller.rectangles();renderRegions();draw();controls();}).catch(e=>status(t('error')+' · '+e.message));pendingScientificRegions=null;}$('empty').hidden=true;$('file-info').textContent=input.description;fit();controls();queueAnalysis(host.managed&&sourceChanged?{initialInput:true,delayMs:0}:undefined);
+ if(host.managed&&sourceChanged)settleOpeningChoice();}
  return {
   prepareOpeningTool(){if(host.sourceOnly||!individualMode())return Promise.resolve({prepared:false,reason:'no-unfunded-worker'});const started=performance.now();return ensureIndividualClient().then(()=>{openingPhase('selected-tool-client-ready',{milliseconds:performance.now()-started,sourceNotLoaded:true,sharedScope:true});return{prepared:true,sharedScope:true};});},
   showOpeningPresentation,clearOpeningPresentation,beginOpeningRegion,finishOpeningDraft,refreshOpeningDraft(){draw();},get openingRegionTool(){return drawing?openingInteraction?.tool??null:null;},get openingInteractionActive(){return !!openingInteraction?.regionDraft&&(pointers.size>0||!!draft);},
-  async load(file){await openFile(file,{throwOnFailure:true});if(!fileInput)throw new Error($('status').textContent);},
+  async load(file,openingMeter){await openFile(file,{throwOnFailure:true,openingMeter});if(!fileInput)throw new Error($('status').textContent);},
   adopt:adoptInput,
   ...(host.tutorial?{tutorial:{
    reset(){
@@ -2275,14 +2592,33 @@ async function runIndividual(options={}){
   }}:{}),
   input(){return {file:fileInput,imageId,hash,source,sourceFormat:sourceEncodingFormat,nativeSurface:nativeSourceSurface,workingDepth:currentWorkingDepth(),workingDepthExplicit,precisionCapabilities:sourcePrecisionCapabilities,description:$('file-info').textContent,...(sourceRegionsSnapshot()?{sourceRegions:structuredClone(sourceRegionsSnapshot())}:{})};},
   analysisSourceDomain,markSourceRegionsStale,
-  refreshInterfaceText(){individualUI?.refreshInterfaceText?.();localChannelHistogram?.refreshInterfaceText?.();},visibilityChanged:sourceFrameVisibilityChanged,attentionChanged(){visiblePreviewPreparation?.update();},
+  refreshInterfaceText(){individualUI?.refreshInterfaceText?.();localChannelHistogram?.refreshInterfaceText?.();},get calculating(){return busy;},residency:panelResidency.state,coolResults:panelResidency.cool,trimDisplay:panelResidency.trimDisplay,trimGraphs:panelResidency.trimGraphs,visibilityChanged:sourceFrameVisibilityChanged,attentionChanged(){visiblePreviewPreparation?.update();},
   get previewPreparationBusy(){return previewPreparationBusy();},get previewPreparationRetiring(){return visiblePreviewPreparation?.retiring===true;},refreshOriginalRegions(){draw();},regionDetectionClient:ensureIndividualClient,
   get busy(){return busy||energyViewBusy||!!exportController||zeroViewTaskBusy();},
   snapshot(){return {workingDepth:currentWorkingDepth(),nativeDepth:nativeSourceSurface?16:8,precisionCapabilities:sourcePrecisionCapabilities,sherloqScheduling:{...sherloqSchedule,active:!!sherloqCurrent,pending:!!sherloqPending,generation:sherloqGeneration},busy:busy||energyViewBusy||elaPreviewBusy||!!exportController||zeroViewTaskBusy(),status:$('status').textContent,progress:$('progress').hasAttribute('value')?Number($('progress').value):null,hasResult:!!result&&!result.previewOnly&&!elaProvisional()&&!parameterProvisional()||localMagnifier()&&!!source||activeAnalysis==='inspection.histogram'&&localChannelHistogram?.canExport===true,hasRetainedHistogram:activeAnalysis==='inspection.histogram'&&localChannelHistogram?.canExportRetained===true,hasReport:!!resultMeta&&!elaProvisional()&&!parameterProvisional(),zoom:displayedZoom(),loupe:pointerLoupe?.enabled,sourceRegionsStale,sourceRegionsLocalOverride,openingPresentation:!!openingDisplay,previewPending:!!zeroViewPresentation||!!previousPresentation&&!result||
-    (!!result && resultMeta?.operation==='m2.trufor-v3' && $('layer').value==='result' && presentedSurface!==result),fileInfo:$('file-info').textContent};},
-  setExperimentalTools(value){const previous=experimentalRecompressionEnabled();experimentalToolsEnabled=value===true;syncRadicalisation();syncRecompressionControls();elaEqualizationMenu?.sync();individualUI?.refreshExperimentalTools?.();if(previous!==experimentalRecompressionEnabled()&&fileInput&&!host.sourceOnly){elaAutomatic=null;stop();invalidate();queueAnalysis();}},
+    !!(panelResidency?.waitingForFrame(result,presentedSurface)&&!destroyed&&!mainGraphics.lost&&
+     (!host.visible||host.visible())&&$('layer').value==='result'&&selectedSurface()===result),fileInfo:$('file-info').textContent};},
+  setExperimentalTools(value){
+   const previous=experimentalRecompressionEnabled();
+   experimentalToolsEnabled=value===true;
+   // Revealing the menu alone must not tear down the Original loan, worker,
+   // pending first run or completed Classic result. A stored experimental
+   // codec or radicalisation actually changes the effective presentation.
+   const menuOnly=activeAnalysis==='ela.classic'&&!energyMode&&!synthesisState.enabled&&!radicalOn&&!params.recompression;
+   syncRadicalisation();
+   syncRecompressionControls(workingDepthTransition||busy||energyViewBusy||!!exportController||!!zeroViewPresentation);
+   elaEqualizationMenu?.sync();individualUI?.refreshExperimentalTools?.();
+   if(previous!==experimentalRecompressionEnabled()&&fileInput&&!host.sourceOnly&&!menuOnly){
+    elaAutomatic=null;stop();invalidate();queueAnalysis();
+   }
+  },
   setHighlight(value){$('highlight-new-features').checked=!!value;applyHighlights();},setLanguage(value){lang=value;translate();individualUI?.redraw?.();localChannelHistogram?.refresh();},setTheme(value){theme=value;updateChrome();individualUI?.redraw?.();localChannelHistogram?.refresh();},
-  toggleLoupeSweep:group=>pointerLoupe?.toggleSweep(group),stopLoupeSweep:()=>pointerLoupe?.stopSweep(),loupeSweepState:()=>pointerLoupe?.sweeping,loupeEffectsContext,setLoupeEffectsContext,loupeEnhancement(){return loupeEffectsContext()?.enhance??null;},setLoupeEnhancement(value){const current=loupeEffectsContext();if(current)setLoupeEffectsContext({...current,enhance:value});},setCompareOriginal,pinLoupe:value=>pointerLoupe?.pin(value),loupeAnchor:()=>pointerLoupe?.anchor(),loupeDiagnostics:()=>pointerLoupe?.diagnostics(),loupePresentationIdentity:()=>pointerLoupe?.presentationIdentity?.(),loupeKeydown:e=>pointerLoupe?.keydown(e),exportSize(){if(activeAnalysis==='inspection.histogram'){const presentation=localChannelHistogram?.exportPresentation?.();return presentation?histogramImageExportSize(presentation.canvas):null;}const s=host.sourceOnly?source:selectedSurface();return s?{width:s.width,height:s.height}:null;},setLoupe,loupeMinimum(){const frame=$('layer').value==='result'&&result?result:navigationSource();return frame&&view.clientWidth&&view.clientHeight?loupeMinimumZoom(loupeSettings,Math.min(view.clientWidth/frame.width,view.clientHeight/frame.height)*.95,activeAnalysis==='inspection.magnifier'):2;},activate(){localChannelHistogram?.sync(activeAnalysis==='inspection.histogram');if(host.managed&&!host.tutorial&&!drawing)$('layer').value=host.sourceOnly||localMagnifier()?'source':processedSurface()?'result':'source';draw();individualUI?.redraw?.();},setNavigation(value){$('navigation-mode').value=value;},setComputeProfile(value){if(!individualClient&&!automaticClient&&!compositeClient&&!worker&&!busy)$('compute-profile').value=value;},restoreSession:restore,fit,zoomBy(factor){zoomAt({x:view.clientWidth/2,y:view.clientHeight/2},factor);},
+  toggleLoupeSweep:group=>pointerLoupe?.toggleSweep(group),stopLoupeSweep:()=>pointerLoupe?.stopSweep(),loupeSweepState:()=>pointerLoupe?.sweeping,loupeEffectsContext,setLoupeEffectsContext,loupeEffectSizeOwner(group){return individualUI?.active==='inspection.magnifier'?(group==='enhance'?individualUI.sherloqSizeOwner:individualUI):null;},loupeEnhancement(){return loupeEffectsContext()?.enhance??null;},setLoupeEnhancement(value){const current=loupeEffectsContext();if(current)setLoupeEffectsContext({...current,enhance:value});},setCompareOriginal,pinLoupe:value=>pointerLoupe?.pin(value),loupeAnchor:()=>pointerLoupe?.anchor(),loupeDiagnostics:()=>pointerLoupe?.diagnostics(),loupePresentationIdentity:()=>pointerLoupe?.presentationIdentity?.(),loupeKeydown:e=>pointerLoupe?.keydown(e),exportSize(){if(activeAnalysis==='inspection.histogram'){const presentation=localChannelHistogram?.exportPresentation?.();return presentation?histogramImageExportSize(presentation.canvas):null;}const s=host.sourceOnly?source:selectedSurface();return s?{width:s.width,height:s.height}:null;},setLoupe,loupeMinimum(){const frame=$('layer').value==='result'&&result?result:navigationSource();return frame&&view.clientWidth&&view.clientHeight?loupeMinimumZoom(loupeSettings,Math.min(view.clientWidth/frame.width,view.clientHeight/frame.height)*.95,activeAnalysis==='inspection.magnifier'):2;},activate(){syncChannelHistogram(activeAnalysis==='inspection.histogram');if(host.managed&&!host.tutorial&&!drawing)$('layer').value=host.sourceOnly||localMagnifier()?'source':processedSurface()?'result':'source';draw();individualUI?.redraw?.();},setNavigation(value){$('navigation-mode').value=value;},setComputeProfile(value){if(!individualClient&&!automaticClient&&!compositeClient&&!worker&&!busy)$('compute-profile').value=value;},restoreSession:restore,fit,zoomBy(factor){zoomAt({x:view.clientWidth/2,y:view.clientHeight/2},factor);},
+  parkForArchive:parkPreviewForExport,
+  tabExportGuard(){
+   const epoch=revision,owner=resultMeta,frame=result;
+   return ()=>!destroyed&&!panelDisposal&&epoch===revision&&owner===resultMeta&&frame===result;
+  },
   exportImage,
   exportReport,saveSession(){return $('save-session').onclick();},
   settings:settingsBundle,
@@ -2290,7 +2626,7 @@ async function runIndividual(options={}){
   dispose(){if(panelDisposal)return panelDisposal;return panelDisposal=(async()=>{exportController?.abort();await localChannelHistogram?.dispose();retireHistogramImage();await Promise.allSettled([...histogramImageRetiring]);histogramImageRenderer?.dispose();histogramImageRenderer=null;await closeHistogramDevelopment();await visiblePreviewPreparation?.dispose();await localDownloadShelf?.dispose();await exportOwners.dispose();await retireExportWorker();await drainRetiredPanelClients();if(!destroyed){
   if(await regionController?.dispose()===false)
    throw Object.assign(Error('Region editor retirement refused'),{code:'REGION_RETIREMENT_NACK'});
-  regionController=null;await individualUI?.dispose?.();destroyed=true;synthesisControls?.dispose();mainGraphics.dispose();ocrTextLayer?.dispose();ocrTextLayer=null;hoverSliders?.dispose();selectMenus?.dispose();parameterSession?.dispose();automaticGesture?.dispose();automaticD2Gesture?.dispose();automaticD2Preview?.dispose();automaticElaContextControl?.dispose();pointerLoupe?.dispose();clearOpeningPresentation();energyUI?.dispose?.();energyHistogramUI?.dispose();for(const gesture of classicGestures)gesture.dispose();comparisonSource?.close?.();comparisonSource=comparisonBase=null;stop();}await retireExportWorker();retireResult(false);source?.close?.();source=result=fileInput=null;tileCache.release('');panelResize.disconnect();layouts?.dispose?.();$('app').removeEventListener('pointerdown',preparationInputStart,{capture:true});$('app').removeEventListener('keydown',preparationInputStart,{capture:true});window.removeEventListener('pointerup',preparationInputEnd);window.removeEventListener('pointercancel',preparationInputEnd);window.removeEventListener('keyup',preparationInputEnd);window.removeEventListener('blur',preparationInputEnd);document.removeEventListener('visibilitychange',sourceFrameVisibilityChanged);window.removeEventListener('pagehide',onPageHide);window.removeEventListener('local-feature-change',onFeatureChange);document.fonts?.removeEventListener('loadingdone',onFonts);await Promise.allSettled([individualCleanup,automaticCleanup,individualOpening,automaticOpening,compositeCleanup]);
+  regionController=null;await individualUI?.dispose?.();sourceMeter?.stop();sourceMeter=null;progressDisplay.stop();destroyed=true;synthesisControls?.dispose();mainGraphics.dispose();ocrTextLayer?.dispose();ocrTextLayer=null;hoverSliders?.dispose();selectMenus?.dispose();parameterSession?.dispose();automaticGesture?.dispose();automaticD2Gesture?.dispose();automaticD2Preview?.dispose();automaticElaContextControl?.dispose();pointerLoupe?.dispose();clearOpeningPresentation();energyUI?.dispose?.();energyHistogramUI?.dispose();for(const gesture of classicGestures)gesture.dispose();comparisonSource?.close?.();comparisonSource=comparisonBase=null;stop();}await retireExportWorker();retireResult(false);source?.close?.();source=result=fileInput=null;tileCache.release('');panelResize.disconnect();layouts?.dispose?.();$('app').removeEventListener('pointerdown',preparationInputStart,{capture:true});$('app').removeEventListener('keydown',preparationInputStart,{capture:true});window.removeEventListener('pointerup',preparationInputEnd);window.removeEventListener('pointercancel',preparationInputEnd);window.removeEventListener('keyup',preparationInputEnd);window.removeEventListener('blur',preparationInputEnd);document.removeEventListener('visibilitychange',sourceFrameVisibilityChanged);window.removeEventListener('pagehide',onPageHide);window.removeEventListener('local-feature-change',onFeatureChange);document.fonts?.removeEventListener('loadingdone',onFonts);await Promise.allSettled([individualCleanup,automaticCleanup,individualOpening,automaticOpening,compositeCleanup]);
   // A rejected retirement remains observable. The next explicit disposal
   // drains that owner at entry; never silently retry within this attempt.
   for(const entry of retiredPanelClients.values()){

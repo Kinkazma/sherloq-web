@@ -1,6 +1,7 @@
 import {NATIVE_PREVIEW_FINANCE} from './unified-engine/src/native-preview-peer-finance.js';
 import {CAPTURED_OWNERSHIP_CONTROL} from './unified-engine/src/captured-ownership-control.js';
 import {withRetirementOwner} from './unified-engine/src/owner-retirement-error.js';
+import {createPreviewWorkerSlot,PREVIEW_WORKER_SLOT} from './preview-worker-slot.js?v=0.38.0';
 import {createWorkerEngine} from './unified-engine/src/worker-client.js';
 import {resultResources,configureSegmentationModel,configureExtensionModels} from './tool-client.js?v=0.33.2';
 import {isExtensionTool} from './extension-tools.js?v=0.33.2';
@@ -12,7 +13,7 @@ export function createWorkspaceEnginePool(createEngine=createWorkerEngine){
  const records=new Map();
  return function engineFactory(options={}){
   const key=JSON.stringify(options);let record=records.get(key);
-  if(!record){record={engine:createEngine(options),queue:Promise.resolve(),scopes:0,images:new Map(),configured:new Map(),owners:new Set()};records.set(key,record);}
+  if(!record){record={engine:createEngine(options),previews:createPreviewWorkerSlot(createWorkerEngine),queue:Promise.resolve(),scopes:0,images:new Map(),configured:new Map(),owners:new Set()};records.set(key,record);}
   if(record.retiring)throw Object.assign(Error('The shared engine awaits acknowledged retirement.'),{code:'BUSY'});
   record.scopes++;
   const images=new Set(),surfaces=new Set(),tables=new Set(),models=new Set(),leases=new Set(),parkedFinals=new Map();let closed=false,disposing,sourceChanges=0,nativeOwners,nativeDisposing,detached=false;const owner={images,surfaces,tables,models,leases,parkedFinals,invalidate:null};record.owners.add(owner);
@@ -115,6 +116,7 @@ export function createWorkspaceEnginePool(createEngine=createWorkerEngine){
    }else if(models.has(id)){try{await record.engine.unload(id);}catch(error){invalidateSources(error);throw error;}models.delete(id);}
   }
   return new Proxy({}, {get(_,method){
+   if(method===PREVIEW_WORKER_SLOT)return record.previews.acquire;
    if(method===CAPTURED_OWNERSHIP_CONTROL)return capturedControl;
    if(method===NATIVE_PREVIEW_FINANCE)return nativeFinance;
    if(method==='onSourceInvalidation')return callback=>{owner.invalidate=callback;};
@@ -138,7 +140,7 @@ export function createWorkspaceEnginePool(createEngine=createWorkerEngine){
      for(const id of [...images,...models])await attempt(()=>unload(id));
      if(!failures.length){
       if(!detached){record.owners.delete(owner);record.scopes--;detached=true;}
-      if(record.scopes===0){record.retiring=true;await attempt(()=>record.engine.dispose());if(!failures.length&&records.get(key)===record)records.delete(key);}
+      if(record.scopes===0){record.retiring=true;await attempt(()=>record.previews.dispose());if(!failures.length)await attempt(()=>record.engine.dispose());if(!failures.length&&records.get(key)===record)records.delete(key);}
      }
      if(failures.length)throw Object.assign(new AggregateError(failures,'Workspace cleanup failed',{cause:failures[0]}),{cleanupOwner:{dispose:disposeScope}});
     });disposing=task;void task.catch(()=>{if(disposing===task)disposing=null;});return task;
@@ -159,6 +161,15 @@ export function createWorkspaceEnginePool(createEngine=createWorkerEngine){
     if(method==='unload')return unload(args[0]);
     if(method==='finalResultLifetime')throw Object.assign(Error('Final ownership requires its captured local control.'),{code:'CAPTURED_CONTROL_REQUIRED'});
     admitSource(method,args);
+    if(method==='resizeExternalMemory')requireValue(leases.has(args[0]?.id),'Another scope owns this loan.');
+    if(method==='coolResults'){
+     const {handles,targetBytes}=args[0];
+     requireValue(Array.isArray(handles),'Expected result handles.');
+     // Views can also refer to the shared Original or to a captured acquisition.
+     // Neither can be paged by an individual result owner.
+     const owned=handles.filter(d=>surfaces.has(d.id)||tables.has(d.id));
+     return record.engine.coolResults({handles:owned,targetBytes});
+    }
     const configuration=['loadM3Models','loadD2prlModel'].includes(method)?method+':'+JSON.stringify(method==='loadM3Models'?{models:args[0].models,language:args[0].language?.sha256}:{url:args[0].url,sha256:args[0].sha256}):null;
     if(configuration&&record.configured.has(configuration))return record.configured.get(configuration);
     let output;

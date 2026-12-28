@@ -1,5 +1,5 @@
 import "../../runtime-context.js?v=0.33.3";
-import {EngineError,requireValue,checkAbort,controlCheckpoint} from './errors.js';
+import {EngineError,requireValue,checkAbort,createCooperator} from './errors.js';
 import {allocateOwnedTypedArray,allocateWasmMemory,wasmAllocationFailure} from './allocation.js';
 import {createOwnedByteSource} from './owned-byte-source.js';
 import {createBlobSource} from './blob-source.js';
@@ -11,10 +11,11 @@ function coordinate(x,y,w,h,o){switch(o){case 2:return[w-1-x,y];case 3:return[w-
 function nativeOwnerResult(value,owner){value.dispose=()=>{owner.release();value.data=null;};return value;}
 
 async function promoteSdr8(image,{budget,signal,sourceBitDepth=8}={}){
+ const cooperate=createCooperator(signal);
  const surface=image.surface,w=surface?.descriptor?.width??image.pixels?.width,h=surface?.descriptor?.height??image.pixels?.height;requireValue(w&&h&&(!surface?.descriptor?.format||surface.descriptor.format==='rgb8'),'The selected SDR8 source is unavailable.');checkAbort(signal);
  let output=allocateOwnedTypedArray(Uint16Array,w*h*3,{budget,owner:'sherloq-source16',label:'sherloq-sdr8-container16'});const started=performance.now();
  try{
-  for(let y=0;y<h;y+=32){await controlCheckpoint(signal);const rows=Math.min(32,h-y),part=surface?await surface.readWindow({x:0,y,width:w,height:rows},{signal}):{pixels:{data:image.pixels.data.subarray(y*w*3,(y+rows)*w*3)},release(){}};
+  for(let y=0;y<h;y+=32){await cooperate();const rows=Math.min(32,h-y),part=surface?await surface.readWindow({x:0,y,width:w,height:rows},{signal}):{pixels:{data:image.pixels.data.subarray(y*w*3,(y+rows)*w*3)},release(){}};
    try{checkAbort(signal);requireValue(part.pixels.data instanceof Uint8Array&&part.pixels.data.length===rows*w*3,'The selected SDR8 source changed its sample domain.');for(let i=0;i<part.pixels.data.length;i++)output.data[y*w*3+i]=part.pixels.data[i]*257;}finally{await part.release();}
   }
   checkAbort(signal);const owner=output;output=null;return nativeOwnerResult({width:w,height:h,format:'rgb16',bitDepth:16,data:owner.data,sourceBitDepth,provenance:{decoder:'existing-qualified-rgb8-promoted-exactly',sourceBitDepth,numericalInputDepth:8,workingBitDepth:16,sourceSelection:'declared-sdr-rgb8-presentation',promotion:'u8*257; normalized samples unchanged',sourceSha256:image.sha256},metrics:{decode16Ms:performance.now()-started,sdrSourceReused:true}},owner);
@@ -27,6 +28,7 @@ export async function loadNativeRgb16(image,{budget,signal,onProgress,workingDep
  requireValue(image&&budget,'Source image and central budget required.');requireValue(workingDepth===undefined||[8,16].includes(workingDepth),'Invalid requested SHERLOQ source depth.');
  if(workingDepth===8)return promoteSdr8(image,{budget,signal,sourceBitDepth:image.nativeSurface?.descriptor.sourceDepth??image.provenance?.sourceDepth??image.provenance?.depth??8});
  if(image.nativeSurface){const started=performance.now(),d=image.nativeSurface.descriptor;requireValue(d.format==='rgb16'&&d.depth===16,'Invalid retained native16 source.');checkAbort(signal);const part=await image.nativeSurface.readWindow({x:0,y:0,width:d.width,height:d.height},{signal});try{checkAbort(signal);return nativeOwnerResult({width:d.width,height:d.height,format:'rgb16',bitDepth:16,data:part.pixels.data,sourceBitDepth:d.sourceDepth,provenance:{...structuredClone(d.provenance??{}),decoder:'retained-native-rgb16-surface',sourceBitDepth:d.sourceDepth,workingBitDepth:16,numericalInputDepth:16,sourceSelection:'retained-native-rgb16',sourceSha256:image.sha256,color:structuredClone(d.color),conversion:'none; exact retained native16 samples'},metrics:{decode16Ms:performance.now()-started,nativeSurfaceReused:true}},part);}catch(error){part.release();throw error;}}
+ const cooperate=createCooperator(signal);
  let ownedSource,output,working,backing,m,cache;const started=performance.now();
  const source=image.source??(image.bytes instanceof Uint8Array?(ownedSource=createOwnedByteSource(image.bytes,{budget})):(ownedSource=createBlobSource(image.blob,{budget})));
  let close;
@@ -49,7 +51,7 @@ export async function loadNativeRgb16(image,{budget,signal,onProgress,workingDep
   let cacheOffset=0,encodedReads=0;
   async function readEncoded(target,length,offset){
    checkAbort(signal);let done=0;
-   while(done<length){const at=offset+done;if(!cache||at<cacheOffset||at>=cacheOffset+cache.bytes.length){cache?.release();cache=null;await controlCheckpoint(signal);cacheOffset=at;cache=await source.read(at,Math.min(256*1024,source.byteLength-at),{signal});encodedReads++;}
+   while(done<length){const at=offset+done;if(!cache||at<cacheOffset||at>=cacheOffset+cache.bytes.length){cache?.release();cache=null;await cooperate();cacheOffset=at;cache=await source.read(at,Math.min(256*1024,source.byteLength-at),{signal});encodedReads++;}
     const pos=at-cacheOffset,n=Math.min(length-done,cache.bytes.length-pos);requireValue(n>0,'Native16 encoded read exceeds source.');m.HEAPU8.set(cache.bytes.subarray(pos,pos+n),target+done);done+=n;
    }
   }
@@ -61,8 +63,8 @@ export async function loadNativeRgb16(image,{budget,signal,onProgress,workingDep
   if(tiff){
    const{default:create}=await import('../vendor/tiff16-stream/tiff16-stream.js');m=await create({wasmMemory:memory,readEncoded});close=()=>m._tiff16_close();
    await call('tiff16_open',['number','number'],[source.byteLength,heapMaximum/2]);requireValue(m._tiff16_width()===sw&&m._tiff16_height()===sh&&m._tiff16_orientation()===o,'Native16 TIFF dimensions/orientation disagree with metadata.');
-   for(let y=0;y<sh;y+=bh)for(let x=0;x<sw;x+=bw){await controlCheckpoint(signal);await call('tiff16_block',['number','number'],[x,y]);const ww=m._tiff16_out_width(),hh=m._tiff16_out_height(),at=m._tiff16_data()/2;
-    for(let yy=0;yy<hh;yy++){if((yy&31)===0)await controlCheckpoint(signal);if(o===1)output.data.set(m.HEAPU16.subarray(at+yy*ww*3,at+(yy+1)*ww*3),((y+yy)*w+x)*3);else for(let xx=0;xx<ww;xx++){const i=at+(yy*ww+xx)*3;setPixel(x+xx,y+yy,m.HEAPU16[i],m.HEAPU16[i+1],m.HEAPU16[i+2]);}}
+   for(let y=0;y<sh;y+=bh)for(let x=0;x<sw;x+=bw){await cooperate();await call('tiff16_block',['number','number'],[x,y]);const ww=m._tiff16_out_width(),hh=m._tiff16_out_height(),at=m._tiff16_data()/2;
+    for(let yy=0;yy<hh;yy++){if((yy&31)===0)await cooperate();if(o===1)output.data.set(m.HEAPU16.subarray(at+yy*ww*3,at+(yy+1)*ww*3),((y+yy)*w+x)*3);else for(let xx=0;xx<ww;xx++){const i=at+(yy*ww+xx)*3;setPixel(x+xx,y+yy,m.HEAPU16[i],m.HEAPU16[i+1],m.HEAPU16[i+2]);}}
     peak=Math.max(peak,m.HEAPU8.buffer.byteLength);onProgress?.({phase:'decode-native16',fraction:(y+hh*Math.min(sw,x+ww)/sw)/sh});
    }
   }else{
@@ -70,7 +72,7 @@ export async function loadNativeRgb16(image,{budget,signal,onProgress,workingDep
    await call('png_stream_open',['number'],[0]);requireValue(m._png_stream_width()===sw&&m._png_stream_height()===sh,'Native16 PNG dimensions disagree with metadata.');
    const pointer=m._malloc(sw*6);if(!pointer)throw wasmAllocationFailure(m,'Native16 PNG row allocation failed.',sw*6);
    try{const passes=m._png_stream_passes();for(let pass=0;pass<passes;pass++)for(let y=0;y<sh;y++){
-    if(y%32===0)await controlCheckpoint(signal);
+    if(y%32===0)await cooperate();
     if(pass){if(o===1)m.HEAPU16.set(output.data.subarray(y*sw*3,(y+1)*sw*3),pointer/2);else for(let x=0;x<sw;x++){const[dx,dy]=coordinate(x,y,sw,sh,o),i=(dy*w+dx)*3,j=pointer/2+x*3;m.HEAPU16[j]=output.data[i];m.HEAPU16[j+1]=output.data[i+1];m.HEAPU16[j+2]=output.data[i+2];}}
     else m.HEAPU8.fill(0,pointer,pointer+sw*6);
     await call('png_stream_rows',['number','number'],[pointer,1]);if(o===1)output.data.set(m.HEAPU16.subarray(pointer/2,pointer/2+sw*3),y*sw*3);else for(let x=0;x<sw;x++){const j=pointer/2+x*3;setPixel(x,y,m.HEAPU16[j],m.HEAPU16[j+1],m.HEAPU16[j+2]);}

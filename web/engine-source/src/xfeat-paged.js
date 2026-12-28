@@ -1,3 +1,4 @@
+import {nativeNeuralProvider} from './gpu-native-boundary.js';
 import {retireCompositeOwners} from './composite-owner-release.js';
 import {createXfeatStrictWindowPool} from './xfeat-strict-window-pool.js';
 import {neuralWindowBridgeAvailable} from './neural-window-engine-link.js';
@@ -33,7 +34,7 @@ export async function extractXfeatPaged(image,{budget,profile,model,limit,region
   maskPointer=maskModule._malloc(width*height);polyPointer=maskModule._malloc(Math.max(1,...[...regions,...excluded].map(p=>p.length))*8);if(!maskPointer||!polyPointer)throw wasmAllocationFailure(maskModule,'XFeat native mask allocation failed.',undefined);
   const draw=(polys,value)=>{for(const polygon of polys){maskModule.HEAPU8.set(bytes(Int32Array.from(polygon.flat(),roundEven)),polyPointer);if(!maskModule._sparse_polygon(maskPointer,width,height,polyPointer,polygon.length,value))throw Error('Native mask rasterization failed');}};
   maskModule.HEAPU8.fill(regions.length?0:255,maskPointer,maskPointer+width*height);draw(regions,255);draw(excluded,0);
-  let provider=backend==='cpu'?'wasm':backend==='webgpu'||globalThis.navigator?.gpu?'webgpu':'wasm';
+  let provider=useWindow?undefined:await nativeNeuralProvider(backend,signal);
   const tiles=[];for(let y=0;y<h;y+=coreSize)for(let x=0;x<w;x+=coreSize)tiles.push({x,y,cw:Math.min(coreSize,w-x),ch:Math.min(coreSize,h-y),x0:Math.max(0,x-256),y0:Math.max(0,y-256),x1:Math.min(w,x+coreSize+256),y1:Math.min(h,y+coreSize+256)});
   const tileN=Math.min(w,coreSize+512)*Math.min(h,coreSize+512),roundHeap=b=>Math.min(2048*MiB,Math.ceil(b/(64*MiB))*64*MiB),defaultHeap=p=>roundHeap(128*MiB+tileN*(p==='wasm'?320:64)),cost=(p,heap)=>heap+64*MiB+tileN*24+(p==='webgpu'?tileN*384+64*MiB:0);
   if(useWindow){requireValue(typeof onWindowOwner==='function'&&windowSource,'A durable Native parent and exact source binding are required for Window XFeat.');windowPool=createXfeatStrictWindowPool({budget,profile,model,backend,signal,coreSize,windowSource});onWindowOwner(windowPool);await windowPool.reserve([context]);}

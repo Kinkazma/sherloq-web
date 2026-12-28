@@ -2,11 +2,15 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 import {createEngine} from '../src/index.js';import {Budget} from '../src/cache.js';import {initCvWasm} from '../src/opencv.js';import {initGradientWasm,releaseGradientWasm} from '../src/gradient-math.js';
 import {OPENCV_OPERATIONS} from '../src/opencv-operations.js';import {equalizationMethods,equalizationState,equalizationPlan} from '../src/equalization-settings.js';import {equalizationPixels} from '../src/equalization-pixels.js';
 import {gradientToneLut} from '../src/segmented-gradient.js';import {equalizeHistogramLut} from '../src/pixel-utils.js';import {createOriginalSourceRegionsState,compileOriginalSourceRegions} from '../src/source-region-geometry.js';
-await initCvWasm({wasmBinary:await readFile(new URL('../vendor/opencv/opencv.wasm',import.meta.url))});
+await initCvWasm();
 const wasm=await readFile(new URL('../vendor/gradient/gradient.wasm',import.meta.url)),width=31,height=27,pixels={width,height,format:'rgb8',data:Uint8Array.from({length:width*height*3},(_,i)=>(i*23+(i>>>2)*37)%256)},settings=id=>equalizationState({method:id,values:equalizationMethods.map(m=>m.default)});let serial=0;
 const params=(method,intensity)=>({method,intensity,mode:2,invert:false,equalize:false});
 async function frame(engine,result){return result.pixels??(await engine.readPixels({surfaceId:result.surface.id,revision:result.surface.revision})).pixels;}
-async function release(engine,result){if(result?.surface)await engine.releaseSurface(result.surface.id);}
+async function release(engine,result){
+ if(result?.surface)await engine.releaseSurface(result.surface.id);
+ const mask=result?.maskSurfaces?.analysis_scope;
+ if(mask)await engine.releaseSurface(mask.id);
+}
 function compositionPlan(state){const method=equalizationMethods.find(m=>m.id===state.method);return{state,method,value:state.values[equalizationMethods.indexOf(method)],channels:true,finish:null};}
 test('explicit gradient equalization preserves intensity/defaults and leaves legacy booleans outside the plan',()=>{
  for(const method of['sobel','krawetz'])for(const intensity of[0,10,80,95])for(const eq of equalizationMethods){const input={...params(method,intensity),equalize:true,equalization:settings(eq.id)},before=structuredClone(input),plan=equalizationPlan('detail.gradient',input);assert.equal(plan.base.intensity,intensity);assert.equal(plan.base.equalize,eq.id==='histogram');assert.equal(plan.post,eq.id!=='histogram');assert.equal(plan.base.toneBeforeEqualize,eq.id==='histogram'?true:undefined);assert.equal(plan.channels,true);assert.equal(plan.finish,null);assert.deepEqual(input,before);}
@@ -63,7 +67,31 @@ test('strict mask fusion counts admitted toned pixels only and cancellation reta
  await initGradientWasm({wasmBinary:wasm});const engine=createEngine({memoryBudgetBytes:256*1024**2,cpuKernel:'single'});
  try{const loaded=await engine.load({id:'original',bytes:Uint8Array.of(7),pixels}),state=await createOriginalSourceRegionsState({width,height,sourceSha256:loaded.sha256});await state.add('exclusion',{x0:9,y0:0,x1:13,y1:height});await state.add('exclusion',{x0:3,y0:4,x1:7,y1:12});const domain=await compileOriginalSourceRegions(state.snapshot()),task=p=>({id:'masked-fusion-'+(++serial),imageId:'original',operation:'detail.gradient',params:p,backend:'cpu',sourceRegionDomain:domain.descriptor});
   for(const method of['sobel','krawetz'])for(const intensity of[0,10,80,100]){const p=params(method,intensity),raw=await engine.run(task(p)),rgb=await frame(engine,raw),mask=(await engine.readMask({surfaceId:raw.maskSurfaces.analysis_scope.id,revision:raw.maskSurfaces.analysis_scope.revision})).mask.data,histogram=new Float64Array(768),expected=rgb.data.slice();let count=0;for(let i=0;i<mask.length;i++)if(mask[i]){count++;for(let c=0;c<3;c++)histogram[c*256+rgb.data[i*3+c]]++;}const tables=[0,1,2].map(c=>equalizeHistogramLut(histogram.subarray(c*256,(c+1)*256),count));for(let i=0;i<mask.length;i++)if(mask[i])for(let c=0;c<3;c++)expected[i*3+c]=tables[c][rgb.data[i*3+c]];const actual=await engine.run(task({...p,equalization:settings('histogram')}));try{assert.deepEqual((await frame(engine,actual)).data,expected,method+'/'+intensity);assert.equal(actual.metrics.analysedPixels,count);}finally{await release(engine,actual);await release(engine,raw);}}
-  const p={...params('krawetz',80),equalization:settings('histogram')},before=await engine.run(task(p)),saved=(await frame(engine,before)).data.slice(),stop=new AbortController();await assert.rejects(engine.run(task({...p,intensity:10}),{signal:stop.signal,onProgress:event=>{if(event.phase==='source-region-gradient-tone')stop.abort();}}),{code:'CANCELLED'});assert.deepEqual((await frame(engine,before)).data,saved);assert.equal(engine.capabilities().memory.activeReservationBytes,0);const retry=await engine.run(task(p));assert.deepEqual((await frame(engine,retry)).data,saved);await release(engine,before);await release(engine,retry);
+  const p={...params('krawetz',80),equalization:settings('histogram')};
+  const before=await engine.run(task(p)),saved=(await frame(engine,before)).data.slice();
+  const mask=before.maskSurfaces.analysis_scope;
+  const readMask=async()=> (await engine.readMask({surfaceId:mask.id,revision:mask.revision})).mask.data;
+  const savedMask=(await readMask()).slice(),stop=new AbortController();
+  // A published surface and its mask keep a shared migration window alive.
+  // Cancellation must restore the live owners' balances, not retire them.
+  const balances=()=>{
+   const {activeReservationBytes,retainedBytes,cacheBytes}=engine.capabilities().memory;
+   return {activeReservationBytes,retainedBytes,cacheBytes};
+  };
+  const live=balances();
+  await assert.rejects(engine.run(task({...p,intensity:10}),{signal:stop.signal,onProgress:event=>{
+   if(event.phase==='source-region-gradient-tone')stop.abort();
+  }}),{code:'CANCELLED'});
+  assert.equal(stop.signal.aborted,true);
+  assert.deepEqual(balances(),live);
+  assert.deepEqual((await frame(engine,before)).data,saved);
+  assert.deepEqual(await readMask(),savedMask);
+  const retry=await engine.run(task(p));
+  assert.deepEqual((await frame(engine,retry)).data,saved);
+  await release(engine,before);
+  assert.deepEqual(balances(),live);
+  await release(engine,retry);
+  assert.equal(engine.capabilities().memory.activeReservationBytes,0);
  }finally{await engine.dispose();releaseGradientWasm();assert.equal(engine.capabilities().memory.retainedBytes,0);assert.equal(engine.capabilities().memory.activeReservationBytes,0);}
 });
 test('tone order is an optional strict flag and cannot alias the unchanged legacy result key',()=>{

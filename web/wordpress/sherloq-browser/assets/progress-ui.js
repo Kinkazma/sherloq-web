@@ -3,8 +3,12 @@
 const v3Depths=[3,4,6,3];
 const v3BlockCount=2*v3Depths.reduce((sum,n)=>sum+n,0);
 function truforProgressLabel(phase,language){
-  if(typeof phase!=='string'||!phase.startsWith('trufor-v3-'))return;
-  const fr=language==='fr',key=phase.slice('trufor-v3-'.length);
+  if(typeof phase!=='string'||!/^(?:trufor-v3|mini2p)-/.test(phase))return;
+  const fr=language==='fr',key=phase.slice(phase.startsWith('mini2p-')?7:10);
+  if(key==='single-open')return fr?'ouverture du modèle':'opening model';
+  if(key==='single-noise')return 'Noiseprint++';
+  if(key==='single-run')return fr?'calcul des cartes':'computing maps';
+  if(key==='single-output')return fr?'préparation du résultat':'preparing result';
   const level=n=>(fr?'niveau ':'level ')+n+'/'+v3Depths.length;
   const block=/^(attention|keys)-([1-4])\.([01])\.([0-9])$/.exec(key);
   if(block){

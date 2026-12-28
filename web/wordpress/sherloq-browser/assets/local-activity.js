@@ -9,3 +9,5 @@ export async function withLocalActivity(fn,{allowFrozen=false}={}){
  active++;
  try{return await fn();}finally{active--;}
 }
+
+export function updateWorkerMessage(worker,message,{timeout=12000}={}){return new Promise((resolve,reject)=>{if(!worker)return reject(Error('Local service worker unavailable'));const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();reject(Error('Local windows did not confirm update readiness'));},timeout);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();e.data?.ok?resolve(e.data):reject(Error(e.data?.error||'Local update rejected'));};worker.postMessage(message,[channel.port2]);});}
